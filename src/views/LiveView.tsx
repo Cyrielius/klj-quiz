@@ -1,0 +1,278 @@
+import type { ReactNode } from 'react';
+import { Eraser, Pencil, Presentation, RotateCcw, Undo2, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, FileText, ListChecks, LockKeyhole, MonitorPlay, Music, Pause, Play, RefreshCw, Square, Trophy, Users, Volume2, Wine } from 'lucide-react';
+import type { Asset, Bundle, PresentationMode, TimelineStep } from '../types';
+import type { Frame, PlanProblem } from '../lib/timeline';
+import { STEP_LABEL, noteFor, noteKey, stepPageRange } from '../lib/timeline';
+import { useState } from 'react';
+import { ceremonyConfigOf, ceremonyEvents, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
+import { fmtPoints, isAudioAsset, isPdfAsset, standings as computeStandings } from '../lib/helpers';
+import { isSupabaseConfigured } from '../lib/supabase';
+import { STANDINGS_MODES, parseSponsors, parseStandings } from '../lib/sponsors';
+import type { StandingsMode } from '../lib/sponsors';
+import PdfViewer from '../components/PdfViewer';
+import AnnotationLayer from '../components/AnnotationLayer';
+import type { useBeamerLive } from '../lib/useBeamerLive';
+
+export type MusicState = 'stopped' | 'playing' | 'paused';
+
+export interface LiveProps {
+  bundle: Bundle;
+  timeline: TimelineStep[];
+  frames: Frame[];
+  frameIndex: number;
+  mode: PresentationMode;
+  overlayActive: boolean;
+  busy: boolean;
+  problems: PlanProblem[];
+  pageCounts: Record<string, number>;
+  scoreProgress: number;
+  drawing: ReturnType<typeof useBeamerLive>;
+  hasSponsors: boolean;
+  sponsorsOnScreen: boolean;
+  hasZuipbeker: boolean;
+  zuipbekerOnScreen: boolean;
+  onShowZuipbeker: () => void;
+  directStandingsMode: StandingsMode;
+  awake: boolean;
+  canStart: boolean;
+  onResetQuiz: () => void;
+  music: { state: MusicState; volume: number; label: string; canPlay: boolean; audioAssets: Asset[]; selectedAudioId: string; onSelect: (id: string) => void; onToggle: () => void; onStop: () => void; onVolume: (v: number) => void };
+  onStart: () => void;
+  onNext: () => void;
+  onPrev: () => void;
+  onJump: (stepIndex: number) => void;
+  onCeremonyAction: (action: 'all' | 'restart' | 'skip') => void;
+  onOverlay: (mode: 'black' | 'standings' | 'waiting' | 'sponsors') => void;
+  onBackToQuiz: () => void;
+  onFinish: () => void;
+  onReopen: () => void;
+  onNote: (stepIndex: number, key: string, text: string) => void;
+  onGo: (tab: 'teams' | 'plan' | 'scores') => void;
+  onOpenPresenter: () => void;
+  onCopyPresenterLink: () => void;
+}
+
+const teamAt = (rows: ReturnType<typeof computeStandings>, place: number) => rows[place - 1];
+const MODE_TEXT: Record<PresentationMode, string> = { slides: 'Dia’s', black: 'Zwart scherm', standings: 'Tussenstand', waiting: 'Pauze', message: 'Indienmelding' };
+
+export function LiveView(p: LiveProps) {
+  const { bundle, timeline, frames, frameIndex } = p;
+  const event = bundle.event!;
+  const finished = event.status === 'finished';
+  const started = frameIndex >= 0;
+  const frame = started ? frames[frameIndex] : null;
+  const step = frame ? timeline[frame.stepIndex] : undefined;
+  const nextF = frameIndex + 1 < frames.length ? frames[frameIndex + 1] : null;
+  const nextStep = nextF ? timeline[nextF.stepIndex] : undefined;
+  const participating = bundle.teams.filter((t) => event.attendance_confirmed !== true || t.is_present === true);
+  const standing = computeStandings(bundle);
+  const presentCount = bundle.teams.filter((t) => t.is_present === true).length;
+
+  // What does the big button do?
+  let nextLabel = 'Volgende';
+  let nextHint = '';
+  let nextAction: () => void = p.onNext;
+  let nextDisabled = p.busy;
+  if (finished) { nextLabel = 'Quiz afgerond'; nextDisabled = true; nextHint = 'Gebruik “Quiz heropenen” als je toch verder wil.'; }
+  else if (!timeline.length) { nextLabel = 'Eerst een draaiboek maken'; nextDisabled = true; nextHint = 'Zonder draaiboek valt er niets te tonen.'; }
+  else if (!started) {
+    if (p.canStart) { nextLabel = 'Quiz starten'; nextAction = p.onStart; nextHint = `Toont meteen: ${timeline[0].title}`; }
+    else { nextLabel = 'Wacht op de host'; nextDisabled = true; nextHint = 'De host start de quiz.'; }
+  }
+  else if (p.overlayActive) { nextLabel = 'Terug naar de quiz'; nextAction = p.onBackToQuiz; nextHint = 'Het scherm toont nu iets tijdelijks (zwart, pauze of tussenstand).'; }
+  else if (step?.kind === 'submission' && nextF) { nextLabel = 'Indienmoment afronden'; nextHint = `Daarna: ${nextStep?.title ?? ''}`; }
+  else if (nextF && nextStep && nextStep.kind === 'ceremony' && nextF.reveal !== undefined) {
+    const ev = ceremonyEvents(standing.length, ceremonyConfigOf(nextStep));
+    const places = nextF.reveal === 0 ? [] : ev[nextF.reveal - 1] ?? [];
+    nextLabel = nextF.reveal === 0 ? 'Prijsuitreiking starten' : `Onthul ${places.map((pl) => placeWord(pl, standing.length)).join(' en ')}`;
+    const cfgStep = nextStep;
+    nextHint = places.length ? `Alleen voor jou: ${places.map((pl) => { const prize = prizeFor(cfgStep.ceremonyPrizes, pl, standing.length).prize; return `${teamAt(standing, pl)?.team.name ?? '?'}${prize ? ` (${prize})` : ''}`; }).join(' · ')}` : 'Toont de titel “Prijsuitreiking”.';
+  } else if (nextF && nextStep) {
+    const samePdf = nextF.stepIndex === frame!.stepIndex && nextF.page !== null;
+    nextLabel = samePdf ? `Volgende pagina (${nextF.page})` : `Volgende: ${nextStep.title}`;
+    nextHint = samePdf ? `Nog ${frames.filter((f, i) => i > frameIndex && f.stepIndex === frame!.stepIndex).length} pagina’s in deze stap.` : STEP_LABEL[nextStep.kind];
+  } else { nextLabel = 'Quiz afronden'; nextAction = p.onFinish; nextHint = 'Zet de eindstand op de beamer.'; }
+
+  const range = step ? stepPageRange(step, (id) => (id ? p.pageCounts[id] || undefined : undefined)) : null;
+  const position = started && step
+    ? `Stap ${frame!.stepIndex + 1} van ${timeline.length}${range && frame!.page !== null ? ` · pagina ${frame!.page} (${range.start}–${range.end})` : ''}${step?.kind === 'ceremony' && frame!.reveal !== undefined ? ` · onthulling ${frame!.reveal} van ${frames.filter((f) => f.stepIndex === frame!.stepIndex).length - 1}` : ''}`
+    : 'Nog niet gestart';
+
+  return <div className="live-page">
+    {!started && !finished && <section className="panel live-precheck">
+      <div className="panel-heading"><div><div className="eyebrow">VOOR JE STARTS</div><h2><ListChecks size={19} /> Startcontrole</h2></div></div>
+      <div className="check-list">
+        <CheckRow ok={bundle.teams.length > 0} text={bundle.teams.length ? `${bundle.teams.length} teams ingeschreven` : 'Nog geen teams'} action="Teams" onClick={() => p.onGo('teams')} />
+        <CheckRow ok={event.attendance_confirmed === true} warn text={event.attendance_confirmed ? `Aanwezigheid bevestigd: ${presentCount} teams doen mee` : 'Aanwezigheid nog niet bevestigd (alle teams tellen nu mee)'} action="Aanwezigheid" onClick={() => p.onGo('teams')} />
+        <CheckRow ok={timeline.length > 0} text={timeline.length ? `${timeline.length} stappen in het draaiboek` : 'Het draaiboek is leeg'} action="Draaiboek" onClick={() => p.onGo('plan')} />
+        <CheckRow ok={p.problems.length === 0} text={p.problems.length === 0 ? 'Alle bestanden en pagina’s zijn in orde' : `${p.problems.length} probleem${p.problems.length === 1 ? '' : 'en'} in het draaiboek: ${p.problems[0].text}`} action="Nakijken" onClick={() => p.onGo('plan')} />
+        {isSupabaseConfigured && <CheckRow ok={p.drawing.beamers > 0} warn text={p.drawing.beamers > 0 ? `Beamerscherm verbonden (${p.drawing.beamers})` : 'Geen beamerscherm verbonden. Open de beamerlink op de beamercomputer.'} action="Beamer openen" onClick={p.onOpenPresenter} />}
+        <div className="prestart-screen"><b>Wat toont de beamer tot de quiz start?</b>
+          <button className={`btn btn-small ${!p.sponsorsOnScreen ? 'btn-active' : 'btn-secondary'}`} disabled={p.busy} onClick={() => { if (p.sponsorsOnScreen) p.onOverlay('sponsors'); }}>Wachtscherm</button>
+          <button className={`btn btn-small ${p.sponsorsOnScreen ? 'btn-active' : 'btn-secondary'}`} disabled={p.busy || !p.hasSponsors} title={p.hasSponsors ? '' : 'Stel eerst een sponsor-PDF in bij stap 5'} onClick={() => { if (!p.sponsorsOnScreen) p.onOverlay('sponsors'); }}>Sponsors (wisselen vanzelf)</button>
+          {!p.hasSponsors && <small className="subtle-label">Geen sponsor-PDF ingesteld (stap 5 in de voorbereiding).</small>}
+        </div>
+      </div>
+    </section>}
+
+    <div className="live-grid">
+      <section className="panel live-stage-panel">
+        <div className="panel-heading"><div><div className="eyebrow"><span className={`host-pulse ${started && !finished ? '' : 'host-pulse-off'}`} /> HET PUBLIEK ZIET NU</div><h2>{finished ? 'Quiz afgerond' : started ? (step?.title ?? '') : 'Nog niets (wachtscherm)'}</h2></div><span className="max-points-pill">{p.sponsorsOnScreen ? 'Sponsors' : MODE_TEXT[p.mode]}</span></div>
+        <BeamerMirror bundle={bundle} frame={frame} mode={started || finished || p.sponsorsOnScreen ? p.mode : 'waiting'} started={started} standing={standing} drawing={p.drawing} />
+        <DrawToolbar d={p.drawing} canDraw={started && !finished && p.mode === 'slides' && frame?.page != null} />
+        <SpeakerNote frame={started ? frame : frames[0] ?? null} started={started} timeline={timeline} onSave={p.onNote} />
+        <div className="live-position">{position}</div>
+        <div className="live-nav">
+          <button className="btn btn-secondary live-prev" disabled={!started || frameIndex <= 0 || p.busy || finished} onClick={p.onPrev} title="Vorige (←)"><ChevronLeft size={20} /> Vorige</button>
+          <button className="btn btn-primary live-next" disabled={nextDisabled} onClick={nextAction} title="Volgende (→ of spatie)">{p.busy ? <RefreshCw size={20} className="spin" /> : <ChevronRight size={22} />}<span><strong>{p.busy ? 'Bezig…' : nextLabel}</strong>{nextHint && <small>{nextHint}</small>}</span></button>
+        </div>
+        {started && !finished && step?.kind === 'ceremony' && frame?.reveal !== undefined && <div className="live-ceremony-actions">
+          <span>Prijsuitreiking:</span>
+          <button className="btn btn-secondary btn-small" disabled={p.busy || frame.reveal === 0} onClick={() => p.onCeremonyAction('restart')}><RotateCcw size={14} /> Opnieuw</button>
+          <button className="btn btn-secondary btn-small" disabled={p.busy} onClick={() => p.onCeremonyAction('all')}>Alles tonen</button>
+          <button className="btn btn-secondary btn-small" disabled={p.busy} onClick={() => p.onCeremonyAction('skip')}>Overslaan</button>
+        </div>}
+        <div className="live-keys">Sneltoetsen: <kbd>→</kbd> / <kbd>spatie</kbd> / <kbd>PageDown</kbd> = volgende · <kbd>←</kbd> / <kbd>PageUp</kbd> = vorige · <kbd>B</kbd> = zwart scherm. Werkt ook met een presentatieklikker.</div>
+        {finished && <button className="btn btn-secondary btn-small" onClick={p.onReopen}>Quiz heropenen</button>}
+      </section>
+
+      <div className="live-side">
+        <NextPreview bundle={bundle} timeline={timeline} frame={nextF ?? (started ? null : frames[0] ?? null)} started={started} />
+
+
+        <section className="panel live-direct">
+          <div className="panel-heading"><div><div className="eyebrow">TIJDELIJK SCHERM</div><h2><MonitorPlay size={18} /> Direct op de beamer</h2></div></div>
+          <p className="panel-copy">Verandert alleen het scherm; het draaiboek blijft staan. Klik nog eens (of op “Terug naar de quiz”) om terug te keren. De tussenstand toont: <b>{STANDINGS_MODES.find((m) => m.id === p.directStandingsMode)?.label}</b>.</p>
+          <div className="live-direct-buttons">
+            <button className={`btn btn-secondary ${p.mode === 'black' && p.overlayActive ? 'btn-active' : ''}`} disabled={p.busy} onClick={() => p.onOverlay('black')}><LockKeyhole size={15} /> Zwart scherm</button>
+            <button className={`btn btn-secondary ${p.mode === 'waiting' && p.overlayActive ? 'btn-active' : ''}`} disabled={p.busy} onClick={() => p.onOverlay('waiting')}><Pause size={15} /> Pauze</button>
+            <button className={`btn btn-secondary ${p.mode === 'standings' && p.overlayActive ? 'btn-active' : ''}`} disabled={p.busy} onClick={() => p.onOverlay('standings')}><Trophy size={15} /> Tussenstand</button>
+            <button className={`btn btn-secondary ${p.sponsorsOnScreen ? 'btn-active' : ''}`} disabled={p.busy || !p.hasSponsors} title={p.hasSponsors ? '' : 'Stel eerst een sponsor-PDF in (stap 5)'} onClick={() => p.onOverlay('sponsors')}><Presentation size={15} /> Sponsors</button>
+            {p.hasZuipbeker && <button className={`btn btn-secondary ${p.zuipbekerOnScreen ? 'btn-active' : ''}`} disabled={p.busy} title="Toon de stand van de zuipbeker" onClick={p.onShowZuipbeker}><Wine size={15} /> Zuipbeker</button>}
+          </div>
+        </section>
+
+        <MusicPanel {...p.music} />
+
+        <section className="panel live-tools">
+          <div className="live-tool-row"><span className={`beamer-lamp ${p.drawing.beamers > 0 ? 'lamp-on' : 'lamp-off'}`}><i />{isSupabaseConfigured ? (p.drawing.beamers > 0 ? `Beamer verbonden${p.drawing.beamers > 1 ? ` (${p.drawing.beamers})` : ''}` : p.drawing.linked ? 'Geen beamer verbonden' : 'Verbinding maken…') : 'Demo: geen apart beamerscherm'}</span>{isSupabaseConfigured && <button className="btn btn-secondary btn-small" disabled={p.drawing.beamers === 0} onClick={p.drawing.sendTest} title="Zet 5 seconden een testbeeld op de beamer">Testbeeld op beamer</button>}</div>
+          <div className="live-tool-row"><span className={`beamer-lamp ${p.awake ? 'lamp-on' : 'lamp-off'}`}><i />{p.awake ? 'Scherm blijft aan' : 'Scherm kan uitgaan: klik of druk een toets om te activeren'}</span></div>
+          <div className="live-tool-row"><button className="btn btn-secondary btn-small" onClick={() => p.onGo('scores')}><ClipboardList size={14} /> Punten invoeren</button>{isSupabaseConfigured && <><button className="btn btn-secondary btn-small" onClick={p.onOpenPresenter}><ExternalLink size={14} /> Beamer openen</button><button className="btn btn-secondary btn-small" onClick={p.onCopyPresenterLink}>Beamerlink kopiëren</button></>}</div>
+          <div className="live-tool-row"><span className="subtle-label">Scores ingevuld: {p.scoreProgress}%</span>{started && !finished && <button className="btn btn-secondary btn-small" onClick={p.onFinish}><CheckCircle2 size={14} /> Quiz nu afronden</button>}</div>
+          <div className="live-tool-row live-reset-row"><button className="btn btn-secondary btn-small" onClick={p.onResetQuiz} title="Terug naar voor de quiz begon (handig na een test)"><RotateCcw size={14} /> Opnieuw beginnen</button><small className="subtle-label">Voor een test: gaat terug naar “nog niet gestart”.</small></div>
+        </section>
+      </div>
+    </div>
+
+    <section className="panel live-outline">
+      <div className="panel-heading"><div><div className="eyebrow">DRAAIBOEK</div><h2><ListChecks size={19} /> Spring naar een stap</h2></div><button className="btn btn-secondary btn-small" onClick={() => p.onGo('plan')}>Draaiboek aanpassen →</button></div>
+      <div className="outline-list">{timeline.map((s, i) => { const r = stepPageRange(s, (id) => (id ? p.pageCounts[id] || undefined : undefined)); const live = started && frame!.stepIndex === i; const done = started && frame!.stepIndex > i; return <button key={s.id} disabled={p.busy || finished} className={`outline-item ${live ? 'outline-live' : ''} ${done ? 'outline-done' : ''}`} onClick={() => { if (!live) p.onJump(i); }}><span className="outline-num">{String(i + 1).padStart(2, '0')}</span><span className="outline-title"><b>{s.title}</b><small>{STEP_LABEL[s.kind]}{r ? ` · p. ${r.start}${r.end > r.start ? `–${r.end}` : ''}` : ''}</small></span>{live && <span className="outline-tag">LIVE</span>}</button>; })}{!timeline.length && <div className="subtle-label">Nog geen stappen.</div>}</div>
+    </section>
+
+    <section className="panel host-standing-panel">
+      <div className="panel-heading"><div><div className="eyebrow">TUSSENSTAND</div><h2><Trophy size={19} /> Top van de ploegen</h2></div><span className="refresh-label"><Users size={14} /> {participating.length} teams</span></div>
+      {standing.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>POS.</th><th>TEAM</th><th>RONDES</th><th>TOTAAL</th></tr></thead><tbody>{standing.map((row, i) => <tr key={row.team.id}><td><span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span></td><td><strong>{row.team.name}</strong></td><td>{row.roundsScored}</td><td><strong>{fmtPoints(row.total)}</strong> pt</td></tr>)}</tbody></table></div> : <div className="subtle-label">Nog geen teams.</div>}
+    </section>
+  </div>;
+}
+
+function CheckRow({ ok, warn, text, action, onClick }: { ok: boolean; warn?: boolean; text: string; action: string; onClick: () => void }) {
+  return <div className={`check-row ${ok ? 'check-ok' : warn ? 'check-warn' : 'check-bad'}`}><span className="check-dot">{ok ? <CheckCircle2 size={17} /> : <AlertTriangle size={17} />}</span><span className="check-text">{text}</span><button className="btn btn-secondary btn-small" onClick={onClick}>{action} →</button></div>;
+}
+
+function MusicPanel(m: LiveProps['music']) {
+  return <section className="panel live-music">
+    <div className="panel-heading"><div><div className="eyebrow">MUZIEK · SPEELT OP DEZE COMPUTER</div><h2><Music size={18} /> Muziek</h2></div><span className={`music-state music-${m.state}`}>{m.state === 'playing' ? '▶ SPEELT' : m.state === 'paused' ? '⏸ PAUZE' : '■ GESTOPT'}</span></div>
+    {m.audioAssets.length === 0 ? <div className="subtle-label">Geen muziekbestanden geüpload.</div> : <>
+      <label className="stack-label">Fragment<select className="input select-input" value={m.selectedAudioId} onChange={(e) => m.onSelect(e.target.value)}>{m.audioAssets.map((a) => <option key={a.id} value={a.id}>{a.original_name}</option>)}</select></label>
+      <div className="music-controls"><button className="btn btn-secondary btn-small" disabled={!m.canPlay} onClick={m.onToggle}>{m.state === 'playing' ? <><Pause size={14} /> Pauze</> : <><Play size={14} /> {m.state === 'paused' ? 'Hervatten' : 'Starten'}</>}</button><button className="btn btn-secondary btn-small" disabled={m.state === 'stopped'} onClick={m.onStop}><Square size={13} /> Stop</button><label className="music-volume"><Volume2 size={15} /><input type="range" min={0} max={1} step={0.05} value={m.volume} onChange={(e) => m.onVolume(Number(e.target.value))} aria-label="Volume" /></label></div>
+      <small className="subtle-label">{m.label}</small>
+    </>}
+  </section>;
+}
+
+/** A small copy of what the audience sees. */
+export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }: { bundle: Bundle; frame: Frame | null; mode: PresentationMode; started: boolean; standing: ReturnType<typeof computeStandings>; drawing?: LiveProps['drawing'] }) {
+  const event = bundle.event!;
+  const asset = bundle.assets.find((a) => a.id === event.current_asset_id);
+  const page = Math.max(1, Math.floor(Number(event.current_slide_index) || 1));
+  let content: ReactNode;
+  const cer = mode === 'standings' ? parseCeremony(event.presentation_message) : null;
+  if (mode === 'black') content = <div className="mirror-black" />;
+  else if (cer) {
+    const ev = ceremonyEvents(standing.length, cer.cfg);
+    const shownPlaces = ev.slice(0, cer.k).flat();
+    content = <div className={`mirror-text mirror-standings ${standing.length > 10 ? 'mirror-standings-many' : ''}`} style={{ ['--mirror-rows' as string]: Math.min(10, Math.max(3, standing.length)) }}><b>{cer.k === 0 ? 'PRIJSUITREIKING' : 'PRIJSUITREIKING · ONTHULD'}</b>{shownPlaces.length ? [...shownPlaces].sort((a, b) => a - b).map((pl) => <div key={pl}><span>{pl}</span><em>{teamAt(standing, pl)?.team.name}</em><strong>{fmtPoints(teamAt(standing, pl)?.total ?? 0)}</strong></div>) : <small>🏆 En de winnaars zijn…</small>}</div>;
+  }
+  else if (mode === 'standings') {
+    const sm = event.status === 'finished' ? 'full' : parseStandings(event.presentation_message);
+    content = sm === 'hidden'
+      ? <div className="mirror-text"><small>TUSSENSTAND</small><b>🔒 De stand blijft geheim</b></div>
+      : <div className="mirror-text mirror-standings"><b>{event.status === 'finished' ? 'EINDSTAND' : 'TUSSENSTAND'}{sm !== 'full' ? ' · ZONDER PUNTEN' : ''}</b>{standing.slice(0, sm === 'top3' ? 3 : standing.length).map((r, i) => <div key={r.team.id}><span>{i + 1}</span><em>{r.team.name}</em>{sm === 'full' && <strong>{fmtPoints(r.total)}</strong>}</div>)}{!standing.length && <small>Nog geen teams</small>}</div>;
+  }
+  else if (mode === 'message') content = <div className="mirror-text"><small>KLJ QUIZ · QUIZMASTER</small><b>{event.presentation_message || 'NU INDIENEN AUB'}</b></div>;
+  else if (mode === 'waiting') content = <div className="mirror-text"><small>KLJ QUIZ</small><b>{started ? (event.presentation_message || 'PAUZE') : 'We zijn er bijna.'}</b></div>;
+  else if (parseSponsors(event.presentation_message) && asset && asset.signed_url) content = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={parseSponsors(event.presentation_message)!.start} background="#000"><div className="mirror-badge">Sponsors · wisselen vanzelf</div></PdfViewer>;
+  else if (asset && isPdfAsset(asset) && asset.signed_url) content = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={frame?.page ?? page} background="#000">{drawing && <AnnotationLayer strokes={drawing.strokes} interactive={drawing.enabled} color={drawing.color} width={drawing.width} onBegin={drawing.begin} onExtend={drawing.extend} onEnd={drawing.end} />}</PdfViewer>;
+  else content = <div className="mirror-text"><FileText size={28} /><b>Geen PDF om te tonen</b></div>;
+  return <div className="beamer-mirror" aria-label="Voorbeeld van het beamerscherm"><div className="beamer-mirror-inner">{content}</div></div>;
+}
+
+
+
+const PEN_COLORS = [['#e4007c', 'Roze'], ['#d90429', 'Rood'], ['#0057b8', 'Blauw'], ['#11120f', 'Zwart'], ['#ffd100', 'Geel']] as const;
+const PEN_WIDTHS = [[0.003, 'Dun'], [0.006, 'Middel'], [0.012, 'Dik']] as const;
+
+/** Draw on the page; the beamer shows it live. It disappears by itself on the next page. */
+function DrawToolbar({ d, canDraw }: { d: LiveProps['drawing']; canDraw: boolean }) {
+  return <div className="draw-toolbar">
+    <button className={`btn btn-small ${d.enabled ? 'btn-primary' : 'btn-secondary'}`} disabled={!canDraw} onClick={() => d.setEnabled(!d.enabled)} title="Tekenen op de dia">{d.enabled ? <><Pencil size={14} /> Tekenen: AAN</> : <><Pencil size={14} /> Tekenen</>}</button>
+    {canDraw && d.enabled && <>
+      <span className="draw-colors">{PEN_COLORS.map(([c, n]) => <button key={c} className={`draw-color ${d.color === c ? 'draw-color-on' : ''}`} style={{ background: c }} title={n} aria-label={n} onClick={() => d.setColor(c)} />)}</span>
+      <span className="draw-widths">{PEN_WIDTHS.map(([w, n]) => <button key={w} className={`btn btn-small ${d.width === w ? 'btn-active' : 'btn-secondary'}`} onClick={() => d.setWidth(w)}>{n}</button>)}</span>
+      <button className="btn btn-secondary btn-small" disabled={!d.strokes.length} onClick={d.undo}><Undo2 size={14} /> Ongedaan</button>
+      <button className="btn btn-secondary btn-small" disabled={!d.strokes.length} onClick={d.clear}><Eraser size={14} /> Wissen</button>
+    </>}
+    <small className="draw-hint">{canDraw ? (d.enabled ? 'Teken op de voorbeeldkopie hierboven: het publiek ziet het live. Bij de volgende pagina verdwijnt het.' : 'Zet tekenen aan om iets aan te duiden op de beamer.') : 'Tekenen kan alleen op een PDF-pagina.'}</small>
+  </div>;
+}
+
+/** What the audience will see after the next press of "Volgende". */
+function NextPreview({ bundle, timeline, frame, started }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null; started: boolean }) {
+  const standingRows = computeStandings(bundle);
+  const step = frame ? timeline[frame.stepIndex] : undefined;
+  const asset = step && frame?.page != null ? bundle.assets.find((a) => a.id === step.assetId) : undefined;
+  let body: ReactNode;
+  if (step?.kind === 'ceremony' && frame?.reveal !== undefined) {
+    const ev = ceremonyEvents(standingRows.length, ceremonyConfigOf(step));
+    const pl = frame.reveal === 0 ? [] : ev[frame.reveal - 1] ?? [];
+    body = <div className="mirror-text"><small>PRIJSUITREIKING</small>{pl.length ? pl.map((x) => <b key={x}>{x}. {teamAt(standingRows, x)?.team.name ?? '?'}{prizeFor(step.ceremonyPrizes, x, standingRows.length).prize ? ` · ${prizeFor(step.ceremonyPrizes, x, standingRows.length).prize}` : ''}</b>) : <b>🏆 Titelscherm</b>}</div>;
+  } else if (!frame || !step) body = <div className="mirror-text"><b>Einde</b><small>Daarna: quiz afronden</small></div>;
+  else if (asset && isPdfAsset(asset) && asset.signed_url) body = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={frame.page!} background="#000" />;
+  else body = <div className="mirror-text"><small>{STEP_LABEL[step.kind].toUpperCase()}</small><b>{step.kind === 'submission' ? (step.message || 'NU INDIENEN AUB') : step.title}</b></div>;
+  return <section className="panel live-next-preview">
+    <div className="panel-heading"><div><div className="eyebrow">{started ? 'DIT KOMT DAARNA' : 'DIT KOMT EERST'}</div><h2>{step ? `${step.title}${frame?.page != null ? ` · pagina ${frame.page}` : ''}${frame?.reveal ? ` · stap ${frame.reveal}` : ''}` : 'Einde van de quiz'}</h2></div></div>
+    <div className="beamer-mirror"><div className="beamer-mirror-inner">{body}</div></div>
+    <div className="live-keys">Alleen voor jou zichtbaar.</div>
+  </section>;
+}
+
+
+
+/** What the quizmaster has to say for the slide that is on the beamer right now. Only the host sees it. */
+function SpeakerNote({ frame, started, timeline, onSave }: { frame: Frame | null; started: boolean; timeline: TimelineStep[]; onSave: (stepIndex: number, key: string, text: string) => void }) {
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  if (!frame) return null;
+  const key = noteKey(frame);
+  const text = noteFor(timeline, frame);
+  const label = frame.page != null ? `dia ${frame.page}` : frame.reveal !== undefined ? (frame.reveal === 0 ? 'de start van de prijsuitreiking' : `onthulling ${frame.reveal}`) : (timeline[frame.stepIndex]?.title ?? '');
+  const save = () => { if (draft !== text) onSave(frame.stepIndex, key, draft); setEditing(false); };
+  return <div className={`speaker-note ${text.trim() ? '' : 'speaker-note-empty'}`} key={`${frame.stepIndex}-${key}`}>
+    <div className="speaker-note-head"><b>{started ? 'Wat zeg ik nu?' : 'Wat zeg ik bij de start?'}</b><small>{label}</small>
+      {!editing && <button className="btn btn-secondary btn-small" onClick={() => { setDraft(text); setEditing(true); }}>{text.trim() ? 'Aanpassen' : 'Tekst toevoegen'}</button>}</div>
+    {editing
+      ? <><textarea className="input speaker-note-edit" autoFocus rows={4} value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Escape') setEditing(false); }} /><div className="speaker-note-actions"><button className="btn btn-primary btn-small" onClick={save}>Opslaan</button><button className="btn btn-secondary btn-small" onClick={() => setEditing(false)}>Annuleren</button></div></>
+      : text.trim() ? <p className="speaker-note-text">{text}</p> : <p className="speaker-note-hint">Geen spreektekst voor deze dia.</p>}
+  </div>;
+}

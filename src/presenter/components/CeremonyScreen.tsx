@@ -1,0 +1,104 @@
+import { useEffect, useMemo, useState } from 'react';
+import { animationFor, ceremonyEvents, isLastPlace, prizeFor, revealedPlaces, startPlaceOf } from '../lib/ceremony';
+import type { CeremonyConfig, Prize, PrizeAnimation } from '../lib/ceremony';
+
+interface Row { id: string; name: string; points: number }
+
+function CountUp({ value, format, delay = 0 }: { value: number; format: (n: number) => string; delay?: number }) {
+  const [shown, setShown] = useState(0);
+  useEffect(() => {
+    let raf = 0; let start = 0;
+    const timer = window.setTimeout(() => {
+      const step = (t: number) => {
+        if (!start) start = t;
+        const p = Math.min(1, (t - start) / 1400);
+        setShown(value * (1 - Math.pow(1 - p, 3)));
+        if (p < 1) raf = requestAnimationFrame(step);
+      };
+      raf = requestAnimationFrame(step);
+    }, delay);
+    return () => { window.clearTimeout(timer); cancelAnimationFrame(raf); };
+  }, [value, delay]);
+  return <>{format(Math.round(shown * 2) / 2)}</>;
+}
+
+const COLORS = ['#ffffff', '#1b1b1b', '#ffffff', '#7ac143', '#ffd0cd'];
+
+function Confetti() {
+  const pieces = useMemo(() => Array.from({ length: 90 }, (_, i) => ({
+    left: Math.random() * 100, delay: Math.random() * 1.8, dur: 3.2 + Math.random() * 2.8, size: 8 + Math.random() * 10,
+    color: COLORS[i % 5], rot: Math.random() * 360, drift: (Math.random() - 0.5) * 240,
+  })), []);
+  return <div className="confetti" aria-hidden="true">{pieces.map((p, i) => <span key={i} style={{ left: `${p.left}%`, width: p.size, height: p.size * 0.45, background: p.color, animationDelay: `${p.delay}s`, animationDuration: `${p.dur}s`, transform: `rotate(${p.rot}deg)`, ['--drift' as string]: `${p.drift}px` }} />)}</div>;
+}
+
+function Fireworks() {
+  const bursts = useMemo(() => Array.from({ length: 7 }, (_, b) => ({
+    x: 12 + Math.random() * 76, y: 15 + Math.random() * 45, delay: b * 0.45 + Math.random() * 0.3, color: COLORS[b % 5],
+    sparks: Array.from({ length: 26 }, (_, i) => { const a = (i / 26) * Math.PI * 2; const d = 90 + Math.random() * 110; return { dx: Math.cos(a) * d, dy: Math.sin(a) * d }; }),
+  })), []);
+  return <div className="fireworks" aria-hidden="true">{bursts.map((b, i) => <div key={i} className="burst" style={{ left: `${b.x}%`, top: `${b.y}%`, animationDelay: `${b.delay}s` }}>{b.sparks.map((s, j) => <span key={j} style={{ background: b.color, animationDelay: `${b.delay}s`, ['--dx' as string]: `${s.dx}px`, ['--dy' as string]: `${s.dy}px` }} />)}</div>)}</div>;
+}
+
+/** A few sparkles: the light animation for places without a prize. */
+function Sparkles() {
+  const dots = useMemo(() => Array.from({ length: 14 }, () => ({ x: 10 + Math.random() * 80, y: 15 + Math.random() * 65, d: Math.random() * 0.6, s: 8 + Math.random() * 10 })), []);
+  return <div className="sparkles" aria-hidden="true">{dots.map((p, i) => <span key={i} style={{ left: `${p.x}%`, top: `${p.y}%`, width: p.s, height: p.s, animationDelay: `${p.d}s` }} />)}</div>;
+}
+
+function Effect({ type, light }: { type: PrizeAnimation; light: boolean }) {
+  if (light) return <Sparkles />;
+  if (type === 'confetti') return <Confetti />;
+  if (type === 'fireworks') return <Fireworks />;
+  if (type === 'spotlight') return <div className="ceremony-spot" aria-hidden="true" />;
+  return null;
+}
+
+/**
+ * Prize ceremony. Left: a table that fills up as places are revealed (worst place first).
+ * Right: the place that was just revealed, big, with its prize and animation.
+ */
+export default function CeremonyScreen({ standings, cfg, k, eventName, format, prizes }: { standings: Row[]; cfg: CeremonyConfig; k: number; eventName: string; format: (n: number) => string; prizes?: Prize[] }) {
+  const teamCount = standings.length;
+  const events = useMemo(() => ceremonyEvents(teamCount, cfg), [teamCount, cfg.start, cfg.order]);
+  const shown = new Set(revealedPlaces(events, k));
+  const fresh = k > 0 ? events[k - 1] ?? [] : [];
+  const focus = fresh[0];
+  const n = startPlaceOf(teamCount, cfg);
+  const slots = Array.from({ length: n }, (_, i) => i + 1);
+  const winnerShown = shown.has(1);
+  const focusTeam = focus ? standings[focus - 1] : undefined;
+  const prize = focus ? prizeFor(prizes, focus, teamCount) : null;
+  const anim = focus ? animationFor(prizes, focus, teamCount) : 'pop';
+  const caption = focus === 1 ? 'De winnaar!' : focus && isLastPlace(focus, teamCount) ? 'De laatste plaats' : focus ? `Plaats ${focus}` : '';
+  const dense = n > 12 ? 'dense' : n > 8 ? 'medium' : '';
+  return <section className={`ceremony cer2 ${winnerShown ? 'ceremony-final' : ''}`}>
+    <div className="ceremony-glow" />
+    {focus !== undefined && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
+    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{k === 0 ? 'Prijsuitreiking' : 'De uitslag'}</h1></div>
+    {k === 0 && <div className="ceremony-intro"><div className="ceremony-trophy">🏆</div><p>En de winnaars zijn…</p></div>}
+    {k > 0 && <div className="cer2-body">
+      <div className={`cer2-table ${dense}`}>{slots.map((place) => {
+        const row = standings[place - 1];
+        const visible = shown.has(place) && Boolean(row);
+        const isNew = fresh.includes(place);
+        const p = prizeFor(prizes, place, teamCount);
+        return <div key={`${place}-${isNew ? k : 'x'}`} className={`cer2-row place-${Math.min(place, 4)} ${visible ? 'is-visible' : 'is-hidden'} ${isNew ? 'is-new' : ''}`}>
+          <span className="cer2-place">{place}</span>
+          <strong className="cer2-name">{visible ? row!.name : ''}</strong>
+          <b className="cer2-points">{visible ? format(row!.points) : ''}</b>
+          {visible && p.hasPrize && <span className="cer2-gift" title={p.prize}>🎁</span>}
+        </div>;
+      })}</div>
+      <div className="cer2-stage">
+        {focusTeam && <div key={`stage-${k}`} className={`cer2-card anim-${anim} ${focus === 1 ? 'is-winner' : ''}`}>
+          <small>{caption}</small>
+          <div className="cer2-bigplace">{focus}</div>
+          <h2>{focusTeam.name}</h2>
+          <div className="cer2-bigpoints"><CountUp value={focusTeam.points} format={format} delay={300} /> <small>pt</small></div>
+          {prize?.hasPrize && <div className="cer2-prize">🎁 {prize.prize}</div>}
+        </div>}
+      </div>
+    </div>}
+  </section>;
+}

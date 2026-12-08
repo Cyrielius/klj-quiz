@@ -1,0 +1,75 @@
+import type { CeremonyOrder, Prize } from './lib/ceremony';
+import type { StandingsMode } from './lib/sponsors';
+
+export type Tab = 'dashboard' | 'teams' | 'rounds' | 'files' | 'plan' | 'sponsors' | 'prizes' | 'live' | 'scores' | 'zuipbeker' | 'settings';
+export type EventStatus = 'setup' | 'live' | 'finished';
+export type PresentationMode = 'slides' | 'black' | 'standings' | 'waiting' | 'message';
+export type TimelineKind = 'pdf' | 'submission' | 'black' | 'pause' | 'standings' | 'music' | 'ceremony' | 'sponsors';
+
+export interface TimelineStep {
+  id: string;
+  kind: TimelineKind;
+  title: string;
+  assetId?: string;
+  page?: number;
+  endPage?: number;
+  message?: string;
+  audioAssetId?: string;
+  autoPlayMusic?: boolean;
+  roundId?: string;
+  completed?: boolean;
+  receivedTeamIds?: string[];
+  /** What kind of slides this is, used by the planner only. */
+  segment?: 'round' | 'sponsor' | 'slides' | 'answers' | 'tiebreakAnswer' | 'break';
+  /** The page type from the JSON layout (intro, interlude, outro, …), kept so an export gives the same file back. */
+  pageType?: string;
+  /** What the quizmaster has to say, per page (key = page number) or per reveal in a ceremony (key = r0, r1, …); 'step' for steps without pages. Only the host sees this. */
+  notes?: Record<string, string>;
+  /** Marks the two pages that re-show the tiebreak question and reveal its answer at the ceremony. The answer page may appear nowhere else. */
+  tiebreakReveal?: 'question' | 'answer';
+  /** Sponsors step: seconds per page while the pages rotate by themselves. */
+  intervalSeconds?: number;
+  /** Standings step: show points or not. */
+  standingsMode?: StandingsMode;
+  /** Ceremony: how many places to reveal, and whether place 2 gets its own moment. */
+  /** First place to reveal (0/empty = begin at the last place). */
+  ceremonyStart?: number;
+  /** Legacy (older plans): top-N. Read as ceremonyStart. */
+  ceremonyPlaces?: number;
+  /** Legacy (old plans); replaced by ceremonyOrder. */
+  ceremonySecondApart?: boolean;
+  /** winnerFirst: 5, 4, 3, winner, 2. classic: 5, 4, 3, 2, 1. */
+  ceremonyOrder?: CeremonyOrder;
+  /** Prize text + animation per place (place 0 = last place). */
+  ceremonyPrizes?: Prize[];
+  /** Where the tiebreak question + answer go: before the prizes, after them, or not at all. */
+  ceremonyTiebreak?: 'before' | 'after' | 'none';
+}
+
+export type QuizMode = 'quiz' | 'zuipbeker';
+export type MemberRole = 'owner' | 'collaborator' | 'operator' | 'scores' | 'attendance' | 'presenter';
+export interface ZuipbekerTable { total: number; largestOrder: number; orders: number }
+export interface ZuipbekerData {
+  enabled?: boolean;
+  orderSessionId?: string;
+  orderSessionCode?: string;
+  orderSessionName?: string;
+  syncedAt?: string;
+  includeProductIds?: string[];
+  includeNames?: string[];
+  tables?: Record<string, ZuipbekerTable>;
+}
+export interface QuizEvent {
+  id: string; name: string; quiz_date: string | null; expected_teams: number;
+  status: EventStatus; current_round_id: string | null; current_asset_id?: string | null;
+  current_slide_index?: number; presentation_mode?: PresentationMode; presentation_message?: string;
+  quiz_timeline?: TimelineStep[]; current_timeline_step?: number;
+  session_code?: string; presenter_code?: string; attendance_confirmed?: boolean;
+  mode?: QuizMode; zuipbeker?: ZuipbekerData; screen_override?: 'black' | 'waiting' | 'standings' | 'sponsors' | null;
+  created_by?: string; created_at?: string;
+}
+export interface Team { id: string; event_id: string; name: string; contact_name: string; team_number: number; is_present?: boolean; table_number?: number | null; created_at?: string }
+export interface Round { id: string; event_id: string; name: string; description: string; max_points: number; round_order: number; created_at?: string }
+export interface Score { id?: string; event_id: string; team_id: string; round_id: string; points: number; notes?: string; updated_at?: string }
+export interface Asset { id: string; event_id: string; round_id: string | null; original_name: string; storage_path: string; mime_type: string; created_at?: string; signed_url?: string; load_error?: string }
+export interface Bundle { event: QuizEvent | null; teams: Team[]; rounds: Round[]; scores: Score[]; assets: Asset[] }

@@ -1,0 +1,13 @@
+# Dependencies (nooit op GitHub)
+node_modules/
+
+# Build-output
+dist/
+
+# Geheimen: echte sleutels blijven lokaal/hosting
+.env
+.env.local
+.env.*.local
+
+# Archief-exports
+*.zip

@@ -1,0 +1,145 @@
+import type { Team, ZuipbekerData, ZuipbekerTable } from '../types';
+
+export interface OrderItemLike {
+  product_id?: string;
+  name?: string;
+  price?: number;
+  qty?: number;
+  station?: string;
+  box_items?: { product_id?: string; name?: string; price?: number; qty?: number; station?: string }[];
+}
+
+export interface OrderLike {
+  id: string;
+  table_name: string | null;
+  items: OrderItemLike[] | null;
+  total?: number | null;
+  status?: string | null;
+  group_id?: string | null;
+  created_at?: string | null;
+}
+
+export interface ZuipbekerRow {
+  table: number;
+  name: string;
+  total: number;
+  largestOrder: number;
+  orders: number;
+}
+
+const roundMoney = (value: number) => Math.round(value * 100) / 100;
+
+/** A table number from whatever the order system stored ("5", "Tafel 5", " 05 "). */
+export function tableNumberOf(raw: string | null | undefined): number | null {
+  if (raw == null) return null;
+  const digits = String(raw).replace(/[^\d]/g, '');
+  if (!digits) return null;
+  const value = Number.parseInt(digits, 10);
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+/**
+ * Turn the order rows of one session into per-table totals.
+ * Cancelled orders never count. When the host picked specific products only
+ * those products count; otherwise every item with station "drink" counts.
+ */
+export function computeZuipbekerTables(orders: OrderLike[], includeProductIds: string[] = []): Record<string, ZuipbekerTable> {
+  const allow = new Set(includeProductIds.filter(Boolean));
+  const groups = new Map<string, Map<string, number>>();
+  const countable = new Map<string, { amount: number; orders: Set<string> }>();
+
+  const itemCounts = (item: OrderItemLike): boolean => {
+    if (allow.size > 0) return Boolean(item.product_id && allow.has(item.product_id));
+    return item.station === 'drink';
+  };
+  const itemAmount = (item: OrderItemLike): number => {
+    const price = Number(item.price) || 0;
+    const qty = Number(item.qty) || 0;
+    return Math.max(0, price * qty);
+  };
+
+  for (const order of orders) {
+    if ((order.status ?? '').toLowerCase() === 'cancelled') continue;
+    const table = tableNumberOf(order.table_name);
+    if (!table) continue;
+    let amount = 0;
+    for (const item of order.items ?? []) {
+      if (!itemCounts(item)) continue;
+      amount += itemAmount(item);
+    }
+    if (amount <= 0) continue;
+    const key = String(table);
+    const bucket = countable.get(key) ?? { amount: 0, orders: new Set<string>() };
+    bucket.amount += amount;
+    bucket.orders.add(order.group_id || order.id);
+    countable.set(key, bucket);
+    const byGroup = groups.get(key) ?? new Map<string, number>();
+    const group = order.group_id || order.id;
+    byGroup.set(group, (byGroup.get(group) ?? 0) + amount);
+    groups.set(key, byGroup);
+  }
+
+  const result: Record<string, ZuipbekerTable> = {};
+  for (const [key, bucket] of countable) {
+    const byGroup = groups.get(key);
+    const largestOrder = byGroup ? Math.max(0, ...byGroup.values()) : 0;
+    result[key] = {
+      total: roundMoney(bucket.amount),
+      largestOrder: roundMoney(largestOrder),
+      orders: bucket.orders.size,
+    };
+  }
+  return result;
+}
+
+/** Merge freshly fetched tables into the config so the snapshot stored on the event stays complete. */
+export function buildZuipbekerData(base: ZuipbekerData, tables: Record<string, ZuipbekerTable>, extra: Partial<ZuipbekerData> = {}): ZuipbekerData {
+  return { ...base, ...extra, tables, syncedAt: new Date().toISOString() };
+}
+
+/** Ranking: most money spent; a tie is broken by the largest single order. */
+export function zuipbekerRanking(teams: Team[], data: ZuipbekerData | null | undefined, includeMissing = true): ZuipbekerRow[] {
+  const tables = data?.tables ?? {};
+  const rows: ZuipbekerRow[] = [];
+  for (const team of teams) {
+    const table = team.table_number ?? null;
+    const stat = table ? tables[String(table)] : undefined;
+    if (!stat && !includeMissing) continue;
+    rows.push({
+      table: table ?? 0,
+      name: team.name,
+      total: stat?.total ?? 0,
+      largestOrder: stat?.largestOrder ?? 0,
+      orders: stat?.orders ?? 0,
+    });
+  }
+  return rows.sort((a, b) => b.total - a.total || b.largestOrder - a.largestOrder || a.name.localeCompare(b.name, 'nl'));
+}
+
+const PREFIX = 'zuipbeker:';
+
+export function encodeZuipbeker(message: { title: string; rows: ZuipbekerRow[] }): string {
+  return PREFIX + JSON.stringify(message);
+}
+
+export function parseZuipbeker(message: string | null | undefined): { title: string; rows: ZuipbekerRow[] } | null {
+  if (!message || !message.startsWith(PREFIX)) return null;
+  try {
+    const parsed = JSON.parse(message.slice(PREFIX.length)) as { title?: unknown; rows?: unknown };
+    if (!Array.isArray(parsed.rows)) return null;
+    const rows = parsed.rows
+      .filter((row): row is ZuipbekerRow => Boolean(row) && typeof row === 'object')
+      .map((row) => ({
+        table: Number(row.table) || 0,
+        name: String(row.name ?? ''),
+        total: Number(row.total) || 0,
+        largestOrder: Number(row.largestOrder) || 0,
+        orders: Number(row.orders) || 0,
+      }));
+    return { title: typeof parsed.title === 'string' ? parsed.title : 'Zuipbeker', rows };
+  } catch {
+    return null;
+  }
+}
+
+export const formatEuro = (value: number) => new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(Number.isFinite(value) ? value : 0);
