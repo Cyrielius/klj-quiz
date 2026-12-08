@@ -5,6 +5,8 @@ import { fileURLToPath, URL } from 'node:url';
 // Eén build, twee pagina's: de app (host/operator/punten/aanwezigheid) en de beamer.
 export default defineConfig({
   plugins: [react()],
+  // Echte sleutels staan buiten de repo: in de map één niveau boven de projectmap.
+  envDir: '..',
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
