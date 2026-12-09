@@ -26,8 +26,7 @@ export function SponsorsView(props: {
 
   return <div className="sponsors-page">
     <section className="panel">
-      <div className="panel-heading"><div><div className="eyebrow">VOOR DE START EN IN DE PAUZE</div><h2>Sponsorscherm</h2></div></div>
-      <p className="panel-copy">De pagina’s van deze PDF wisselen om de zoveel seconden vanzelf op de beamer. Je toont ze <b>vóór de quiz begint</b> (bij Quiz bedienen) en altijd tussendoor via <b>Direct op de beamer → Sponsors</b>. Wil je sponsors liever op een vaste plek in je quiz? Voeg dan bij <b>Indeling</b> een rij “Sponsor” toe.</p>
+      <div className="panel-heading"><div><h2>Sponsorscherm</h2></div></div>
       <div className="sponsor-fields">
         <label>PDF met sponsors
           <select className="input select-input" value={step?.assetId ?? ''} onChange={(e) => props.onChange({ assetId: e.target.value || undefined, page: 1, endPage: undefined })}>
@@ -51,7 +50,7 @@ export function SponsorsView(props: {
       </div>}
     </section>
     {asset?.signed_url && range && <section className="panel file-preview-panel">
-      <div className="panel-heading"><div><div className="eyebrow">VOORBEELD · ZO WISSELEN DE PAGINA’S</div><h2>{asset.original_name}</h2></div></div>
+      <div className="panel-heading"><div><h2>{asset.original_name}</h2></div></div>
       <div className="file-preview-stage"><PdfViewer cacheKey={asset.id} url={asset.signed_url} page={page} /></div>
       <div className="file-preview-controls"><button className="btn btn-secondary btn-small" disabled={page <= range.start} onClick={() => setPage(page - 1)}><ChevronLeft size={14} /></button><span>Pagina {page} <small>(van {range.start}–{range.end})</small></span><button className="btn btn-secondary btn-small" disabled={page >= range.end} onClick={() => setPage(page + 1)}><ChevronRight size={14} /></button></div>
     </section>}

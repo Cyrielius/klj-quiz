@@ -35,7 +35,7 @@ export default function PrizeEditor({ start, order, prizes, onStart, onOrder, on
         <select className="input select-input" value={p.animation} onChange={(e) => change(p.place, { animation: e.target.value as PrizeAnimation })} aria-label={`Animatie ${p.place === 0 ? 'laatste plaats' : `plaats ${p.place}`}`}>{PRIZE_ANIMATIONS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>
         <button className="icon-button danger-icon" title="Prijs verwijderen" onClick={() => onPrizes(prizes.filter((x) => x.place !== p.place))}><X size={15} /></button>
       </div>)}
-      {!sorted.length && <div className="subtle-label">Nog geen prijzen. Klik op “Prijs toevoegen” en kies een plek, bv. plek 1.</div>}
+      {!sorted.length && <div className="subtle-label">Nog geen prijzen.</div>}
       <div className="prize-add"><button className="btn btn-secondary btn-small" onClick={add}><Plus size={13} /> Prijs toevoegen</button>{!prizes.some((p) => p.place === 0) && <button className="btn btn-secondary btn-small" onClick={() => onPrizes([...prizes, { place: 0, prize: '', animation: 'pop' }])}><Plus size={13} /> Prijs voor de laatste plaats</button>}</div>
     </div>
   </div>;

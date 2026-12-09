@@ -108,7 +108,7 @@ export function NightScoresView({ bundle, selectedRoundId, setSelectedRoundId, s
     <main className="night-standalone">
       <header className="night-head">
         <div>
-          <div className="eyebrow">PUNTEN INVOEREN</div>
+          
           <h1>{bundle.event?.name ?? 'KLJ Quiz'}</h1>
         </div>
         <div className="night-head-right">

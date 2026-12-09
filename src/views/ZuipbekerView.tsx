@@ -138,12 +138,11 @@ export function ZuipbekerView({ bundle, busy, onSave, onShow, onSetMode }: Props
     <section className="panel zuipbeker-mode">
       <label className="zuipbeker-mode-toggle">
         <input type="checkbox" checked={isZuipbeker} disabled={busy} onChange={(e) => onSetMode(e.target.checked)} />
-        <span><b>Deze quizavond telt als zuipbeker</b><small> Elk team krijgt bij aankomst één vaste tafel. De winnaar is het team dat het meest besteedde; bij een gelijke stand wint de grootste enkele bestelling.</small></span>
+        <span><b>Zuipbeker</b></span>
       </label>
     </section>
     <section className="panel zuipbeker-intro">
-      <div className="panel-heading"><div><div className="eyebrow">ZUIDBeker</div><h2><Wine size={19} /> Wie heeft het meest besteed?</h2></div>{data.syncedAt && <span className="subtle-label">Laatst bijgewerkt: {new Date(data.syncedAt).toLocaleString('nl-BE')}</span>}</div>
-      <p className="panel-copy">Koppel de bestelsessie van “KLJ ober”. De quiz leest enkel de bestellingen, nooit andersom. Annuleringen tellen niet mee. Bij een gelijke stand wint de grootste enkele bestelling.</p>
+      <div className="panel-heading"><div><h2><Wine size={19} /> Wie heeft het meest besteed?</h2></div>{data.syncedAt && <span className="subtle-label">Laatst bijgewerkt: {new Date(data.syncedAt).toLocaleString('nl-BE')}</span>}</div>
       {!isOrderConfigured && <div className="form-error zuipbeker-config-warning"><AlertTriangle size={16} /> De koppeling is nog niet ingesteld. Voeg <code>VITE_ORDER_SUPABASE_URL</code> en <code>VITE_ORDER_SUPABASE_ANON_KEY</code> toe aan de omgeving en herlaad.</div>}
       <div className="zuipbeker-link-row">
         <label>Code van de bestelsessie
@@ -158,8 +157,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onShow, onSetMode }: Props
     </section>
 
     {session && products.length > 0 && <section className="panel zuipbeker-products">
-      <div className="panel-heading"><div><div className="eyebrow">WAT TELT MEE</div><h2><Check size={19} /> Aangevinkte producten tellen voor de zuipbeker</h2></div><button className="btn btn-secondary btn-small" disabled={loading} onClick={() => void applySelection()}>Toepassen</button></div>
-      <p className="panel-copy">Standaard staan alle dranken aan. Vink uit wat niet mag meetellen (bv. water of friet). Voedsel telt nooit mee.</p>
+      <div className="panel-heading"><div><h2><Check size={19} /> Aangevinkte producten tellen voor de zuipbeker</h2></div><button className="btn btn-secondary btn-small" disabled={loading} onClick={() => void applySelection()}>Toepassen</button></div>
       <div className="zuipbeker-product-groups">
         {[['Dranken', drinks], ['Eten (telt nooit mee)', food]].map(([label, list]) => (list as OrderProductInfo[]).length > 0 && <div key={label as string} className="zuipbeker-product-group">
           <strong>{label as string}</strong>
@@ -177,9 +175,8 @@ export function ZuipbekerView({ bundle, busy, onSave, onShow, onSetMode }: Props
     </section>}
 
     <section className="panel zuipbeker-ranking">
-      <div className="panel-heading"><div><div className="eyebrow">STAND</div><h2><Trophy size={19} /> {data.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker'}</h2></div><button className="btn btn-primary btn-small" disabled={!rows.length} onClick={show}><MonitorPlay size={14} /> Toon op beamer</button></div>
-      {rows.length ? <div className="table-wrap"><table className="data-table zuipbeker-table"><thead><tr><th>POS.</th><th>TEAM</th><th>TAFEL</th><th>BESTEDEN</th><th>GROOTSTE BESTELLING</th><th>BESTELLINGEN</th></tr></thead><tbody>{rows.map((row, i) => <tr key={`${row.table}-${row.name}`}><td><span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span></td><td><strong>{row.name}</strong></td><td>{row.table ? `Tafel ${row.table}` : '—'}</td><td><strong>{formatEuro(row.total)}</strong></td><td>{formatEuro(row.largestOrder)}</td><td>{row.orders}</td></tr>)}</tbody></table></div> : <div className="subtle-label zuipbeker-empty">Nog geen teams met een tafelnummer. Zet eerst de aanwezigheid en tafels vast bij “Aanwezigheid”.</div>}
-      {rows.length > 0 && <p className="zuipbeker-footnote">Winnaar = hoogste bedrag. Gelijke stand? Dan wint de grootste enkele bestelling. Geannuleerde bestellingen worden niet meegerekend.</p>}
+      <div className="panel-heading"><div><h2><Trophy size={19} /> {data.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker'}</h2></div><button className="btn btn-primary btn-small" disabled={!rows.length} onClick={show}><MonitorPlay size={14} /> Toon op beamer</button></div>
+      {rows.length ? <div className="table-wrap"><table className="data-table zuipbeker-table"><thead><tr><th>POS.</th><th>TEAM</th><th>TAFEL</th><th>BESTEDEN</th><th>GROOTSTE BESTELLING</th><th>BESTELLINGEN</th></tr></thead><tbody>{rows.map((row, i) => <tr key={`${row.table}-${row.name}`}><td><span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span></td><td><strong>{row.name}</strong></td><td>{row.table ? `Tafel ${row.table}` : '—'}</td><td><strong>{formatEuro(row.total)}</strong></td><td>{formatEuro(row.largestOrder)}</td><td>{row.orders}</td></tr>)}</tbody></table></div> : <div className="subtle-label zuipbeker-empty">Geen teams met een tafelnummer.</div>}
     </section>
 
     <button className="sr-only" disabled={busy || loading} onClick={() => void applySelection()}>Toepassen</button>

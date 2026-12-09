@@ -77,14 +77,11 @@ export function JsonTools(p: Props) {
   }
 
   return <section className="panel json-tools">
-    <div className="panel-heading"><div><div className="eyebrow">TIJD BESPAREN</div><h2><FileJson size={19} /> Importeren en exporteren (JSON)</h2></div></div>
+    <div className="panel-heading"><div><h2><FileJson size={19} /> Importeren en exporteren (JSON)</h2></div></div>
     <div className="score-filter-tabs json-tabs">
       <button className={tab === 'pages' ? 'selected' : ''} onClick={() => switchTab('pages')}>Pagina-indeling van de PDF</button>
       <button className={tab === 'notes' ? 'selected' : ''} onClick={() => switchTab('notes')}>Spreekteksten per dia</button>
     </div>
-    <p className="panel-copy">{tab === 'pages'
-      ? <>Beschrijf in één bestand wat elke PDF-pagina is (cover, ronde, vraag, afbeelding, antwoord, tussenpagina, afsluiter). De volgorde in het bestand is de volgorde van de quiz. Ik bouw er het draaiboek van. Types: {PAGE_TYPES.map((t) => <code key={t} title={PAGE_TYPE_HELP[t]}>{t}</code>)}.</>
-      : <>Eén bestand met alle spreekteksten: <code>{'{"slides": [{"slide": 1, "text": "…"}]}'}</code>. Het dianummer is het paginanummer in de PDF. Lege teksten mogen. Exporteer eerst om alle dia’s met titel in je bestand te krijgen en vul de teksten aan.</>}</p>
     <div className="json-actions">
       <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={(e) => onFile(e.target.files?.[0])} />
       <button className="btn btn-secondary btn-small" onClick={() => fileRef.current?.click()}><FileUp size={14} /> JSON-bestand kiezen</button>
@@ -94,7 +91,7 @@ export function JsonTools(p: Props) {
       <button className="btn btn-secondary btn-small" onClick={() => download(tab === 'pages' ? 'voorbeeld-pagina-indeling.json' : 'voorbeeld-spreekteksten.json', tab === 'pages' ? PAGES_EXAMPLE : NOTES_EXAMPLE)}><Download size={14} /> Voorbeeldbestand</button>
     </div>
     <textarea className="input json-box" spellCheck={false} placeholder={tab === 'pages' ? '{\n  "pages": [ { "page": 1, "type": "intro", "title": "KLJ Quiz" } ]\n}' : '{\n  "slides": [ { "slide": 1, "text": "Welkom!" } ]\n}'} value={text} onChange={(e) => { setText(e.target.value); setIssues(null); setDone(''); }} />
-    {tab === 'notes' && <label className="plan-check json-merge"><input type="checkbox" checked={mergeNotes} onChange={(e) => setMergeNotes(e.target.checked)} /> Alleen de dia’s uit het bestand wijzigen (andere teksten blijven staan)</label>}
+    {tab === 'notes' && <label className="plan-check json-merge"><input type="checkbox" checked={mergeNotes} onChange={(e) => setMergeNotes(e.target.checked)} /> Alleen deze dia's wijzigen</label>}
     <div className="json-actions">
       <button className="btn btn-secondary" onClick={() => run(false)} disabled={!text.trim()}><Check size={15} /> Controleren</button>
       <button className="btn btn-primary" onClick={() => run(true)} disabled={!text.trim() || p.busy}><Upload size={15} /> {tab === 'pages' ? 'Importeren en draaiboek opbouwen' : 'Spreekteksten importeren'}</button>
@@ -121,7 +118,7 @@ function NotesEditor(p: Props) {
   const PER = 15; const pages = Math.max(1, Math.ceil(rows.length / PER)); const cur = Math.min(pageNo, pages - 1);
   const filled = frames.filter((f) => (p.timeline[f.stepIndex].notes?.[noteKey(f)] ?? '').trim()).length;
   return <div className="notes-editor">
-    <div className="panel-heading"><div><div className="eyebrow">AANPASSEN</div><h3><MessageSquareText size={17} /> Spreekteksten bewerken</h3></div><span className="max-points-pill">{filled} / {frames.length} ingevuld</span></div>
+    <div className="panel-heading"><div><h3><MessageSquareText size={17} /> Spreekteksten bewerken</h3></div><span className="max-points-pill">{filled} / {frames.length} ingevuld</span></div>
     <div className="json-actions"><label className="notes-search"><Search size={14} /><input className="input" placeholder="Zoek in titels en teksten" value={query} onChange={(e) => { setQuery(e.target.value); setPageNo(0); }} /></label>
       <label className="plan-check"><input type="checkbox" checked={onlyEmpty} onChange={(e) => { setOnlyEmpty(e.target.checked); setPageNo(0); }} /> Alleen dia’s zonder tekst</label></div>
     {!rows.length && <div className="subtle-label">Geen dia’s gevonden. Bouw eerst een draaiboek op.</div>}

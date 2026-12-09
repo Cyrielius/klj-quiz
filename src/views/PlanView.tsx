@@ -80,10 +80,9 @@ export function PlanView(props: Props) {
     <LayoutBuilder {...props} rounds={rounds} pdfs={pdfs} audios={audios} open={wizardOpen} setOpen={setWizardOpen} count={count} />
 
     <section className="panel plan-list-panel">
-      <div className="panel-heading"><div><div className="eyebrow">JOUW DRAAIBOEK</div><h2><ListChecks size={19} /> Stappen in volgorde</h2></div><span className="max-points-pill">{timeline.filter((x) => x.kind !== 'sponsors').length} stappen</span></div>
-      <p className="panel-copy">Dit is exact de volgorde waarin de quiz verloopt. Tijdens de quiz ga je met <b>Volgende</b> pagina voor pagina door elke stap; je hoeft hier dus geen aparte stap per dia te maken.</p>
+      <div className="panel-heading"><div><h2><ListChecks size={19} /> Stappen in volgorde</h2></div><span className="max-points-pill">{timeline.filter((x) => x.kind !== 'sponsors').length} stappen</span></div>
       {props.problems.length > 0 && <div className="form-error plan-inline-problems"><AlertTriangle size={16} /> {props.problems.length} {props.problems.length === 1 ? 'probleem' : 'problemen'} gevonden. Zie de rode stappen hieronder.</div>}
-      {timeline.filter((x) => x.kind !== 'sponsors').length === 0 && <div className="empty-state"><div className="empty-icon"><ListChecks size={22} /></div><strong>Nog geen stappen</strong><p>Gebruik hierboven “Automatisch opbouwen”, of voeg hieronder zelf stappen toe.</p></div>}
+      {timeline.filter((x) => x.kind !== 'sponsors').length === 0 && <div className="empty-state"><div className="empty-icon"><ListChecks size={22} /></div><strong>Nog geen stappen</strong><p>Nog geen stappen.</p></div>}
       <div className="plan-steps">
         {timeline.map((step, i) => {
           if (step.kind === 'sponsors') return null; // lives on its own page (stap 5)
@@ -116,7 +115,6 @@ export function PlanView(props: Props) {
                 <label>Muziekfragment<select className="input select-input" value={step.audioAssetId ?? ''} onChange={(e) => update(i, { audioAssetId: e.target.value || undefined })}><option value="">Kies een muziekbestand…</option>{audios.map((a) => <option key={a.id} value={a.id}>{a.original_name}</option>)}</select></label>
                 <label className="plan-check"><input type="checkbox" checked={step.autoPlayMusic !== false} onChange={(e) => update(i, { autoPlayMusic: e.target.checked })} /> Start automatisch</label>
               </>}
-              {step.kind === 'ceremony' && <small className="plan-hint">Prijzen en animaties stel je in bij stap 6 “Prijzen”.</small>}
               {step.kind === 'standings' && <label className="plan-wide">Wat toont de beamer?<select className="input select-input" value={step.standingsMode ?? 'full'} onChange={(e) => update(i, { standingsMode: e.target.value as StandingsMode })}>{STANDINGS_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>}
               {step.kind === 'submission' && <label className="plan-wide">Tekst op de beamer<TextField value={step.message ?? 'NU INDIENEN AUB'} onCommit={(v) => update(i, { message: v.trim() || 'NU INDIENEN AUB' })} /></label>}
               {rounds.length > 0 && step.kind !== 'black' && step.kind !== 'pause' && <label>Hoort bij ronde<select className="input select-input" value={step.roundId ?? ''} onChange={(e) => update(i, { roundId: e.target.value || undefined })}><option value="">— geen —</option>{rounds.map((r) => <option key={r.id} value={r.id}>{r.round_order}. {r.name}</option>)}</select></label>}
@@ -242,10 +240,9 @@ function LayoutBuilder(p: BuilderProps) {
   }
 
   return <section className="panel plan-wizard">
-    <div className="panel-heading"><div><div className="eyebrow">SNELSTE MANIER</div><h2><Sparkles size={19} /> Indeling van je PDF</h2></div><button className="btn btn-secondary btn-small" onClick={() => p.setOpen(!p.open)}>{p.open ? 'Inklappen' : 'Openen'}</button></div>
+    <div className="panel-heading"><div><h2><Sparkles size={19} /> Indeling van je PDF</h2></div><button className="btn btn-secondary btn-small" onClick={() => p.setOpen(!p.open)}>{p.open ? 'Inklappen' : 'Openen'}</button></div>
     {p.open && <>
-      {!p.pdfs.length ? <div className="form-info">Upload eerst een PDF bij “Bestanden”. Daarna deel je hier de pagina’s in en bouwt het draaiboek zichzelf op.</div> : <>
-        <p className="panel-copy">Zeg bij elke rij welke pagina’s het zijn: <b>“pagina 3 tot 12 is ronde 1”, “pagina 13 is een sponsor”</b>. Zet de rijen in de volgorde van je PDF. Ik maak er het draaiboek van, inclusief indienmomenten en tussenstanden.</p>
+      {!p.pdfs.length ? <div className="form-info">Upload eerst een PDF bij Bestanden.</div> : <>
         <div className="layout-rows">
           {rows.map((r, i) => <div className={`layout-row layout-${r.type} ${dragRow === i ? 'plan-step-dragging' : ''}`} key={r.id}
             onDragOver={(e) => { if (dragRow !== null && dragRow !== i) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}
@@ -262,7 +259,7 @@ function LayoutBuilder(p: BuilderProps) {
               {p.count(r.assetId) ? <button className="btn btn-secondary btn-small" title="Tot en met de laatste pagina van de PDF" onClick={() => patch(r.id, { endPage: p.count(r.assetId)! })}>Tot einde</button> : null}
               <span className="plan-step-actions"><span className="drag-handle" draggable title="Sleep om deze rij te verplaatsen" onDragStart={(e) => { setDragRow(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}><GripVertical size={16} /></span><button className="icon-button danger-icon" title="Rij verwijderen" onClick={() => setRows((old) => old.filter((x) => x.id !== r.id))}><Trash2 size={15} /></button></span>
             </div>
-            {r.type === 'tiebreakAnswer' && <div className="layout-line layout-extras"><label className="plan-check">De schiftingsvraag zelf staat op pagina <PageInput value={r.tiebreakQuestionPage} min={1} max={p.count(r.assetId)} allowEmpty ariaLabel="Pagina van de schiftingsvraag" onCommit={(v) => patch(r.id, { tiebreakQuestionPage: v ?? undefined })} /></label><small className="plan-hint">Bij de prijsuitreiking komt eerst die vraag terug, dan (één klik later) het antwoord. Dat antwoord verschijnt nergens anders.</small></div>}
+            {r.type === 'tiebreakAnswer' && <div className="layout-line layout-extras"><label className="plan-check">De schiftingsvraag zelf staat op pagina <PageInput value={r.tiebreakQuestionPage} min={1} max={p.count(r.assetId)} allowEmpty ariaLabel="Pagina van de schiftingsvraag" onCommit={(v) => patch(r.id, { tiebreakQuestionPage: v ?? undefined })} /></label></div>}
             {r.type === 'round' && <div className="layout-line layout-extras">
               <label className="plan-check"><input type="checkbox" checked={r.submission ?? false} onChange={(e) => patch(r.id, { submission: e.target.checked })} /> Indienmoment erna</label>
               <label className="plan-check"><input type="checkbox" checked={r.standings ?? false} onChange={(e) => patch(r.id, { standings: e.target.checked })} /> Tussenstand erna</label>

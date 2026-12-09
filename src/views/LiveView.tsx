@@ -100,7 +100,7 @@ export function LiveView(p: LiveProps) {
 
   return <div className="live-page">
     {!started && !finished && <section className="panel live-precheck">
-      <div className="panel-heading"><div><div className="eyebrow">VOOR JE STARTS</div><h2><ListChecks size={19} /> Startcontrole</h2></div></div>
+      <div className="panel-heading"><div><h2><ListChecks size={19} /> Startcontrole</h2></div></div>
       <div className="check-list">
         <CheckRow ok={bundle.teams.length > 0} text={bundle.teams.length ? `${bundle.teams.length} teams ingeschreven` : 'Nog geen teams'} action="Teams" onClick={() => p.onGo('teams')} />
         <CheckRow ok={event.attendance_confirmed === true} warn text={event.attendance_confirmed ? `Aanwezigheid bevestigd: ${presentCount} teams doen mee` : 'Aanwezigheid nog niet bevestigd (alle teams tellen nu mee)'} action="Aanwezigheid" onClick={() => p.onGo('teams')} />
@@ -117,7 +117,7 @@ export function LiveView(p: LiveProps) {
 
     <div className="live-grid">
       <section className="panel live-stage-panel">
-        <div className="panel-heading"><div><div className="eyebrow"><span className={`host-pulse ${started && !finished ? '' : 'host-pulse-off'}`} /> HET PUBLIEK ZIET NU</div><h2>{finished ? 'Quiz afgerond' : started ? (step?.title ?? '') : 'Nog niets (wachtscherm)'}</h2></div><span className="max-points-pill">{p.sponsorsOnScreen ? 'Sponsors' : MODE_TEXT[p.mode]}</span></div>
+        <div className="panel-heading"><div><h2>{finished ? 'Quiz afgerond' : started ? (step?.title ?? '') : 'Nog niets (wachtscherm)'}</h2></div><span className="max-points-pill">{p.sponsorsOnScreen ? 'Sponsors' : MODE_TEXT[p.mode]}</span></div>
         <BeamerMirror bundle={bundle} frame={frame} mode={started || finished || p.sponsorsOnScreen ? p.mode : 'waiting'} started={started} standing={standing} drawing={p.drawing} />
         <DrawToolbar d={p.drawing} canDraw={started && !finished && p.mode === 'slides' && frame?.page != null} />
         <SpeakerNote frame={started ? frame : frames[0] ?? null} started={started} timeline={timeline} onSave={p.onNote} />
@@ -141,8 +141,7 @@ export function LiveView(p: LiveProps) {
 
 
         <section className="panel live-direct">
-          <div className="panel-heading"><div><div className="eyebrow">TIJDELIJK SCHERM</div><h2><MonitorPlay size={18} /> Direct op de beamer</h2></div></div>
-          <p className="panel-copy">Verandert alleen het scherm; het draaiboek blijft staan. Klik nog eens (of op “Terug naar de quiz”) om terug te keren. De tussenstand toont: <b>{STANDINGS_MODES.find((m) => m.id === p.directStandingsMode)?.label}</b>.</p>
+          <div className="panel-heading"><div><h2><MonitorPlay size={18} /> Direct op de beamer</h2></div></div>
           <div className="live-direct-buttons">
             <button className={`btn btn-secondary ${p.mode === 'black' && p.overlayActive ? 'btn-active' : ''}`} disabled={p.busy} onClick={() => p.onOverlay('black')}><LockKeyhole size={15} /> Zwart scherm</button>
             <button className={`btn btn-secondary ${p.mode === 'waiting' && p.overlayActive ? 'btn-active' : ''}`} disabled={p.busy} onClick={() => p.onOverlay('waiting')}><Pause size={15} /> Pauze</button>
@@ -165,12 +164,12 @@ export function LiveView(p: LiveProps) {
     </div>
 
     <section className="panel live-outline">
-      <div className="panel-heading"><div><div className="eyebrow">DRAAIBOEK</div><h2><ListChecks size={19} /> Spring naar een stap</h2></div><button className="btn btn-secondary btn-small" onClick={() => p.onGo('plan')}>Draaiboek aanpassen →</button></div>
+      <div className="panel-heading"><div><h2><ListChecks size={19} /> Spring naar een stap</h2></div><button className="btn btn-secondary btn-small" onClick={() => p.onGo('plan')}>Draaiboek aanpassen →</button></div>
       <div className="outline-list">{timeline.map((s, i) => { const r = stepPageRange(s, (id) => (id ? p.pageCounts[id] || undefined : undefined)); const live = started && frame!.stepIndex === i; const done = started && frame!.stepIndex > i; return <button key={s.id} disabled={p.busy || finished} className={`outline-item ${live ? 'outline-live' : ''} ${done ? 'outline-done' : ''}`} onClick={() => { if (!live) p.onJump(i); }}><span className="outline-num">{String(i + 1).padStart(2, '0')}</span><span className="outline-title"><b>{s.title}</b><small>{STEP_LABEL[s.kind]}{r ? ` · p. ${r.start}${r.end > r.start ? `–${r.end}` : ''}` : ''}</small></span>{live && <span className="outline-tag">LIVE</span>}</button>; })}{!timeline.length && <div className="subtle-label">Nog geen stappen.</div>}</div>
     </section>
 
     <section className="panel host-standing-panel">
-      <div className="panel-heading"><div><div className="eyebrow">TUSSENSTAND</div><h2><Trophy size={19} /> Top van de ploegen</h2></div><span className="refresh-label"><Users size={14} /> {participating.length} teams</span></div>
+      <div className="panel-heading"><div><h2><Trophy size={19} /> Top van de ploegen</h2></div><span className="refresh-label"><Users size={14} /> {participating.length} teams</span></div>
       {standing.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>POS.</th><th>TEAM</th><th>RONDES</th><th>TOTAAL</th></tr></thead><tbody>{standing.map((row, i) => <tr key={row.team.id}><td><span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span></td><td><strong>{row.team.name}</strong></td><td>{row.roundsScored}</td><td><strong>{fmtPoints(row.total)}</strong> pt</td></tr>)}</tbody></table></div> : <div className="subtle-label">Nog geen teams.</div>}
     </section>
   </div>;
@@ -182,7 +181,7 @@ function CheckRow({ ok, warn, text, action, onClick }: { ok: boolean; warn?: boo
 
 function MusicPanel(m: LiveProps['music']) {
   return <section className="panel live-music">
-    <div className="panel-heading"><div><div className="eyebrow">MUZIEK · SPEELT OP DEZE COMPUTER</div><h2><Music size={18} /> Muziek</h2></div><span className={`music-state music-${m.state}`}>{m.state === 'playing' ? '▶ SPEELT' : m.state === 'paused' ? '⏸ PAUZE' : '■ GESTOPT'}</span></div>
+    <div className="panel-heading"><div><h2><Music size={18} /> Muziek</h2></div><span className={`music-state music-${m.state}`}>{m.state === 'playing' ? '▶ SPEELT' : m.state === 'paused' ? '⏸ PAUZE' : '■ GESTOPT'}</span></div>
     {m.audioAssets.length === 0 ? <div className="subtle-label">Geen muziekbestanden geüpload.</div> : <>
       <label className="stack-label">Fragment<select className="input select-input" value={m.selectedAudioId} onChange={(e) => m.onSelect(e.target.value)}>{m.audioAssets.map((a) => <option key={a.id} value={a.id}>{a.original_name}</option>)}</select></label>
       <div className="music-controls"><button className="btn btn-secondary btn-small" disabled={!m.canPlay} onClick={m.onToggle}>{m.state === 'playing' ? <><Pause size={14} /> Pauze</> : <><Play size={14} /> {m.state === 'paused' ? 'Hervatten' : 'Starten'}</>}</button><button className="btn btn-secondary btn-small" disabled={m.state === 'stopped'} onClick={m.onStop}><Square size={13} /> Stop</button><label className="music-volume"><Volume2 size={15} /><input type="range" min={0} max={1} step={0.05} value={m.volume} onChange={(e) => m.onVolume(Number(e.target.value))} aria-label="Volume" /></label></div>
@@ -251,7 +250,7 @@ function NextPreview({ bundle, timeline, frame, started }: { bundle: Bundle; tim
   else if (asset && isPdfAsset(asset) && asset.signed_url) body = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={frame.page!} background="#000" />;
   else body = <div className="mirror-text"><small>{STEP_LABEL[step.kind].toUpperCase()}</small><b>{step.kind === 'submission' ? (step.message || 'NU INDIENEN AUB') : step.title}</b></div>;
   return <section className="panel live-next-preview">
-    <div className="panel-heading"><div><div className="eyebrow">{started ? 'DIT KOMT DAARNA' : 'DIT KOMT EERST'}</div><h2>{step ? `${step.title}${frame?.page != null ? ` · pagina ${frame.page}` : ''}${frame?.reveal ? ` · stap ${frame.reveal}` : ''}` : 'Einde van de quiz'}</h2></div></div>
+    <div className="panel-heading"><div><h2>{step ? `${step.title}${frame?.page != null ? ` · pagina ${frame.page}` : ''}${frame?.reveal ? ` · stap ${frame.reveal}` : ''}` : 'Einde van de quiz'}</h2></div></div>
     <div className="beamer-mirror"><div className="beamer-mirror-inner">{body}</div></div>
     <div className="live-keys">Alleen voor jou zichtbaar.</div>
   </section>;

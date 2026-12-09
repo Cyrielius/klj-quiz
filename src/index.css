@@ -489,3 +489,84 @@ kbd{border:1px solid var(--ink);padding:0 5px;font-size:10px;background:#fff;fon
 .role-redirect-card h1{font-size:28px;line-height:1.05;margin:8px 0 12px}
 .role-redirect-card p{font-size:13px;line-height:1.65;color:#5b6157;margin:0 0 20px}
 .role-redirect-actions{display:flex;flex-wrap:wrap;gap:10px}
+
+/* -- Opruiming V17.1: minder ruis, vaste layout ------------------------- */
+.sidebar{width:224px}
+.topbar{height:56px;padding:0 24px}
+.topbar-title{font-size:12px;font-weight:900;letter-spacing:.09em;text-transform:uppercase}
+.page-content{padding:22px 24px 26px}
+.page-heading{margin-bottom:16px}
+.page-heading h1{font-size:26px;letter-spacing:-.05em}
+.brand-lockup{padding-bottom:18px}
+.event-mini-card{margin-bottom:18px}
+.connection-box{justify-content:center;padding:9px;gap:6px}
+.connection-pending{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;background:var(--orange);color:#111;font-size:10px;font-weight:900}
+.live-pill{padding:8px;gap:0}
+.demo-banner{padding:7px 24px;gap:8px}
+
+/* Rolkeuze + rol-login */
+.role-picker-screen,.role-login-screen{display:grid;place-items:center;min-height:100vh;padding:28px 18px;background:var(--paper)}
+.role-picker{width:min(100%,760px)}
+.role-picker-brand{display:flex;align-items:center;gap:12px;margin-bottom:26px}
+.role-picker-brand strong{font-size:15px;font-weight:900;letter-spacing:.06em}
+.role-picker h1{font-size:clamp(26px,4vw,36px);margin:0 0 18px}
+.role-pick-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}
+.role-pick-card{display:flex;align-items:center;gap:12px;background:var(--surface);border:2px solid var(--ink);padding:16px;font-size:15px;font-weight:900;text-align:left;min-height:74px;transition:transform .12s,box-shadow .12s}
+.role-pick-card:hover{transform:translate(-2px,-2px);box-shadow:4px 4px 0 var(--ink)}
+.role-pick-icon{display:grid;place-items:center;width:44px;height:44px;border:2px solid var(--ink);background:var(--yellow);flex:none}
+.role-pick-operator .role-pick-icon{background:#a9bcff}
+.role-pick-scores .role-pick-icon{background:#ffc18d}
+.role-pick-attendance .role-pick-icon{background:#b9e6b4}
+.role-pick-presenter .role-pick-icon{background:#f9a5d1}
+.role-pick-label{min-width:0}
+.role-login-card{width:min(100%,430px);background:var(--surface);border:2px solid var(--ink);box-shadow:6px 6px 0 var(--ink);padding:22px}
+.role-login-back{display:inline-flex;align-items:center;gap:4px;border:0;background:none;font-size:11px;font-weight:800;color:#62685e;padding:0;margin-bottom:16px}
+.role-login-back:hover{color:var(--ink)}
+.role-login-head{display:flex;align-items:center;gap:12px;margin-bottom:18px}
+.role-login-head h1{font-size:24px;margin:0}
+.role-login-card .stack-form{padding:0}
+.role-login-alt{display:block;width:100%;margin-top:16px;border:0;background:none;color:#62685e;font-size:11px;font-weight:800;text-decoration:underline}
+.role-login-create{margin-top:16px;padding-top:16px;border-top:1px solid #dfe3da}
+.role-login-create-actions{display:flex;gap:8px}
+.role-login-create-actions .btn{flex:1}
+
+/* Codes + QR */
+.codes-panel{padding-bottom:14px}
+.role-codes-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;padding:0 16px}
+.role-code-card{display:flex;flex-direction:column;align-items:center;gap:8px;border:1.5px solid #d3d7ce;background:#fbfcf8;padding:11px}
+.role-code-top{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center;min-width:0}
+.role-code-top span{font-size:9px;font-weight:900;letter-spacing:.1em;text-transform:uppercase;color:#6b7167}
+.role-code-top code{font-size:15px;font-weight:900;letter-spacing:.12em;background:var(--surface);border:1px solid #d3d7ce;padding:3px 7px;overflow-wrap:anywhere}
+.role-qr{display:block;background:#fff;border:1px solid #d3d7ce;padding:4px;width:100%;max-width:120px;height:auto}
+.role-code-actions{display:flex;gap:6px}
+.session-inline{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-top:1px solid #e1e5dc;margin-top:12px;padding:12px 16px 0;font-size:11px}
+.session-inline code{font-weight:900;letter-spacing:.14em;background:#fff5b8;border:1px dashed #bca800;padding:4px 8px}
+.setup-meta-row{display:flex;flex-wrap:wrap;gap:10px 18px;padding:0 18px 14px;color:#6b7167;font-size:11px}
+
+/* Voorkom dat rijen door elkaar schuiven */
+.panel-heading{flex-wrap:wrap}
+.plan-step-head{flex-wrap:wrap}
+.plan-step-actions{margin-left:auto}
+.plan-step-fields{min-width:0}
+.scoring-toolbar,.score-table-toolbar,.active-round-info{flex-wrap:wrap}
+.layout-line{flex-wrap:wrap}
+.layout-row{min-width:0}
+.session-code-panel{flex-wrap:wrap}
+.data-table{white-space:normal}
+.page-content,.panel,.main-panel{min-width:0}
+
+@media(max-width:1040px){
+  .sidebar{width:210px}
+  .page-content{padding:18px 16px 22px}
+  .topbar{padding:0 16px}
+}
+@media(max-width:800px){
+  .sidebar{width:min(300px,86vw)}
+  .page-heading h1{font-size:23px}
+  .role-pick-grid{grid-template-columns:1fr 1fr}
+}
+@media(max-width:520px){
+  .role-pick-grid{grid-template-columns:1fr}
+  .role-login-card{padding:18px;box-shadow:4px 4px 0 var(--ink)}
+  .role-codes-grid{grid-template-columns:1fr 1fr}
+}

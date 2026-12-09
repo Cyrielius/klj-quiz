@@ -40,21 +40,19 @@ export function FilesView(props: {
   return <div className="files-page">
     <div className="files-upload-row">
       <section className="panel upload-panel">
-        <div className="panel-heading"><div><div className="eyebrow">VRAGEN & DIA’S</div><h2><Upload size={19} /> PDF uploaden</h2></div><span className="max-points-pill">Max. 50 MB</span></div>
-        <p className="panel-copy">Upload je presentatie als <b>PDF</b>. Een PowerPoint exporteer je in PowerPoint via <i>Bestand → Exporteren → PDF</i>. Eén PDF voor de hele quiz is prima: bij het draaiboek kies je welke pagina’s bij welke ronde horen.</p>
+        <div className="panel-heading"><div><h2><Upload size={19} /> PDF uploaden</h2></div><span className="max-points-pill">Max. 50 MB</span></div>
         <input ref={props.pdfInputRef} type="file" accept=".pdf,application/pdf" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onUploadPdf(f); }} />
         <button className="upload-dropzone" disabled={props.uploading} onClick={() => props.pdfInputRef.current?.click()}><span className="upload-drop-icon"><Upload size={22} /></span><strong>{props.uploading ? 'Bezig met uploaden…' : 'Klik om een PDF te kiezen'}</strong><small>Alleen PDF · maximaal 50 MB</small><span className="upload-drop-button">{props.uploading ? <RefreshCw className="spin" size={15} /> : <Plus size={15} />}{props.uploading ? 'UPLOADEN' : 'PDF KIEZEN'}</span></button>
       </section>
       <section className="panel upload-panel">
-        <div className="panel-heading"><div><div className="eyebrow">MUZIEKRONDE</div><h2><Music size={19} /> Muziekfragment uploaden</h2></div><span className="max-points-pill">Max. 50 MB</span></div>
-        <p className="panel-copy">MP3, WAV, OGG, M4A, AAC, FLAC of OPUS. De muziek speelt op de computer waarop je de bediening open hebt staan — sluit die aan op de geluidsinstallatie.</p>
+        <div className="panel-heading"><div><h2><Music size={19} /> Muziekfragment uploaden</h2></div><span className="max-points-pill">Max. 50 MB</span></div>
         <input ref={props.audioInputRef} type="file" accept="audio/*,.mp3,.wav,.ogg,.m4a,.mp4,.aac,.flac,.opus,.webm" className="sr-only" onChange={(e) => { const f = e.target.files?.[0]; if (f) props.onUploadAudio(f); }} />
         <button className="upload-dropzone" disabled={props.uploading} onClick={() => props.audioInputRef.current?.click()}><span className="upload-drop-icon"><Music size={22} /></span><strong>Klik om muziek te kiezen</strong><small>Audio · maximaal 50 MB</small><span className="upload-drop-button"><Plus size={15} />MUZIEK KIEZEN</span></button>
       </section>
     </div>
 
     <section className="panel files-list-panel">
-      <div className="panel-heading"><div><div className="eyebrow">JOUW BESTANDEN</div><h2><FileText size={19} /> {pdfs.length} PDF’s · {audios.length} muziekbestanden</h2></div></div>
+      <div className="panel-heading"><div><h2><FileText size={19} /> {pdfs.length} PDF’s · {audios.length} muziekbestanden</h2></div></div>
       {!pdfs.length && !audios.length && <div className="empty-state"><div className="empty-icon"><FileText size={22} /></div><strong>Nog geen bestanden</strong><p>Upload hierboven je eerste PDF.</p></div>}
       <div className="file-list">
         {pdfs.map((a) => <div className={`file-row ${previewId === a.id ? 'file-row-active' : ''}`} key={a.id}>
@@ -78,7 +76,7 @@ export function FilesView(props: {
     </section>
 
     {preview && preview.signed_url && <section className="panel file-preview-panel">
-      <div className="panel-heading"><div><div className="eyebrow">PRIVÉ-PREVIEW · HET PUBLIEK ZIET DIT NIET</div><h2>{preview.original_name}</h2></div></div>
+      <div className="panel-heading"><div><h2>{preview.original_name}</h2></div></div>
       <div className="file-preview-stage"><PdfViewer cacheKey={preview.id} url={preview.signed_url} page={page} /></div>
       <div className="file-preview-controls"><button className="btn btn-secondary btn-small" disabled={page <= 1} onClick={() => setPage((p) => Math.max(1, p - 1))}><ChevronLeft size={14} /> Vorige</button><label>Pagina <input className="input" type="number" min={1} max={total || undefined} value={page} onChange={(e) => setPage(Math.max(1, Math.min(total || 100000, Math.floor(Number(e.target.value)) || 1)))} /> van {total ?? '…'}</label><button className="btn btn-secondary btn-small" disabled={Boolean(total) && page >= (total ?? 1)} onClick={() => setPage((p) => p + 1)}>Volgende <ChevronRight size={14} /></button></div>
     </section>}

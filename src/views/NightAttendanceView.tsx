@@ -55,7 +55,7 @@ export function NightAttendanceView({ bundle, saveAttendance, markAllPresent, co
     <main className="night-standalone">
       <header className="night-head">
         <div>
-          <div className="eyebrow">AANWEZIGHEID</div>
+          
           <h1>{bundle.event?.name ?? 'KLJ Quiz'}</h1>
         </div>
         <div className="night-head-right">
@@ -67,7 +67,7 @@ export function NightAttendanceView({ bundle, saveAttendance, markAllPresent, co
       </header>
 
       {zuipbeker && (
-        <p className="night-hint">Geef elk aanwezig team een vast tafelnummer. De bestellingen van die tafel tellen mee voor de zuipbeker.</p>
+        <p className="night-hint">Tafelnummer per team</p>
       )}
 
       <div className="night-attendance-actions">

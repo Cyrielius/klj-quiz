@@ -19,7 +19,9 @@ import {
   loadBundle, makeDemoBundle, makeSessionCode, normalizeQuizEvent, readDemoBundle, roundName, scoreFor, signedUrlCache, standings,
 } from './lib/helpers';
 import type { Asset, Bundle, EventStatus, MemberRole, PresentationMode, QuizEvent, Round, Score, Tab, Team, TimelineStep } from './types';
-import { AnonymousAuthScreen, CreateEventScreen, LoadingScreen } from './components/common';
+import { AnonymousAuthScreen, LoadingScreen } from './components/common';
+import { HostCreatePanel, LOGIN_ROLE_LABEL, RoleLoginScreen, RolePickerScreen } from './components/LoginScreens';
+import type { LoginRole } from './components/LoginScreens';
 import { NightScoresView } from './views/NightScoresView';
 import { NightAttendanceView } from './views/NightAttendanceView';
 import { ZuipbekerView } from './views/ZuipbekerView';
@@ -37,11 +39,33 @@ import { ScoringView } from './views/ScoringView';
 import { SettingsView } from './views/SettingsView';
 import { SponsorsView } from './views/SponsorsView';
 import { PrizesView } from './views/PrizesView';
-import StepGuide from './components/StepGuide';
-import { guideIndexOf } from './lib/guide';
 
 const ROLE_KEY = 'klj-quiz-role-v2';
 const isHostRole = (value: MemberRole | null) => value === 'owner' || value === 'collaborator';
+
+const LOGIN_ROLES: LoginRole[] = ['host', 'operator', 'scores', 'attendance', 'presenter'];
+const ROLE_OF_LOGIN: Record<LoginRole, MemberRole> = {
+  host: 'owner',
+  operator: 'operator',
+  scores: 'scores',
+  attendance: 'attendance',
+  presenter: 'presenter',
+};
+const roleMatchesLogin = (wanted: LoginRole, actual: MemberRole) =>
+  wanted === 'host' ? actual === 'owner' || actual === 'collaborator' : actual === ROLE_OF_LOGIN[wanted];
+const loginRoleOf = (actual: MemberRole): LoginRole =>
+  actual === 'owner' || actual === 'collaborator' ? 'host' : actual;
+
+function readLoginParams(): { role: LoginRole | null; code: string } {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const rawRole = (params.get('rol') ?? '').toLowerCase();
+    const role = (LOGIN_ROLES as string[]).includes(rawRole) ? rawRole as LoginRole : null;
+    return { role, code: (params.get('code') ?? '').toUpperCase().replace(/\s+/g, '').slice(0, 12) };
+  } catch {
+    return { role: null, code: '' };
+  }
+}
 
 export default function App() {
   const [bundle, setBundle] = useState<Bundle>(() => isSupabaseConfigured ? blankBundle() : readDemoBundle());
@@ -49,7 +73,9 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
   const [dataLoading, setDataLoading] = useState(isSupabaseConfigured);
   const [realtimeConnected, setRealtimeConnected] = useState(false);
-  const [sessionCodeInput, setSessionCodeInput] = useState('');
+  const [sessionCodeInput, setSessionCodeInput] = useState(() => readLoginParams().code);
+  const [pendingRole, setPendingRole] = useState<LoginRole | null>(() => readLoginParams().role);
+  const [hostCreateOpen, setHostCreateOpen] = useState(false);
   const [joiningSession, setJoiningSession] = useState(false);
   const [authError, setAuthError] = useState('');
   const [role, setRole] = useState<MemberRole | null>(() => {
@@ -101,6 +127,7 @@ export default function App() {
   const audioVolumeRef = useRef(audioVolume);
   audioVolumeRef.current = audioVolume;
 
+  const autoJoinRef = useRef('');
   const logoutInProgressRef = useRef(false);
   const reloadInProgressRef = useRef(false);
   /** Counts local writes (saved scores, ...). A reload that started before a local write is stale and must not overwrite it. */
@@ -123,24 +150,21 @@ export default function App() {
     window.setTimeout(() => setNotice((current) => current?.text === text ? null : current), 4500);
   }, []);
 
-  const presenterBaseUrl = (import.meta.env.VITE_PRESENTER_URL as string | undefined)?.trim().replace(/\/$/, '');
+  const presenterHref = useCallback((code: string) => {
+    const base = import.meta.env.BASE_URL ?? '/';
+    return `${window.location.origin}${base}presenter.html?code=${encodeURIComponent(code)}`;
+  }, []);
   const openPresenterSite = useCallback(() => {
     const code = bundle.event?.presenter_code;
-    if (!code || !presenterBaseUrl) {
-      noticeFn('Vul VITE_PRESENTER_URL in bij de Vercel-instellingen van de hostsite.', 'info');
-      return;
-    }
-    window.open(`${presenterBaseUrl}/?code=${encodeURIComponent(code)}`, '_blank', 'noopener,noreferrer');
-  }, [bundle.event?.presenter_code, presenterBaseUrl, noticeFn]);
+    if (!code) { noticeFn('Deze quiz heeft nog geen beamercode.', 'error'); return; }
+    window.open(presenterHref(code), '_blank', 'noopener,noreferrer');
+  }, [bundle.event?.presenter_code, presenterHref, noticeFn]);
   const copyPresenterLink = useCallback(() => {
     const code = bundle.event?.presenter_code;
-    if (!code || !presenterBaseUrl) {
-      noticeFn('Vul VITE_PRESENTER_URL in bij de Vercel-instellingen van de hostsite om een directe beamerlink te maken.', 'info');
-      return;
-    }
-    const url = `${presenterBaseUrl}/?code=${encodeURIComponent(code)}`;
-    void navigator.clipboard.writeText(url).then(() => noticeFn('Directe beamerlink gekopieerd.')).catch(() => noticeFn(`Beamerlink: ${url}`, 'info'));
-  }, [bundle.event?.presenter_code, presenterBaseUrl, noticeFn]);
+    if (!code) { noticeFn('Deze quiz heeft nog geen beamercode.', 'error'); return; }
+    const url = presenterHref(code);
+    void navigator.clipboard.writeText(url).then(() => noticeFn('Beamerlink gekopieerd.')).catch(() => noticeFn(`Beamerlink: ${url}`, 'info'));
+  }, [bundle.event?.presenter_code, presenterHref, noticeFn]);
 
   useEffect(() => {
     if (!supabase) { setAuthLoading(false); setDataLoading(false); return; }
@@ -351,11 +375,11 @@ export default function App() {
     } catch { /* local storage may be blocked */ }
   }
 
-  async function joinEvent(e: FormEvent) {
-    e.preventDefault();
+  async function joinEvent(e?: FormEvent) {
+    e?.preventDefault();
     if (!supabase || !authSession) return;
     const code = sessionCodeInput.trim().toUpperCase().replace(/\s+/g, '');
-    if (!code) { noticeFn('Vul de code in die je van de quizorganisator kreeg.', 'error'); return; }
+    if (!code) { noticeFn('Vul je code in.', 'error'); return; }
     setJoiningSession(true);
     try {
       let eventId = '';
@@ -366,7 +390,7 @@ export default function App() {
         if (error.code === 'PGRST202' || /does not exist|schema cache/i.test(error.message)) {
           const legacy = await supabase.rpc('join_quiz_by_code', { p_session_code: code });
           if (legacy.error) throw legacy.error;
-          if (!legacy.data) throw new Error('Geen quiz gevonden met deze code, of er waren te veel pogingen. Controleer de code en probeer na 10 minuten opnieuw.');
+          if (!legacy.data) throw new Error('Code ongeldig of te veel pogingen. Probeer later opnieuw.');
           eventId = String(legacy.data);
           effectiveRole = 'owner';
         } else {
@@ -374,22 +398,30 @@ export default function App() {
         }
       } else {
         const row = (Array.isArray(data) ? data[0] : data) as { event_id?: string; role?: MemberRole } | null;
-        if (!row?.event_id) throw new Error('Geen quiz gevonden met deze code, of er waren te veel pogingen. Controleer de code en probeer na 10 minuten opnieuw.');
+        if (!row?.event_id) throw new Error('Code ongeldig of te veel pogingen. Probeer later opnieuw.');
         eventId = String(row.event_id);
         effectiveRole = row.role ?? 'owner';
       }
+      if (pendingRole && !roleMatchesLogin(pendingRole, effectiveRole)) {
+        rememberRole(null);
+        try { localStorage.removeItem(ACTIVE_EVENT_KEY); } catch { /* ignore */ }
+        setBundle(blankBundle());
+        noticeFn(`Deze code hoort bij ${LOGIN_ROLE_LABEL[loginRoleOf(effectiveRole)]}.`, 'error');
+        return;
+      }
       rememberRole(effectiveRole);
+      setPendingRole(null);
       setSessionCodeInput('');
+      try { window.history.replaceState({}, '', window.location.pathname); } catch { /* ignore */ }
       localStorage.setItem(ACTIVE_EVENT_KEY, eventId);
       resetQuizScopedUi();
       setBundle(blankBundle());
       const loaded = await reloadUserData(eventId);
       if (!loaded) {
-        noticeFn('De code is aanvaard, maar de quizgegevens konden niet volledig worden geladen. Controleer je verbinding en probeer opnieuw te laden.', 'error');
+        noticeFn('Code aanvaard, maar de quizgegevens konden niet laden. Controleer je verbinding.', 'error');
         return;
       }
-      noticeFn(effectiveRole === 'owner' || effectiveRole === 'collaborator' ? 'Je bent verbonden met de quizsessie.' : 'Je bent verbonden.');
-    } catch (e) { noticeFn(`Sessie openen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Inloggen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
     finally { setJoiningSession(false); }
   }
 
@@ -1509,15 +1541,52 @@ export default function App() {
   function leaveQuiz() {
     resetQuizScopedUi();
     rememberRole(null);
+    setPendingRole(null);
+    setHostCreateOpen(false);
     try { localStorage.removeItem(ACTIVE_EVENT_KEY); } catch { /* ignore */ }
     setBundle(blankBundle());
     setSessionCodeInput('');
   }
 
-  if (isSupabaseConfigured && authLoading) return <LoadingScreen label="Supabase-sessie controleren…" />;
+  // QR-link: ?rol=punten&code=XXXX vult de code in en logt meteen in.
+  useEffect(() => {
+    if (!isSupabaseConfigured || !authSession || bundle.event || !pendingRole) return;
+    const { role: urlRole, code } = readLoginParams();
+    if (!urlRole || urlRole !== pendingRole || !code) return;
+    const key = `${urlRole}:${code}:${authSession.user.id}`;
+    if (autoJoinRef.current === key) return;
+    autoJoinRef.current = key;
+    if (!sessionCodeInput) setSessionCodeInput(code);
+    void joinEvent();
+  }, [authSession, bundle.event, pendingRole, sessionCodeInput]);
+
+  // Beamer-QR: meteen door naar het beamerscherm.
+  useEffect(() => {
+    if (bundle.event) return;
+    const { role: urlRole, code } = readLoginParams();
+    if (urlRole !== 'presenter') return;
+    window.location.replace(`./presenter.html${code ? `?code=${encodeURIComponent(code)}` : ''}`);
+  }, [bundle.event]);
+
+
+  if (isSupabaseConfigured && authLoading) return <LoadingScreen label="Laden…" />;
   if (isSupabaseConfigured && !authSession) return <AnonymousAuthScreen error={authError} onRetry={() => { void supabase?.auth.signInAnonymously().then(({ data, error }) => { if (error) setAuthError(error.message); else { setAuthError(''); setAuthSession(data.session); } }); }} />;
   if (isSupabaseConfigured && authSession && !bundle.event && !dataLoading) {
-    return <CreateEventScreen eventName={eventName} setEventName={setEventName} eventDate={eventDate} setEventDate={setEventDate} onCreate={createEvent} sessionCodeInput={sessionCodeInput} setSessionCodeInput={setSessionCodeInput} onJoin={joinEvent} joiningSession={joiningSession} notice={notice} />;
+    if (!pendingRole) return <RolePickerScreen onPick={(pick) => {
+      if (pick === 'presenter') { window.location.assign('./presenter.html'); return; }
+      setSessionCodeInput('');
+      setPendingRole(pick);
+    }} />;
+    return <RoleLoginScreen
+      role={pendingRole}
+      code={sessionCodeInput}
+      setCode={setSessionCodeInput}
+      onSubmit={(e) => void joinEvent(e)}
+      onBack={() => { setPendingRole(null); setSessionCodeInput(''); setHostCreateOpen(false); }}
+      joining={joiningSession}
+      notice={notice}
+      hostCreate={pendingRole === 'host' ? <HostCreatePanel open={hostCreateOpen} onToggle={() => setHostCreateOpen((v) => !v)} name={eventName} setName={setEventName} date={eventDate} setDate={setEventDate} onCreate={createEvent} /> : null}
+    />;
   }
   if (!bundle.event) return <LoadingScreen label={dataLoading ? 'Quizgegevens laden…' : 'Quiz openen…'} />;
 
@@ -1525,11 +1594,9 @@ export default function App() {
     return (
       <div className="role-redirect-page">
         <section className="panel role-redirect-card">
-          <div className="eyebrow">BEAMERSCHERM</div>
-          <h1>Deze code hoort bij de beamer</h1>
-          <p>Open het beamerscherm op de beamercomputer en vul daar de presentatiecode in. Op deze computer hoef je niets te doen.</p>
+          <h1>Beamerscherm</h1>
           <div className="role-redirect-actions">
-            <button className="btn btn-primary" onClick={() => window.location.assign('./presenter.html')}>Beamerscherm openen</button>
+            <button className="btn btn-primary" onClick={() => window.location.assign('./presenter.html')}>Openen</button>
             <button className="btn btn-secondary" onClick={leaveQuiz}>Andere code</button>
           </div>
         </section>
@@ -1556,21 +1623,25 @@ export default function App() {
   const hasPdf = bundle.assets.some(isPdfAsset);
   const ceremonyStep = timeline.find((x) => x.kind === 'ceremony');
   const sponsorStepAny = timeline.find((x) => x.kind === 'sponsors');
-  const guideDone = [bundle.teams.length > 0, bundle.rounds.length > 0, hasPdf, timeline.some((x) => x.kind !== 'sponsors') && problems.length === 0, Boolean(sponsorStepAny?.assetId), Boolean(ceremonyStep)];
-  const navGroups: { label: string; items: { id: Tab; label: string; icon: typeof LayoutDashboard; chip?: string }[] }[] = isHostRole(role) ? [
+  const navGroups: { label: string; items: { id: Tab; label: string; icon: typeof LayoutDashboard; chip?: string; mode?: 'attendance' }[] }[] = isHostRole(role) ? [
+    { label: '', items: [
+      { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+    ] },
     { label: 'VOORBEREIDEN', items: [
-      { id: 'dashboard', label: 'Overzicht', icon: LayoutDashboard },
       { id: 'teams', label: 'Teams', icon: Users, chip: `${bundle.teams.length}` },
       { id: 'rounds', label: 'Rondes', icon: ClipboardList, chip: String(bundle.rounds.length) },
       { id: 'files', label: 'Bestanden', icon: Upload, chip: String(bundle.assets.length) },
       { id: 'plan', label: 'Draaiboek', icon: ListChecks, chip: String(timeline.filter((x) => x.kind !== 'sponsors').length) },
-      { id: 'sponsors', label: 'Sponsors', icon: Presentation },
       { id: 'prizes', label: 'Prijzen', icon: Trophy },
+      { id: 'sponsors', label: 'Sponsors', icon: Presentation },
     ] },
     { label: 'QUIZAVOND', items: [
       { id: 'live', label: 'Bediening', icon: RadioTower },
       { id: 'scores', label: 'Punten', icon: Trophy },
-      { id: 'zuipbeker', label: 'Zuipbeker', icon: Wine },
+      { id: 'teams', label: 'Aanwezigheid', icon: Users, mode: 'attendance' },
+    ] },
+    { label: 'ZUIPBEKER', items: [
+      { id: 'zuipbeker', label: 'Klassement', icon: Wine },
     ] },
   ] : [
     { label: 'QUIZAVOND', items: [
@@ -1578,23 +1649,7 @@ export default function App() {
     ] },
   ];
   const activeTitle: Record<Tab, string> = {
-    dashboard: 'Overzicht', teams: 'Teams', rounds: 'Rondes', files: 'Bestanden', plan: 'Indeling', sponsors: 'Sponsors', prizes: 'Prijzen', live: 'Quiz bedienen', scores: 'Punten invoeren', zuipbeker: 'Zuipbeker', settings: 'Instellingen',
-  };
-  const eyebrow: Record<Tab, string> = {
-    dashboard: 'VOORBEREIDEN', teams: 'VOORBEREIDEN · STAP 1', rounds: 'VOORBEREIDEN · STAP 2', files: 'VOORBEREIDEN · STAP 3', plan: 'VOORBEREIDEN · STAP 4', sponsors: 'VOORBEREIDEN · STAP 5', prizes: 'VOORBEREIDEN · STAP 6', live: 'QUIZAVOND', scores: 'QUIZAVOND', zuipbeker: 'QUIZAVOND', settings: 'SYSTEEM',
-  };
-  const description: Record<Tab, string> = {
-    dashboard: `Bereid ${event.name} voor in zes stappen. Als alles klopt, ga je naar “Quiz bedienen”.`,
-    teams: 'Voeg alle ploegen toe. Op de avond zelf kijk je na wie er is.',
-    rounds: 'Maak de rondes aan en geef het maximum aantal punten in.',
-    files: 'Upload je presentatie (PDF), eventuele sponsor-PDF en muziekfragmenten.',
-    plan: 'Zeg welke pagina’s bij welke ronde horen; het draaiboek bouwt zichzelf op.',
-    sponsors: 'Een sponsor-PDF waarvan de pagina’s vanzelf wisselen op de beamer.',
-    prizes: 'Kies welke plekken een prijs krijgen en met welke animatie ze onthuld worden.',
-    live: 'Eén knop: Volgende. Alles wat je in het draaiboek zette, komt vanzelf in de juiste volgorde.',
-    scores: 'Kies een ronde en vul per team de punten in.',
-    zuipbeker: 'Koppel de bestelsessie en toon wie het meest heeft besteed.',
-    settings: 'Pas de naam, datum en overige quizgegevens aan.',
+    dashboard: 'Dashboard', teams: 'Teams', rounds: 'Rondes', files: 'Bestanden', plan: 'Draaiboek', sponsors: 'Sponsors', prizes: 'Prijzen', live: 'Quiz bedienen', scores: 'Punten invoeren', zuipbeker: 'Zuipbeker', settings: 'Instellingen',
   };
   const goToTeams = (mode: 'roster' | 'attendance') => { setTeamMode(mode); setTab('teams'); };
   const setTabAndClose = (next: Tab) => { if (next === 'teams') setTeamMode(bundle.teams.length ? 'attendance' : 'roster'); setTab(next); setMobileNav(false); };
@@ -1610,55 +1665,52 @@ export default function App() {
       <aside className={`sidebar ${mobileNav ? 'sidebar-open' : ''}`}>
         <div className="brand-lockup">
           <div className="brand-mark"><img src="/klj-favicon.png" alt="KLJ-logo" /></div>
-          <div><strong>KLJ QUIZ</strong><small>HOST CONTROL</small></div>
+          <div><strong>KLJ QUIZ</strong></div>
           <button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Menu sluiten"><X size={18} /></button>
         </div>
         <div className="event-mini-card">
-          <div className="event-mini-top"><span className="eyebrow">HUIDIG EVENEMENT</span><span className={`status-dot ${event.status === 'live' ? 'is-live' : ''}`} /></div>
+          <div className="event-mini-top"><span className={`status-dot ${event.status === 'live' ? 'is-live' : ''}`} /><span className={`mini-state ${event.status === 'live' ? 'mini-state-live' : ''}`}>{event.status === 'live' ? 'LIVE' : event.status === 'finished' ? 'AFGEROND' : 'OPBOUW'}</span></div>
           <strong>{event.name}</strong>
-          <div className="event-mini-meta"><CalendarDays size={13} /> {event.quiz_date ? new Date(`${event.quiz_date}T12:00:00`).toLocaleDateString('nl-BE', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Datum nog niet ingevuld'}</div>
-          <span className={`mini-state ${event.status === 'live' ? 'mini-state-live' : ''}`}>{event.status === 'live' ? '● LIVE' : event.status === 'finished' ? 'AFGEROND' : 'IN OPBOUW'}</span>
+          <div className="event-mini-meta"><CalendarDays size={13} /> {event.quiz_date ? new Date(`${event.quiz_date}T12:00:00`).toLocaleDateString('nl-BE', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Geen datum'}</div>
         </div>
         <nav className="side-nav" aria-label="Hoofdnavigatie">
           {navGroups.map((group, gi) => <div key={group.label} style={{ display: 'contents' }}>
-            <span className={`nav-section-label ${gi > 0 ? 'nav-section-spaced' : ''}`}>{group.label}</span>
-            {group.items.map((item) => <button key={item.id} className={`nav-item ${tab === item.id ? 'nav-item-active' : ''}`} onClick={() => setTabAndClose(item.id)}><item.icon size={18} strokeWidth={2.2} /><span>{item.label}</span>{item.chip && <span className="nav-chip">{item.chip}</span>}</button>)}
+            {group.label && <span className={`nav-section-label ${gi > 0 ? 'nav-section-spaced' : ''}`}>{group.label}</span>}
+            {group.items.map((item) => {
+              const active = tab === item.id && (item.mode === 'attendance' ? teamMode === 'attendance' : tab !== 'teams' || teamMode !== 'attendance');
+              return <button key={`${item.id}-${item.mode ?? 'default'}`} className={`nav-item ${active ? 'nav-item-active' : ''}`} onClick={() => (item.mode === 'attendance' ? goToTeams('attendance') : setTabAndClose(item.id))}><item.icon size={18} strokeWidth={2.2} /><span>{item.label}</span>{item.chip && <span className="nav-chip">{item.chip}</span>}</button>;
+            })}
           </div>)}
           {isHostRole(role) && <>
-            <span className="nav-section-label nav-section-spaced">SYSTEEM</span>
-            <button className={`nav-item ${tab === 'settings' ? 'nav-item-active' : ''}`} onClick={() => setTabAndClose('settings')}><Settings size={18} /><span>Instellingen</span></button>
+            <button className={`nav-item ${tab === 'settings' ? 'nav-item-active' : ''}`} style={{ marginTop: 10 }} onClick={() => setTabAndClose('settings')}><Settings size={18} /><span>Instellingen</span></button>
           </>}
         </nav>
         <div className="sidebar-bottom">
           {isSupabaseConfigured && <button className="nav-item signout-item" onClick={() => void logoutHost()} disabled={authLoading} title="Uitloggen uit de quiz"><LogOut size={17} /><span>Uitloggen</span></button>}
-          <div className={`connection-box ${isSupabaseConfigured ? 'connected' : 'demo'}`}>
-            {isSupabaseConfigured ? <Wifi size={16} /> : <WifiOff size={16} />}
-            <div><strong>{isSupabaseConfigured ? (realtimeConnected ? 'Realtime verbonden' : 'Auto-herstel actief') : 'Lokale demo'}</strong><small>{isSupabaseConfigured ? (realtimeConnected ? 'Directe updates + polling' : 'Controle elke 20 sec') : 'Alleen deze browser'}{outboxPending > 0 ? ` · ${outboxPending} wacht op verbinding` : ''}</small></div>
+          <div className={`connection-box ${isSupabaseConfigured ? 'connected' : 'demo'}`} title={isSupabaseConfigured ? (realtimeConnected ? 'Realtime verbonden' : 'Auto-herstel actief') : 'Lokale demo'}>
             <span className="connection-led" />
+            {outboxPending > 0 && <span className="connection-pending" title={`${outboxPending} wacht op verbinding`}>{outboxPending}</span>}
           </div>
-          <div className="sidebar-version"><span>KLJ QUIZ SUITE</span><span>V2.0</span></div>
         </div>
       </aside>
       {mobileNav && <button className="sidebar-scrim" onClick={() => setMobileNav(false)} aria-label="Menu sluiten" />}
       <main className="main-panel">
         <header className="topbar">
           <button className="icon-button mobile-menu" onClick={() => setMobileNav(true)} aria-label="Menu openen"><Menu size={21} /></button>
-          <div className="breadcrumb"><span>KLJ QUIZ</span><span className="crumb-slash">/</span><strong>{activeTitle[tab]}</strong></div>
+          <strong className="topbar-title">{activeTitle[tab]}</strong>
           <div className="topbar-right">
             {tab !== 'live' && event.status !== 'finished' && <button className="btn btn-primary btn-small topbar-present" onClick={() => setTab('live')}><RadioTower size={14} /> Quiz bedienen</button>}
-            <span className={`live-pill ${event.status === 'live' ? 'live-pill-on' : ''}`}><span />{event.status === 'live' ? 'QUIZ LIVE' : event.status === 'finished' ? 'QUIZ AFGEROND' : 'VOORBEREIDING'}</span>
-            <div className="avatar-mini"><img src="/klj-favicon.png" alt="KLJ-logo" /></div>
+            <span className={`live-pill ${event.status === 'live' ? 'live-pill-on' : ''}`} title={event.status === 'live' ? 'Quiz live' : event.status === 'finished' ? 'Quiz afgerond' : 'Voorbereiding'}><span /></span>
           </div>
         </header>
-        {!isSupabaseConfigured && <div className="demo-banner"><Sparkles size={15} /><strong>DEMOMODUS</strong><span>Alles blijft alleen in deze browser (geüploade bestanden verdwijnen na herladen). Voeg je Supabase-gegevens toe voor echte opslag en een apart beamerscherm.</span><button onClick={() => setTab('settings')}>Instellen <ExternalLink size={13} /></button></div>}
+        {!isSupabaseConfigured && <div className="demo-banner"><strong>DEMO</strong><button onClick={() => setTab('settings')}>Instellen</button></div>}
         {notice && <div className={`notice notice-${notice.kind}`} role="status"><span>{notice.kind === 'error' ? '!' : notice.kind === 'success' ? '✓' : 'i'}</span>{notice.text}<button onClick={() => setNotice(null)} aria-label="Melding sluiten"><X size={15} /></button></div>}
         <div className="page-content">
           <div className="page-heading">
-            <div><div className="eyebrow heading-eyebrow">{eyebrow[tab]}</div><h1>{activeTitle[tab]}<span className="title-period">.</span></h1><p>{description[tab]}</p></div>
+            <h1>{activeTitle[tab]}</h1>
           </div>
           {dataLoading && <div className="sync-strip"><RefreshCw size={14} className="spin" /> Gegevens vernieuwen…</div>}
 
-          {guideIndexOf(tab) >= 0 && <StepGuide index={guideIndexOf(tab)} done={guideDone} onGo={(t) => (t === 'teams' ? goToTeams('roster') : setTab(t))} />}
           {tab === 'dashboard' && <SetupView bundle={bundle} problems={problems} onGo={(t) => (t === 'teams' ? goToTeams('roster') : setTab(t))} onCopyCode={copyCode} onCopyPresenterLink={copyPresenterLink} onOpenPresenter={openPresenterSite} codes={roleCodes} onCopyText={copyText} />}
           {tab === 'teams' && <TeamsView bundle={bundle} mode={teamMode} setMode={setTeamMode} teamName={teamName} setTeamName={setTeamName} teamContact={teamContact} setTeamContact={setTeamContact} addTeam={addTeam} bulkTeamsOpen={bulkTeamsOpen} setBulkTeamsOpen={setBulkTeamsOpen} bulkTeamsText={bulkTeamsText} setBulkTeamsText={setBulkTeamsText} addBulkTeams={addBulkTeams} teamEditId={teamEditId} setTeamEditId={setTeamEditId} teamEditName={teamEditName} setTeamEditName={setTeamEditName} renameTeam={renameTeam} deleteTeam={deleteTeam} toggleAttendance={toggleTeamAttendance} setTable={(team, table) => void saveAttendance(team, team.is_present === true, table)} markAllPresent={markAllTeamsPresent} confirmAttendance={confirmAttendance} reopenAttendance={() => void reopenAttendance()} standing={sortedStanding} rounds={bundle.rounds} />}
           {tab === 'rounds' && <RoundsView bundle={bundle} selectedRoundId={selectedRoundId} setSelectedRoundId={setSelectedRoundId} addRound={addRound} roundNameInput={roundNameInput} setRoundNameInput={setRoundNameInput} roundDescriptionInput={roundDescriptionInput} setRoundDescriptionInput={setRoundDescriptionInput} roundMaxInput={roundMaxInput} setRoundMaxInput={setRoundMaxInput} roundEditDrafts={roundEditDrafts} setRoundEditDrafts={setRoundEditDrafts} saveRoundPatch={saveRoundPatch} moveRound={moveRound} deleteRound={deleteRound} onGoScores={() => setTab('files')} addTiebreak={(ans) => void addTiebreakRound(ans)} saveTiebreakAnswer={(r, ans) => void saveTiebreakAnswer(r, ans)} />}
@@ -1674,7 +1726,6 @@ export default function App() {
           {tab === 'zuipbeker' && <ZuipbekerView bundle={bundle} busy={busy} onSave={saveZuipbeker} onShow={showZuipbeker} onSetMode={(on) => void updateEvent({ mode: on ? 'zuipbeker' : 'quiz' })} />}
           {tab === 'settings' && <SettingsView bundle={bundle} onUpdate={updateEvent} onExport={exportCSV} onResetDemo={resetDemo} onSwitchQuiz={switchQuiz} onDuplicate={() => void duplicateQuiz()} copying={copying} isDemo={!isSupabaseConfigured} />}
         </div>
-        <footer className="page-footer"><span>KLJ QUIZ CONTROL</span><span>Maak er een schone quizavond van. <Star size={12} fill="currentColor" /></span><span>{isSupabaseConfigured ? 'LIVE DATA' : 'DEMO DATA'}</span></footer>
       </main>
     </div>
   );

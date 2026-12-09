@@ -33,15 +33,14 @@ export function RoundsView(props: {
   return <div className="rounds-page-stack">
     <section className="panel round-manager-panel">
       <div className="panel-heading">
-        <div><div className="eyebrow">VOORBEREIDING · STAP 2</div><h2><ClipboardList size={19} /> Bouw je rondes op</h2></div>
+        <div><h2><ClipboardList size={19} /> Bouw je rondes op</h2></div>
         <span className="panel-heading-note">{orderedRounds.length} rondes · pas volgorde aan met ↑ ↓</span>
       </div>
-      <p className="panel-copy">Zet hier vooraf de volgorde en het maximum per ronde vast. Punten ingeven doe je straks apart, tijdens de quiz.</p>
       <form className="round-add-form" onSubmit={props.addRound}>
         <div className="round-add-main">
           <label>Naam ronde<input className="input" required placeholder="bv. Streekproducten" value={props.roundNameInput} onChange={(e) => props.setRoundNameInput(e.target.value)} /></label>
           <label>Beschrijving <span className="subtle-label">(optioneel)</span><input className="input" placeholder="Korte notitie voor de quizmaster" value={props.roundDescriptionInput} onChange={(e) => props.setRoundDescriptionInput(e.target.value)} /></label>
-          <label className="max-point-field">Max. punten<input className="input" type="text" inputMode="decimal" required value={props.roundMaxInput} onChange={(e) => props.setRoundMaxInput(e.target.value)} /><small className="field-hint">Gebruik een komma of punt, maximaal 2 decimalen.</small></label>
+          <label className="max-point-field">Max. punten<input className="input" type="text" inputMode="decimal" required value={props.roundMaxInput} onChange={(e) => props.setRoundMaxInput(e.target.value)} /></label>
         </div>
         <button className="btn btn-primary" type="submit"><Plus size={16} /> Ronde toevoegen</button>
       </form>
@@ -74,12 +73,11 @@ export function RoundsView(props: {
         </div>;
       })}</div> : <EmptyState icon={ClipboardList} title="Nog geen rondes" text="Voeg hieronder de eerste ronde toe." />}
       {!orderedRounds.some(isTiebreakRound) && <div className="tiebreak-add">
-        <div><strong>Schiftingsvraag (optioneel)</strong><p>Een vraag waarop het antwoord een getal is, bv. “Hoeveel inwoners telt onze gemeente?”. Bij <b>gelijke punten</b> wint het team waarvan het antwoord het dichtst bij het juiste antwoord ligt. Ze telt zelf niet mee voor de punten.</p></div>
+        <div><strong>Schiftingsvraag</strong></div>
         <label>Juist antwoord (getal)<input className="input" inputMode="decimal" placeholder="bv. 1500" value={tbAnswer} onChange={(e) => setTbAnswer(e.target.value)} /></label>
-        <button className="btn btn-secondary" disabled={!isValidPointsInput(tbAnswer)} onClick={() => { props.addTiebreak(tbAnswer); setTbAnswer(''); }}><Plus size={15} /> Schiftingsvraag toevoegen</button>
+        <button className="btn btn-secondary" disabled={!isValidPointsInput(tbAnswer)} onClick={() => { props.addTiebreak(tbAnswer); setTbAnswer(''); }}><Plus size={15} /> Toevoegen</button>
       </div>}
       <div className="score-table-footer">
-        <span><CircleHelp size={15} /> De volgorde hier bepaalt ook de voortgang in de presentatiemodus.</span>
         <button className="btn btn-primary" disabled={!orderedRounds.length} onClick={props.onGoScores}><Trophy size={15} /> Verder: bestanden uploaden <span>→</span></button>
       </div>
     </section>
