@@ -7,18 +7,15 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { EmptyState } from '../components/common';
 
 export function SettingsView(props: { bundle: Bundle; onUpdate: (patch: Partial<QuizEvent>) => void; onExport: () => void; onResetDemo: () => void; onSwitchQuiz: () => void; onDuplicate: () => void; copying: boolean; isDemo: boolean }) {
-  const [name, setName] = useState(props.bundle.event?.name ?? 'KLJ Quiz');
-  const [date, setDate] = useState(props.bundle.event?.quiz_date ?? '');
+  const [name, setName] = useState(props.bundle.event?.name ?? 'KLJ Quiz');
   useEffect(() => {
     setName(props.bundle.event?.name ?? 'KLJ Quiz');
-    setDate(props.bundle.event?.quiz_date ?? '');
-  }, [props.bundle.event?.name, props.bundle.event?.quiz_date]);
+  }, [props.bundle.event?.name]);
   return <div className="settings-layout settings-layout-simple">
     <section className="panel settings-form-panel">
       <div className="panel-heading"><div><h2><Settings size={19} /> Algemene instellingen</h2></div></div>
-      <form className="stack-form" onSubmit={(e) => { e.preventDefault(); props.onUpdate({ name: name.trim() || 'KLJ Quiz', quiz_date: date || null }); }}>
-        <label>Naam van het evenement<input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></label>
-        <label>Datum quiz<input className="input" type="date" value={date} onChange={(e) => setDate(e.target.value)} /></label>
+      <form className="stack-form" onSubmit={(e) => { e.preventDefault(); props.onUpdate({ name: name.trim() || 'KLJ Quiz' }); }}>
+        <label>Naam van het evenement<input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></label>
                 <button className="btn btn-primary" type="submit"><Save size={16} /> Instellingen opslaan</button>
       </form>
     </section>

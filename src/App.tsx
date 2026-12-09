@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { CalendarDays, ClipboardList, LayoutDashboard, ListChecks, Menu, Presentation, RadioTower, Settings, Sparkles, Star, Trophy, Upload, Users, Wifi, WifiOff, Wine, X, LogOut, ExternalLink, RefreshCw } from 'lucide-react';
+import { ClipboardList, LayoutDashboard, ListChecks, Menu, Presentation, RadioTower, Settings, Trophy, Upload, Users, Wine, X, LogOut, RefreshCw } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { isValidPointsInput, isValidPointsValue, parsePointsInput } from './lib/pointsInput';
 import { buildFrames, checkTimeline, withNote, cursorAfterRemoval, findFrameIndex, newStepId, nextFrame, previousFrame, remapTimeline, stepPageRange } from './lib/timeline';
@@ -88,7 +88,6 @@ export default function App() {
   roleRef.current = role;
   const [outboxPending, setOutboxPending] = useState(0);
   const [eventName, setEventName] = useState('KLJ Quiz');
-  const [eventDate, setEventDate] = useState('');
   const [tab, setTab] = useState<Tab>('dashboard');
   const [teamMode, setTeamMode] = useState<'roster' | 'attendance'>('roster');
   const [mobileNav, setMobileNav] = useState(false);
@@ -352,15 +351,19 @@ export default function App() {
 
   // Host-only: load the five role codes once per quiz and cache them for offline use.
   const [roleCodes, setRoleCodes] = useState<Record<string, string> | null>(null);
+  const [codesStatus, setCodesStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   useEffect(() => {
-    if (!isSupabaseConfigured || !supabase || !authSession || !bundle.event || !isHostRole(role)) { setRoleCodes(null); return; }
+    if (!isSupabaseConfigured || !supabase || !authSession || !bundle.event || !isHostRole(role)) { setRoleCodes(null); setCodesStatus('error'); return; }
     const eventId = bundle.event.id;
     const cacheKey = `klj-quiz-codes-${eventId}`;
+    setCodesStatus('loading');
     try { const raw = localStorage.getItem(cacheKey); if (raw) setRoleCodes(JSON.parse(raw) as Record<string, string>); } catch { /* ignore */ }
     let cancelled = false;
     void supabase.rpc('get_quiz_codes', { p_event_id: eventId }).then(({ data, error }) => {
-      if (cancelled || error || !data) return;
+      if (cancelled) return;
+      if (error || !data) { setCodesStatus('error'); return; }
       setRoleCodes(data as Record<string, string>);
+      setCodesStatus('ready');
       try { localStorage.setItem(cacheKey, JSON.stringify(data)); } catch { /* ignore */ }
     });
     return () => { cancelled = true; };
@@ -432,7 +435,7 @@ export default function App() {
       const sessionCode = makeSessionCode();
       const { data, error } = await supabase.rpc('create_quiz_event', {
         p_name: eventName.trim() || 'KLJ Quiz',
-        p_quiz_date: eventDate || null,
+        p_quiz_date: null,
         p_expected_teams: 20,
         p_session_code: sessionCode,
       });
@@ -1585,7 +1588,7 @@ export default function App() {
       onBack={() => { setPendingRole(null); setSessionCodeInput(''); setHostCreateOpen(false); }}
       joining={joiningSession}
       notice={notice}
-      hostCreate={pendingRole === 'host' ? <HostCreatePanel open={hostCreateOpen} onToggle={() => setHostCreateOpen((v) => !v)} name={eventName} setName={setEventName} date={eventDate} setDate={setEventDate} onCreate={createEvent} /> : null}
+      hostCreate={pendingRole === 'host' ? <HostCreatePanel open={hostCreateOpen} onToggle={() => setHostCreateOpen((v) => !v)} name={eventName} setName={setEventName} onCreate={createEvent} /> : null}
     />;
   }
   if (!bundle.event) return <LoadingScreen label={dataLoading ? 'Quizgegevens laden…' : 'Quiz openen…'} />;
@@ -1628,20 +1631,18 @@ export default function App() {
       { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     ] },
     { label: 'VOORBEREIDEN', items: [
-      { id: 'teams', label: 'Teams', icon: Users, chip: `${bundle.teams.length}` },
+      { id: 'teams', label: 'Teams', icon: Users, chip: String(bundle.teams.length) },
       { id: 'rounds', label: 'Rondes', icon: ClipboardList, chip: String(bundle.rounds.length) },
       { id: 'files', label: 'Bestanden', icon: Upload, chip: String(bundle.assets.length) },
+      { id: 'sponsors', label: 'Sponsors', icon: Presentation },
       { id: 'plan', label: 'Draaiboek', icon: ListChecks, chip: String(timeline.filter((x) => x.kind !== 'sponsors').length) },
       { id: 'prizes', label: 'Prijzen', icon: Trophy },
-      { id: 'sponsors', label: 'Sponsors', icon: Presentation },
+      { id: 'zuipbeker', label: 'Zuipbeker', icon: Wine },
     ] },
     { label: 'QUIZAVOND', items: [
+      { id: 'teams', label: 'Aanwezigheid', icon: Users, mode: 'attendance' },
       { id: 'live', label: 'Bediening', icon: RadioTower },
       { id: 'scores', label: 'Punten', icon: Trophy },
-      { id: 'teams', label: 'Aanwezigheid', icon: Users, mode: 'attendance' },
-    ] },
-    { label: 'ZUIPBEKER', items: [
-      { id: 'zuipbeker', label: 'Klassement', icon: Wine },
     ] },
   ] : [
     { label: 'QUIZAVOND', items: [
@@ -1652,7 +1653,7 @@ export default function App() {
     dashboard: 'Dashboard', teams: 'Teams', rounds: 'Rondes', files: 'Bestanden', plan: 'Draaiboek', sponsors: 'Sponsors', prizes: 'Prijzen', live: 'Quiz bedienen', scores: 'Punten invoeren', zuipbeker: 'Zuipbeker', settings: 'Instellingen',
   };
   const goToTeams = (mode: 'roster' | 'attendance') => { setTeamMode(mode); setTab('teams'); };
-  const setTabAndClose = (next: Tab) => { if (next === 'teams') setTeamMode(bundle.teams.length ? 'attendance' : 'roster'); setTab(next); setMobileNav(false); };
+  const setTabAndClose = (next: Tab) => { if (next === 'teams') setTeamMode('roster'); setTab(next); setMobileNav(false); };
   const copyCode = () => { const code = event.session_code; if (!code) { noticeFn('Een deelbare code is er pas als Supabase is gekoppeld.', 'info'); return; } void navigator.clipboard.writeText(code).then(() => noticeFn('Sessiecode gekopieerd.')).catch(() => noticeFn(`Sessiecode: ${code}`, 'info')); };
   const copyText = (text: string, label: string) => {
     if (!text) { noticeFn(`De ${label}-code is nog niet beschikbaar.`, 'info'); return; }
@@ -1671,7 +1672,6 @@ export default function App() {
         <div className="event-mini-card">
           <div className="event-mini-top"><span className={`status-dot ${event.status === 'live' ? 'is-live' : ''}`} /><span className={`mini-state ${event.status === 'live' ? 'mini-state-live' : ''}`}>{event.status === 'live' ? 'LIVE' : event.status === 'finished' ? 'AFGEROND' : 'OPBOUW'}</span></div>
           <strong>{event.name}</strong>
-          <div className="event-mini-meta"><CalendarDays size={13} /> {event.quiz_date ? new Date(`${event.quiz_date}T12:00:00`).toLocaleDateString('nl-BE', { day: 'numeric', month: 'long', year: 'numeric' }) : 'Geen datum'}</div>
         </div>
         <nav className="side-nav" aria-label="Hoofdnavigatie">
           {navGroups.map((group, gi) => <div key={group.label} style={{ display: 'contents' }}>
@@ -1711,7 +1711,7 @@ export default function App() {
           </div>
           {dataLoading && <div className="sync-strip"><RefreshCw size={14} className="spin" /> Gegevens vernieuwen…</div>}
 
-          {tab === 'dashboard' && <SetupView bundle={bundle} problems={problems} onGo={(t) => (t === 'teams' ? goToTeams('roster') : setTab(t))} onCopyCode={copyCode} onCopyPresenterLink={copyPresenterLink} onOpenPresenter={openPresenterSite} codes={roleCodes} onCopyText={copyText} />}
+          {tab === 'dashboard' && <SetupView bundle={bundle} problems={problems} onGo={(t) => (t === 'teams' ? goToTeams('roster') : setTab(t))} onCopyCode={copyCode} onCopyPresenterLink={copyPresenterLink} onOpenPresenter={openPresenterSite} codes={roleCodes} codesStatus={codesStatus} onCopyText={copyText} />}
           {tab === 'teams' && <TeamsView bundle={bundle} mode={teamMode} setMode={setTeamMode} teamName={teamName} setTeamName={setTeamName} teamContact={teamContact} setTeamContact={setTeamContact} addTeam={addTeam} bulkTeamsOpen={bulkTeamsOpen} setBulkTeamsOpen={setBulkTeamsOpen} bulkTeamsText={bulkTeamsText} setBulkTeamsText={setBulkTeamsText} addBulkTeams={addBulkTeams} teamEditId={teamEditId} setTeamEditId={setTeamEditId} teamEditName={teamEditName} setTeamEditName={setTeamEditName} renameTeam={renameTeam} deleteTeam={deleteTeam} toggleAttendance={toggleTeamAttendance} setTable={(team, table) => void saveAttendance(team, team.is_present === true, table)} markAllPresent={markAllTeamsPresent} confirmAttendance={confirmAttendance} reopenAttendance={() => void reopenAttendance()} standing={sortedStanding} rounds={bundle.rounds} />}
           {tab === 'rounds' && <RoundsView bundle={bundle} selectedRoundId={selectedRoundId} setSelectedRoundId={setSelectedRoundId} addRound={addRound} roundNameInput={roundNameInput} setRoundNameInput={setRoundNameInput} roundDescriptionInput={roundDescriptionInput} setRoundDescriptionInput={setRoundDescriptionInput} roundMaxInput={roundMaxInput} setRoundMaxInput={setRoundMaxInput} roundEditDrafts={roundEditDrafts} setRoundEditDrafts={setRoundEditDrafts} saveRoundPatch={saveRoundPatch} moveRound={moveRound} deleteRound={deleteRound} onGoScores={() => setTab('files')} addTiebreak={(ans) => void addTiebreakRound(ans)} saveTiebreakAnswer={(r, ans) => void saveTiebreakAnswer(r, ans)} />}
           {tab === 'files' && <FilesView bundle={bundle} pageCounts={pageCounts} uploading={uploading} pdfInputRef={pdfInputRef} audioInputRef={audioInputRef} onUploadPdf={(f) => void uploadFile(f, 'pdf')} onUploadAudio={(f) => void uploadFile(f, 'audio')} onDelete={(a) => void deleteAsset(a)} usedAssetIds={usedAssetIds} />}

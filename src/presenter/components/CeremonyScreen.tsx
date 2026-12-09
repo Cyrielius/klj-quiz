@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Gift, Trophy } from 'lucide-react';
 import { animationFor, ceremonyEvents, isLastPlace, prizeFor, revealedPlaces, startPlaceOf } from '../lib/ceremony';
 import type { CeremonyConfig, Prize, PrizeAnimation } from '../lib/ceremony';
 
@@ -76,7 +77,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
     <div className="ceremony-glow" />
     {focus !== undefined && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
     <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{k === 0 ? 'Prijsuitreiking' : 'De uitslag'}</h1></div>
-    {k === 0 && <div className="ceremony-intro"><div className="ceremony-trophy">🏆</div><p>En de winnaars zijn…</p></div>}
+    {k === 0 && <div className="ceremony-intro"><div className="ceremony-trophy"><Trophy size={42} strokeWidth={1.8} /></div><p>En de winnaars zijn…</p></div>}
     {k > 0 && <div className="cer2-body">
       <div className={`cer2-table ${dense}`}>{slots.map((place) => {
         const row = standings[place - 1];
@@ -87,7 +88,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
           <span className="cer2-place">{place}</span>
           <strong className="cer2-name">{visible ? row!.name : ''}</strong>
           <b className="cer2-points">{visible ? format(row!.points) : ''}</b>
-          {visible && p.hasPrize && <span className="cer2-gift" title={p.prize}>🎁</span>}
+          {visible && p.hasPrize && <span className="cer2-gift" title={p.prize}><Gift size={18} /></span>}
         </div>;
       })}</div>
       <div className="cer2-stage">
@@ -96,7 +97,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
           <div className="cer2-bigplace">{focus}</div>
           <h2>{focusTeam.name}</h2>
           <div className="cer2-bigpoints"><CountUp value={focusTeam.points} format={format} delay={300} /> <small>pt</small></div>
-          {prize?.hasPrize && <div className="cer2-prize">🎁 {prize.prize}</div>}
+          {prize?.hasPrize && <div className="cer2-prize"><Gift size={17} /> {prize.prize}</div>}
         </div>}
       </div>
     </div>}

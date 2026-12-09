@@ -65,13 +65,6 @@ export function TeamsView(props: {
   const confirmed = props.bundle.event?.attendance_confirmed === true;
 
   return <div className="teams-page">
-    <section className="panel teams-mode-panel">
-      <div className="panel-heading"><div><h2>Beheer eerst de lijst. Vink aanwezigheid pas op de quizavond af.</h2></div><span className="inline-count">{props.bundle.teams.length} teams</span></div>
-      <div className="team-mode-switch" role="tablist" aria-label="Teamworkflow">
-        <button role="tab" aria-selected={props.mode === 'roster'} className={props.mode === 'roster' ? 'team-mode-tab is-active' : 'team-mode-tab'} onClick={() => props.setMode('roster')}><span className="team-mode-number">01</span><span><strong>Teams vooraf beheren</strong><small>Toevoegen, importeren of namen aanpassen</small></span><span className="team-mode-state">{props.bundle.teams.length ? `${props.bundle.teams.length} ingevoerd` : 'Nog leeg'}</span></button>
-        <button role="tab" aria-selected={props.mode === 'attendance'} className={props.mode === 'attendance' ? 'team-mode-tab is-active' : 'team-mode-tab'} onClick={() => props.setMode('attendance')}><span className="team-mode-number">02</span><span><strong>Aanwezigheid op de avond</strong><small>Afvinken en de lijst bevestigen</small></span><span className={`team-mode-state ${confirmed ? 'mode-state-ready' : ''}`}>{confirmed ? 'Bevestigd' : `${presentCount}/${props.bundle.teams.length} aanwezig`}</span></button>
-      </div>
-    </section>
 
     <div className={`two-col-layout teams-layout ${props.mode === 'attendance' ? 'teams-layout-attendance' : 'teams-layout-roster'}`}>
       {props.mode === 'roster' && <section className="panel form-panel">
@@ -81,10 +74,10 @@ export function TeamsView(props: {
           <label>Contactpersoon <span className="subtle-label">(optioneel)</span><input className="input" placeholder="Naam van de kapitein" value={props.teamContact} onChange={(e) => props.setTeamContact(e.target.value)} /></label>
           <button className="btn btn-primary btn-wide" type="submit"><Plus size={16} /> Team toevoegen</button>
         </form>
-        <div className="form-divider"><span>OF</span></div>
+
         <button className="btn btn-secondary btn-wide" onClick={() => props.setBulkTeamsOpen(!props.bulkTeamsOpen)}><ListChecks size={16} /> {props.bulkTeamsOpen ? 'Bulk toevoegen sluiten' : 'Plak een volledige teamlijst'}</button>
         {props.bulkTeamsOpen && <form className="stack-form bulk-form" onSubmit={props.addBulkTeams}><label>Teamnamen <span className="subtle-label">(één per regel of gescheiden door komma’s)</span><textarea className="input textarea" rows={5} placeholder={'De Kwissers\nTeam T\nDe Breinbrekers'} value={props.bulkTeamsText} onChange={(e) => props.setBulkTeamsText(e.target.value)} /></label><button className="btn btn-primary btn-wide" type="submit"><Users size={16} /> Teams importeren</button></form>}
-        <button className="text-action roster-next-action" onClick={() => props.setMode('attendance')}><CheckCircle2 size={15} /> Klaar voor de quizavond? Naar aanwezigheid <span>→</span></button>
+
       </section>}
 
       <section className="panel teams-list-panel">
@@ -99,16 +92,15 @@ export function TeamsView(props: {
           return <div className={`team-row ${isPresent ? 'team-row-present' : 'team-row-absent'} ${props.mode === 'attendance' ? 'team-row-attendance' : 'team-row-roster'}`} key={team.id}>
             <span className={`team-avatar team-avatar-${(team.team_number - 1) % 4}`}>{team.team_number.toString().padStart(2, '0')}</span>
             <div className="team-row-main">
-              {props.mode === 'roster' && props.teamEditId === team.id ? <form className="rename-inline" onSubmit={(e) => { e.preventDefault(); props.renameTeam(team); }}><input className="input" autoFocus value={props.teamEditName} onChange={(e) => props.setTeamEditName(e.target.value)} /><button className="icon-button good-icon" type="submit" title="Opslaan"><Check size={17} /></button><button className="icon-button" type="button" onClick={() => props.setTeamEditId(null)} title="Annuleren"><X size={17} /></button></form> : <><strong>{team.name}</strong><small>{team.contact_name || `Team ${team.team_number}`} · {props.mode === 'attendance' ? (isPresent ? 'Aanwezig gemarkeerd' : absenceText) : (isPresent ? 'Aanwezig gemarkeerd' : 'Aanwezigheid later afvinken')}</small></>}
+              {props.mode === 'roster' && props.teamEditId === team.id ? <form className="rename-inline" onSubmit={(e) => { e.preventDefault(); props.renameTeam(team); }}><input className="input" autoFocus value={props.teamEditName} onChange={(e) => props.setTeamEditName(e.target.value)} /><button className="icon-button good-icon" type="submit" title="Opslaan"><Check size={17} /></button><button className="icon-button" type="button" onClick={() => props.setTeamEditId(null)} title="Annuleren"><X size={17} /></button></form> : <><strong>{team.name}</strong><small>{team.contact_name || `Team ${team.team_number}`}{props.mode === 'attendance' ? ` · ${isPresent ? 'Aanwezig' : absenceText}` : ''}</small></>}
             </div>
             {props.mode === 'attendance' && <label className={`attendance-toggle ${isPresent ? 'attendance-toggle-on' : ''}`} title={isPresent ? `${team.name} als afwezig markeren` : `${team.name} als aanwezig markeren`}><input type="checkbox" checked={isPresent} onChange={() => props.toggleAttendance(team)} /><span className="attendance-toggle-mark">{isPresent ? <Check size={13} /> : <Plus size={13} />}</span><span>{isPresent ? 'Aanwezig' : 'Markeer aanwezig'}</span></label>}
             {props.mode === 'attendance' && isZuipbeker && <TableNumberInput team={team} onCommit={(table) => props.setTable(team, table)} />}
-            {props.mode === 'roster' && <span className={`presence-status-chip ${isPresent ? 'is-present' : ''}`}>{isPresent ? 'Aanwezig' : absenceText}</span>}
             {props.mode === 'roster' && <div className="team-row-actions">{props.teamEditId !== team.id && <button className="icon-button" title="Teamnaam wijzigen" onClick={() => { props.setTeamEditId(team.id); props.setTeamEditName(team.name); }}><Pencil size={15} /></button>}<button className="icon-button danger-icon" title="Team verwijderen" onClick={() => props.deleteTeam(team)}><Trash2 size={15} /></button></div>}
             {props.mode === 'attendance' && <div className="team-row-score"><small>STAND</small><strong>{fmtPoints(standing?.total ?? 0)} <span>pt</span></strong></div>}
           </div>;
         })}</div> : <EmptyState icon={Users} title={query ? 'Geen teams gevonden' : props.mode === 'roster' ? 'Nog geen teams toegevoegd' : 'Nog geen teams op de lijst'} text={query ? 'Pas je zoekterm aan.' : props.mode === 'roster' ? 'Voeg teams toe via het formulier of plak een volledige lijst.' : 'Ga eerst naar Teams vooraf beheren om de deelnemerslijst aan te vullen.'} action={props.mode === 'attendance' && !props.bundle.teams.length ? 'Teams vooraf toevoegen' : undefined} onClick={() => props.setMode('roster')} />}
-        <div className="list-footer"><span><span className={`status-dot ${presentCount ? 'is-live' : ''}`} /> {presentCount} van {props.bundle.teams.length} teams gemarkeerd als aanwezig</span><span>{props.mode === 'roster' ? 'Je kan de lijst vooraf nog aanpassen.' : 'Aanwezigheid helpt bij de startcontrole; de quiz blijft werken als teams ontbreken.'}</span></div>
+
       </section>
     </div>
   </div>;

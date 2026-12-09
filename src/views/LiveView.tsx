@@ -201,12 +201,12 @@ export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }
   else if (cer) {
     const ev = ceremonyEvents(standing.length, cer.cfg);
     const shownPlaces = ev.slice(0, cer.k).flat();
-    content = <div className={`mirror-text mirror-standings ${standing.length > 10 ? 'mirror-standings-many' : ''}`} style={{ ['--mirror-rows' as string]: Math.min(10, Math.max(3, standing.length)) }}><b>{cer.k === 0 ? 'PRIJSUITREIKING' : 'PRIJSUITREIKING · ONTHULD'}</b>{shownPlaces.length ? [...shownPlaces].sort((a, b) => a - b).map((pl) => <div key={pl}><span>{pl}</span><em>{teamAt(standing, pl)?.team.name}</em><strong>{fmtPoints(teamAt(standing, pl)?.total ?? 0)}</strong></div>) : <small>🏆 En de winnaars zijn…</small>}</div>;
+    content = <div className={`mirror-text mirror-standings ${standing.length > 10 ? 'mirror-standings-many' : ''}`} style={{ ['--mirror-rows' as string]: Math.min(10, Math.max(3, standing.length)) }}><b>{cer.k === 0 ? 'PRIJSUITREIKING' : 'PRIJSUITREIKING · ONTHULD'}</b>{shownPlaces.length ? [...shownPlaces].sort((a, b) => a - b).map((pl) => <div key={pl}><span>{pl}</span><em>{teamAt(standing, pl)?.team.name}</em><strong>{fmtPoints(teamAt(standing, pl)?.total ?? 0)}</strong></div>) : <small><Trophy size={14} /> En de winnaars zijn…</small>}</div>;
   }
   else if (mode === 'standings') {
     const sm = event.status === 'finished' ? 'full' : parseStandings(event.presentation_message);
     content = sm === 'hidden'
-      ? <div className="mirror-text"><small>TUSSENSTAND</small><b>🔒 De stand blijft geheim</b></div>
+      ? <div className="mirror-text"><small>TUSSENSTAND</small><b><LockKeyhole size={14} /> De stand blijft geheim</b></div>
       : <div className="mirror-text mirror-standings"><b>{event.status === 'finished' ? 'EINDSTAND' : 'TUSSENSTAND'}{sm !== 'full' ? ' · ZONDER PUNTEN' : ''}</b>{standing.slice(0, sm === 'top3' ? 3 : standing.length).map((r, i) => <div key={r.team.id}><span>{i + 1}</span><em>{r.team.name}</em>{sm === 'full' && <strong>{fmtPoints(r.total)}</strong>}</div>)}{!standing.length && <small>Nog geen teams</small>}</div>;
   }
   else if (mode === 'message') content = <div className="mirror-text"><small>KLJ QUIZ · QUIZMASTER</small><b>{event.presentation_message || 'NU INDIENEN AUB'}</b></div>;
