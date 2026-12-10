@@ -34,7 +34,7 @@ export function RoundsView(props: {
     <section className="panel round-manager-panel">
       <div className="panel-heading">
         <div><h2><ClipboardList size={19} /> Bouw je rondes op</h2></div>
-        <span className="panel-heading-note">{orderedRounds.length} rondes · pas volgorde aan met ↑ ↓</span>
+        <span className="panel-heading-note">{orderedRounds.filter((r) => !isTiebreakRound(r)).length} rondes · pas volgorde aan met ↑ ↓</span>
       </div>
       <form className="round-add-form" onSubmit={props.addRound}>
         <div className="round-add-main">

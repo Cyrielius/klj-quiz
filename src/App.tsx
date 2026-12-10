@@ -1635,7 +1635,7 @@ export default function App() {
     ] },
     { label: 'VOORBEREIDEN', items: [
       { id: 'teams', label: 'Teams', icon: Users, chip: String(bundle.teams.length) },
-      { id: 'rounds', label: 'Rondes', icon: ClipboardList, chip: String(bundle.rounds.length) },
+      { id: 'rounds', label: 'Rondes', icon: ClipboardList, chip: String(bundle.rounds.filter((r) => !isTiebreakRound(r)).length) },
       { id: 'files', label: 'Bestanden', icon: Upload, chip: String(bundle.assets.length) },
       { id: 'sponsors', label: 'Sponsors', icon: Presentation },
       { id: 'plan', label: 'Draaiboek', icon: ListChecks, chip: String(timeline.filter((x) => x.kind !== 'sponsors').length) },

@@ -45,7 +45,7 @@ De codes staan op het dashboard van de host en kunnen daar gekopieerd worden.
    De PDF's worden vooraf opgeslagen, dus een WiFi-storing stopt het scherm niet.
 4. Host start de quiz; daarna doet de bediening alles met **Volgende**.
 5. Prijsuitreiking: per klik één plaats. Met **Opnieuw / Alles tonen / Overslaan** kan je vrij inhaken.
-   De schriftingsvraag staat standaard vóór de prijzen; dat is per draaiboek aan te passen (vóór, na of niet tonen).
+   De schiftingsvraag staat standaard vóór de prijzen; dat is per draaiboek aan te passen (vóór, na of niet tonen).
 6. Punten en aanwezigheid werken tijdens een WiFi-storing: de invoer wordt lokaal bewaard en zodra de verbinding terug is automatisch verstuurd. De footer toont hoeveel er nog wacht.
 
 ## Zuipbeker

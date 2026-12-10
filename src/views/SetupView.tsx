@@ -5,6 +5,7 @@ import type { PlanProblem } from '../lib/timeline';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { isAudioAsset, isPdfAsset } from '../lib/helpers';
 import { GUIDE } from '../lib/guide';
+import { isTiebreakRound } from '../lib/tiebreak';
 import { QRCode } from '../components/QRCode';
 import codesFixSql from '../../supabase/migration-v17-codes-fix.sql?raw';
 
@@ -38,6 +39,7 @@ export function SetupView(props: {
 }) {
   const { bundle } = props;
   const [sqlCopied, setSqlCopied] = useState(false);
+  const quizRounds = bundle.rounds.filter((r) => !isTiebreakRound(r));
   const pdfCount = bundle.assets.filter(isPdfAsset).length;
   const audioCount = bundle.assets.filter(isAudioAsset).length;
   const timeline = bundle.event?.quiz_timeline ?? [];
@@ -46,7 +48,7 @@ export function SetupView(props: {
   const planSteps = timeline.filter((x) => x.kind !== 'sponsors').length;
   const status: { done: boolean; text: string }[] = [
     { done: bundle.teams.length > 0, text: bundle.teams.length ? `${bundle.teams.length} teams` : 'Geen teams' },
-    { done: bundle.rounds.length > 0, text: bundle.rounds.length ? `${bundle.rounds.length} rondes` : 'Geen rondes' },
+    { done: quizRounds.length > 0, text: quizRounds.length ? `${quizRounds.length} rondes` : 'Geen rondes' },
     { done: pdfCount > 0, text: pdfCount || audioCount ? `${pdfCount} PDF · ${audioCount} audio` : 'Geen bestanden' },
     { done: planSteps > 0 && props.problems.length === 0, text: planSteps ? `${planSteps} stappen` : 'Geen draaiboek' },
     { done: hasSponsors, text: hasSponsors ? 'Ingesteld' : 'Optioneel' },
@@ -76,7 +78,7 @@ export function SetupView(props: {
       </div>
       <div className="setup-welcome-meta setup-meta-row">
         <span><Users size={15} /> {bundle.teams.length} teams · {presentCount} aanwezig</span>
-        <span><ClipboardList size={15} /> {bundle.rounds.length} rondes</span>
+        <span><ClipboardList size={15} /> {quizRounds.length} rondes</span>
       </div>
       <div className="setup-steps-list">{steps.map((step) => <div className={`setup-step-row ${step.done ? 'setup-step-done' : ''}`} key={step.number}>
         <div className="setup-step-number">{step.done ? <Check size={17} /> : step.number}</div>
