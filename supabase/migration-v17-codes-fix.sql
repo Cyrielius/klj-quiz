@@ -190,9 +190,11 @@ begin
 end;
 $$;
 
+grant execute on function public.join_quiz_role_by_code(text) to authenticated;
+
 -- 5. Teller van mislukte pogingen leegmaken, zodat niemand 10 minuten geblokkeerd blijft
 --    na de kapotte functie hierboven.
 delete from public.quiz_code_attempt_limits;
 -- 6. Opruimen: dit diagnose-testevent is tijdens het testen aangemaakt en hoort
---    niet in de quizlijst. Verwijder deze regel gerust als je hem al_once hebt uitgevoerd.
+--    niet in de quizlijst. Verwijder deze regel gerust als je hem al hebt uitgevoerd.
 delete from public.quiz_events where id = '5073a58a-bada-4bae-a37b-ed182447f361';
