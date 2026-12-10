@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { Session } from '@supabase/supabase-js';
-import { ClipboardList, LayoutDashboard, ListChecks, Menu, Presentation, RadioTower, Settings, Trophy, Upload, Users, Wine, X, LogOut, RefreshCw } from 'lucide-react';
+import { ClipboardList, LayoutDashboard, ListChecks, Menu, Presentation, RadioTower, Settings, Trophy, Upload, Users, X, LogOut, RefreshCw } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { isValidPointsInput, isValidPointsValue, parsePointsInput } from './lib/pointsInput';
 import { buildFrames, checkTimeline, withNote, cursorAfterRemoval, findFrameIndex, newStepId, nextFrame, previousFrame, remapTimeline, stepPageRange } from './lib/timeline';
@@ -1640,7 +1640,6 @@ export default function App() {
       { id: 'sponsors', label: 'Sponsors', icon: Presentation },
       { id: 'plan', label: 'Draaiboek', icon: ListChecks, chip: String(timeline.filter((x) => x.kind !== 'sponsors').length) },
       { id: 'prizes', label: 'Prijzen', icon: Trophy },
-      { id: 'zuipbeker', label: 'Zuipbeker', icon: Wine },
     ] },
     { label: 'QUIZAVOND', items: [
       { id: 'teams', label: 'Aanwezigheid', icon: Users, mode: 'attendance' },
@@ -1653,7 +1652,7 @@ export default function App() {
     ] },
   ];
   const activeTitle: Record<Tab, string> = {
-    dashboard: 'Dashboard', teams: 'Teams', rounds: 'Rondes', files: 'Bestanden', plan: 'Draaiboek', sponsors: 'Sponsors', prizes: 'Prijzen', live: 'Quiz bedienen', scores: 'Punten invoeren', zuipbeker: 'Zuipbeker', settings: 'Instellingen',
+    dashboard: 'Dashboard', teams: 'Teams', rounds: 'Rondes', files: 'Bestanden', plan: 'Draaiboek', sponsors: 'Sponsors', prizes: 'Prijzen', live: 'Quiz bedienen', scores: 'Punten invoeren', zuipbeker: 'Prijzen', settings: 'Instellingen',
   };
   const goToTeams = (mode: 'roster' | 'attendance') => { setTeamMode(mode); setTab('teams'); };
   const setTabAndClose = (next: Tab) => { if (next === 'teams') setTeamMode('roster'); setTab(next); setMobileNav(false); };
@@ -1674,13 +1673,13 @@ export default function App() {
         </div>
         <div className="event-mini-card">
           <div className="event-mini-top"><span className={`status-dot ${event.status === 'live' ? 'is-live' : ''}`} /><span className={`mini-state ${event.status === 'live' ? 'mini-state-live' : ''}`}>{event.status === 'live' ? 'LIVE' : event.status === 'finished' ? 'AFGEROND' : 'OPBOUW'}</span></div>
-          <strong>{event.name}</strong>
+          {event.name && event.name !== 'KLJ Quiz' && <strong>{event.name}</strong>}
         </div>
         <nav className="side-nav" aria-label="Hoofdnavigatie">
           {navGroups.map((group, gi) => <div key={group.label} style={{ display: 'contents' }}>
             {group.label && <span className={`nav-section-label ${gi > 0 ? 'nav-section-spaced' : ''}`}>{group.label}</span>}
             {group.items.map((item) => {
-              const active = tab === item.id && (item.mode === 'attendance' ? teamMode === 'attendance' : tab !== 'teams' || teamMode !== 'attendance');
+              const active = (item.id === 'prizes' ? tab === 'prizes' || tab === 'zuipbeker' : tab === item.id) && (item.mode === 'attendance' ? teamMode === 'attendance' : tab !== 'teams' || teamMode !== 'attendance');
               return <button key={`${item.id}-${item.mode ?? 'default'}`} className={`nav-item ${active ? 'nav-item-active' : ''}`} onClick={() => (item.mode === 'attendance' ? goToTeams('attendance') : setTabAndClose(item.id))}><item.icon size={18} strokeWidth={2.2} /><span>{item.label}</span>{item.chip && <span className="nav-chip">{item.chip}</span>}</button>;
             })}
           </div>)}
@@ -1692,6 +1691,7 @@ export default function App() {
           {isSupabaseConfigured && <button className="nav-item signout-item" onClick={() => void logoutHost()} disabled={authLoading} title="Uitloggen uit de quiz"><LogOut size={17} /><span>Uitloggen</span></button>}
           <div className={`connection-box ${isSupabaseConfigured ? 'connected' : 'demo'}`} title={isSupabaseConfigured ? (realtimeConnected ? 'Realtime verbonden' : 'Auto-herstel actief') : 'Lokale demo'}>
             <span className="connection-led" />
+            <span className="connection-label">{isSupabaseConfigured ? (realtimeConnected ? 'Online' : 'Offline') : 'Demo'}</span>
             {outboxPending > 0 && <span className="connection-pending" title={`${outboxPending} wacht op verbinding`}>{outboxPending}</span>}
           </div>
         </div>
@@ -1720,6 +1720,10 @@ export default function App() {
           {tab === 'files' && <FilesView bundle={bundle} pageCounts={pageCounts} uploading={uploading} pdfInputRef={pdfInputRef} audioInputRef={audioInputRef} onUploadPdf={(f) => void uploadFile(f, 'pdf')} onUploadAudio={(f) => void uploadFile(f, 'audio')} onDelete={(a) => void deleteAsset(a)} usedAssetIds={usedAssetIds} />}
           {tab === 'plan' && <PlanView bundle={bundle} pageCounts={pageCounts} timeline={timeline} currentStepIndex={currentStepIndex} problems={problems} busy={busy} onChange={(t, c) => void savePlan(t, c)} />}
           {tab === 'sponsors' && <SponsorsView bundle={bundle} step={sponsorStepAny} pageCounts={pageCounts} uploading={uploading} onUploadPdf={(f) => void uploadSponsorPdf(f)} onChange={changeSponsors} onShowNow={() => { setTab('live'); showOverlay('sponsors'); }} />}
+          {(tab === 'prizes' || tab === 'zuipbeker') && <div className="score-filter-tabs prizes-tabs">
+            <button className={tab === 'prizes' ? 'selected' : ''} onClick={() => setTab('prizes')}>Prijsuitreiking</button>
+            <button className={tab === 'zuipbeker' ? 'selected' : ''} onClick={() => setTab('zuipbeker')}>Zuipbeker</button>
+          </div>}
           {tab === 'prizes' && <PrizesView step={ceremonyStep} teamCount={participantCount} onAdd={addCeremony} onChange={changeCeremony} onRemove={removeCeremony} />}
           {tab === 'live' && <LiveView bundle={bundle} timeline={timeline} frames={frames} frameIndex={frameIndex} mode={presentationMode} overlayActive={overlayActive} busy={busy} problems={problems} pageCounts={pageCounts} scoreProgress={scoreProgress} drawing={drawing} hasSponsors={Boolean(sponsorStep)} sponsorsOnScreen={sponsorsOnScreen} hasZuipbeker={hasZuipbeker} zuipbekerOnScreen={zuipbekerOnScreen} onShowZuipbeker={() => showZuipbeker(zuipbekerRanking(bundle.teams, zuipbekerData), zuipbekerData?.orderSessionName ? `Zuipbeker · ${zuipbekerData.orderSessionName}` : 'Zuipbeker')} directStandingsMode={directStandingsMode} awake={awake} canStart={isHostRole(role)} onResetQuiz={() => void resetQuiz()}
             music={{ state: audioPlaybackState, volume: audioVolume, label: audioPlaybackState === 'stopped' ? 'Muziek speelt op deze computer.' : (audioAssets.find((a) => a.id === effectiveAudioId)?.original_name ?? ''), canPlay: Boolean(audioAssets.find((a) => a.id === effectiveAudioId)?.signed_url), audioAssets, selectedAudioId: effectiveAudioId, onSelect: (id) => { stopMusic(); setSelectedAudioId(id); }, onToggle: () => void toggleMusic(), onStop: stopMusic, onVolume: changeVolume }}

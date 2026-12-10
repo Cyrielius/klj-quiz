@@ -32,6 +32,17 @@ export function NightScoresView({ bundle, selectedRoundId, setSelectedRoundId, s
   draftsRef.current = drafts;
   const inputsRef = useRef<Record<string, HTMLInputElement | null>>({});
 
+  // Waarschuw wanneer iemand het venster sluit terwijl er nog niet-opgeslagen punten in de velden staan.
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (Object.keys(draftsRef.current).length === 0) return;
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, []);
+
   useEffect(() => {
     if (!rounds.length) return;
     if (!rounds.some((r) => r.id === selectedRoundId)) setSelectedRoundId(rounds[0].id);
