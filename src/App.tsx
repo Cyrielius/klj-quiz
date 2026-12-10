@@ -77,6 +77,7 @@ export default function App() {
   const [pendingRole, setPendingRole] = useState<LoginRole | null>(() => readLoginParams().role);
   const [hostCreateOpen, setHostCreateOpen] = useState(false);
   const [joiningSession, setJoiningSession] = useState(false);
+  const [presenterLoginCode, setPresenterLoginCode] = useState('');
   const [authError, setAuthError] = useState('');
   const [role, setRole] = useState<MemberRole | null>(() => {
     try {
@@ -378,10 +379,10 @@ export default function App() {
     } catch { /* local storage may be blocked */ }
   }
 
-  async function joinEvent(e?: FormEvent) {
+  async function joinEvent(e?: FormEvent, overrideCode?: string) {
     e?.preventDefault();
     if (!supabase || !authSession) return;
-    const code = sessionCodeInput.trim().toUpperCase().replace(/\s+/g, '');
+    const code = (overrideCode ?? sessionCodeInput).trim().toUpperCase().replace(/\s+/g, '');
     if (!code) { noticeFn('Vul je code in.', 'error'); return; }
     setJoiningSession(true);
     try {
@@ -413,6 +414,7 @@ export default function App() {
         return;
       }
       rememberRole(effectiveRole);
+      if (effectiveRole === 'presenter') setPresenterLoginCode(code);
       setPendingRole(null);
       setSessionCodeInput('');
       try { window.history.replaceState({}, '', window.location.pathname); } catch { /* ignore */ }
@@ -1486,7 +1488,7 @@ export default function App() {
       const loaded = await reloadUserData(newId);
       if (!loaded) throw new Error('De kopie is aangemaakt, maar kon niet volledig worden ingeladen. Herlaad de pagina om ze opnieuw te openen.');
       setTab('dashboard');
-      noticeFn('Quiz gekopieerd. Je zit nu in de kopie: pas de naam en datum aan bij Instellingen en voeg je teams toe.', 'success');
+      noticeFn('Quiz gekopieerd. Je zit nu in de kopie: pas de naam aan bij Instellingen en voeg je teams toe.', 'success');
     } catch (e) {
       noticeFn(`Kopiëren mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}.${newId ? ' Er is een onvolledige kopie aangemaakt; je oorspronkelijke quiz is niet gewijzigd.' : ''}`, 'error');
     } finally { setCopying(false); }
@@ -1545,6 +1547,7 @@ export default function App() {
     resetQuizScopedUi();
     rememberRole(null);
     setPendingRole(null);
+    setPresenterLoginCode('');
     setHostCreateOpen(false);
     try { localStorage.removeItem(ACTIVE_EVENT_KEY); } catch { /* ignore */ }
     setBundle(blankBundle());
@@ -1560,7 +1563,7 @@ export default function App() {
     if (autoJoinRef.current === key) return;
     autoJoinRef.current = key;
     if (!sessionCodeInput) setSessionCodeInput(code);
-    void joinEvent();
+    void joinEvent(undefined, code);
   }, [authSession, bundle.event, pendingRole, sessionCodeInput]);
 
   // Beamer-QR: meteen door naar het beamerscherm.
@@ -1599,7 +1602,7 @@ export default function App() {
         <section className="panel role-redirect-card">
           <h1>Beamerscherm</h1>
           <div className="role-redirect-actions">
-            <button className="btn btn-primary" onClick={() => window.location.assign('./presenter.html')}>Openen</button>
+            <button className="btn btn-primary" onClick={() => window.location.assign(`./presenter.html${presenterLoginCode ? `?code=${encodeURIComponent(presenterLoginCode)}` : ''}`)}>Openen</button>
             <button className="btn btn-secondary" onClick={leaveQuiz}>Andere code</button>
           </div>
         </section>

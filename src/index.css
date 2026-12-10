@@ -514,10 +514,6 @@ kbd{border:1px solid var(--ink);padding:0 5px;font-size:10px;background:var(--su
 .role-pick-card{display:flex;align-items:center;gap:12px;background:var(--surface);border:1.5px solid var(--line);padding:16px;font-size:15px;font-weight:900;text-align:left;min-height:74px;transition:transform .12s,box-shadow .12s}
 .role-pick-card:hover{transform:translate(-2px,-2px);box-shadow:var(--shadow)}
 .role-pick-icon{display:grid;place-items:center;width:44px;height:44px;border:1.5px solid var(--line);background:var(--yellow);flex:none}
-.role-pick-operator .role-pick-icon{background:#a9bcff}
-.role-pick-scores .role-pick-icon{background:#ffc18d}
-.role-pick-attendance .role-pick-icon{background:#b9e6b4}
-.role-pick-presenter .role-pick-icon{background:#f9a5d1}
 .role-pick-label{min-width:0}
 .role-login-card{width:min(100%,430px);background:var(--surface);border:1.5px solid var(--line);box-shadow:var(--shadow);padding:22px}
 .role-login-back{display:inline-flex;align-items:center;gap:4px;border:0;background:none;font-size:11px;font-weight:800;color:#62685e;padding:0;margin-bottom:16px}
@@ -617,7 +613,7 @@ html,body,#root{background:var(--paper);color:var(--ink)}
 .icon-button{border-color:var(--line);color:var(--mute);background:var(--surface)}
 .icon-button:hover:not(:disabled){background:var(--wash);border-color:var(--mute);color:var(--ink)}
 .input,.search-box{background:var(--surface);border-color:var(--line)}
-.input:focus,.search-box:focus-within{border-color:var(--accent);outline:2px solid rgba(163,58,48,.18)}
+.input:focus,.search-box:focus-within{border-color:var(--ink);outline:2px solid rgba(45,48,42,.14)}
 .input::placeholder,.search-box input::placeholder{color:#7a8075}
 .data-table thead th{background:#e9e6dc;color:var(--mute);border-color:var(--line-soft)}
 .data-table tbody td{border-color:var(--line-soft)}
@@ -699,7 +695,7 @@ html,body,#root{background:var(--paper);color:var(--ink)}
 .auth-screen:after{width:220px;height:220px;left:-90px;bottom:-100px;border-color:rgba(163,58,48,.16)}
 .role-picker{position:relative;z-index:1}
 .role-picker-brand{margin-bottom:22px}
-.role-picker-brand small{display:block;color:var(--mute);font-size:10px;letter-spacing:.14em;font-weight:800;margin-left:auto}
+.role-picker-brand small{display:inline-block;color:var(--mute);font-size:10px;letter-spacing:.14em;font-weight:800;margin-left:10px;align-self:center}
 .role-picker-intro{max-width:620px;margin-bottom:20px}
 .role-picker-intro h1{font-size:clamp(30px,4vw,44px);margin:0 0 8px}
 .role-picker-intro p{color:var(--mute);font-size:13px;line-height:1.6;max-width:520px;margin:0}

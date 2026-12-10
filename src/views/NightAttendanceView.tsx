@@ -55,7 +55,6 @@ export function NightAttendanceView({ bundle, saveAttendance, markAllPresent, co
     <main className="night-standalone">
       <header className="night-head">
         <div>
-          
           <h1>{bundle.event?.name ?? 'KLJ Quiz'}</h1>
         </div>
         <div className="night-head-right">
@@ -74,16 +73,17 @@ export function NightAttendanceView({ bundle, saveAttendance, markAllPresent, co
         <button className="btn btn-secondary btn-small" disabled={bulkBusy || !teams.length} onClick={async () => { setBulkBusy(true); await markAllPresent(); setBulkBusy(false); }}>
           {bulkBusy ? <LoaderCircle size={14} className="spin" /> : <UserCheck size={14} />} Alles aanwezig
         </button>
-        {!zuipbeker && (
+        {!zuipbeker && !confirmed && (
           <button className="btn btn-primary btn-small" disabled={!present.length} onClick={() => void confirmAttendance()}>
             <Check size={14} /> Aanwezigheid bevestigen
           </button>
         )}
-        {zuipbeker && (
+        {zuipbeker && !confirmed && (
           <button className="btn btn-primary btn-small" disabled={!present.length || missingTables > 0} onClick={() => void confirmAttendance()}>
             <Check size={14} /> Bevestigen {missingTables > 0 ? `(${missingTables} tafels ontbreken)` : ''}
           </button>
         )}
+        {confirmed && <span className="night-status-pill is-done"><Check size={14} /> Aanwezigheid bevestigd</span>}
         {confirmed && <button className="btn btn-secondary btn-small" onClick={() => void reopenAttendance()}>Heropenen</button>}
       </div>
 
@@ -105,19 +105,21 @@ export function NightAttendanceView({ bundle, saveAttendance, markAllPresent, co
                 <b>{team.name}</b>
                 <small>{team.contact_name || `Team ${team.team_number}`}</small>
               </span>
-              <span className="night-table-field">
-                <label>Tafel</label>
-                <input
-                  className="input"
-                  inputMode="numeric"
-                  placeholder="—"
-                  value={value}
-                  disabled={!state}
-                  onChange={(e) => setTableDrafts((old) => ({ ...old, [team.id]: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
-                  onBlur={() => void commitTable(team)}
-                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                />
-              </span>
+              {zuipbeker && (
+                <span className="night-table-field">
+                  <label>Tafel</label>
+                  <input
+                    className="input"
+                    inputMode="numeric"
+                    placeholder="—"
+                    value={value}
+                    disabled={!state}
+                    onChange={(e) => setTableDrafts((old) => ({ ...old, [team.id]: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
+                    onBlur={() => void commitTable(team)}
+                    onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                  />
+                </span>
+              )}
               {error && <small className="night-error"><CircleAlert size={13} /> {error}</small>}
             </div>
           );

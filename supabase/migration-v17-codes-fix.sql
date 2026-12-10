@@ -96,3 +96,103 @@ begin
   return coalesce(result, '{}'::jsonb);
 end;
 $$;
+
+-- 4. Inloggen met een rolcodes repareren.
+-- De functie hierboven gebruikte dezelfde namen voor uitvoerkolommen en tabelkolommen.
+-- Postgres weigert daardoor met: column reference "event_id" is ambiguous.
+-- Deze versie zegt expliciet dat zulke namen naar de tabelkolom verwijzen.
+create or replace function public.join_quiz_role_by_code(p_code text)
+returns table(event_id uuid, role text)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+#variable_conflict use_column
+declare
+  clean_code text := upper(regexp_replace(coalesce(p_code, ''), '\s+', '', 'g'));
+  target_event uuid;
+  code_role text;
+  effective_role text;
+begin
+  if auth.uid() is null then
+    raise exception 'Geen sessie. Herlaad de pagina.';
+  end if;
+  if clean_code = '' then
+    return;
+  end if;
+  if not public.consume_quiz_code_attempt('role') then
+    return;
+  end if;
+
+  select s.event_id into target_event
+  from public.quiz_event_secrets s
+  where upper(s.session_code) = clean_code
+  limit 1;
+  if target_event is not null then code_role := 'owner'; end if;
+
+  if target_event is null then
+    select s.event_id into target_event
+    from public.quiz_event_secrets s
+    where upper(s.operator_code) = clean_code
+    limit 1;
+    if target_event is not null then code_role := 'operator'; end if;
+  end if;
+
+  if target_event is null then
+    select s.event_id into target_event
+    from public.quiz_event_secrets s
+    where upper(s.scores_code) = clean_code
+    limit 1;
+    if target_event is not null then code_role := 'scores'; end if;
+  end if;
+
+  if target_event is null then
+    select s.event_id into target_event
+    from public.quiz_event_secrets s
+    where upper(s.attendance_code) = clean_code
+    limit 1;
+    if target_event is not null then code_role := 'attendance'; end if;
+  end if;
+
+  if target_event is null then
+    select e.id into target_event
+    from public.quiz_events e
+    where upper(e.presenter_code) = clean_code
+    limit 1;
+    if target_event is not null then code_role := 'presenter'; end if;
+  end if;
+
+  if target_event is null then
+    return;
+  end if;
+
+  insert into public.quiz_event_members(event_id, user_id, role)
+  values (target_event, auth.uid(), code_role)
+  on conflict (event_id, user_id) do update
+  set role = case
+    when public.quiz_event_members.role = 'owner' then 'owner'
+    when public.quiz_event_members.role = 'collaborator' then 'collaborator'
+    when excluded.role = 'owner' then 'owner'
+    when excluded.role = 'collaborator' then 'collaborator'
+    when public.quiz_event_members.role = 'operator' then 'operator'
+    when excluded.role = 'operator' then 'operator'
+    when public.quiz_event_members.role = 'scores' then 'scores'
+    when excluded.role = 'scores' then 'scores'
+    when public.quiz_event_members.role = 'attendance' then 'attendance'
+    else excluded.role
+  end;
+
+  select m.role into effective_role
+  from public.quiz_event_members m
+  where m.event_id = target_event and m.user_id = auth.uid();
+
+  return query select target_event, effective_role;
+end;
+$$;
+
+-- 5. Teller van mislukte pogingen leegmaken, zodat niemand 10 minuten geblokkeerd blijft
+--    na de kapotte functie hierboven.
+delete from public.quiz_code_attempt_limits;
+-- 6. Opruimen: dit diagnose-testevent is tijdens het testen aangemaakt en hoort
+--    niet in de quizlijst. Verwijder deze regel gerust als je hem al_once hebt uitgevoerd.
+delete from public.quiz_events where id = '5073a58a-bada-4bae-a37b-ed182447f361';

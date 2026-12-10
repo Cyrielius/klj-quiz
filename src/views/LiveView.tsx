@@ -245,7 +245,7 @@ function NextPreview({ bundle, timeline, frame, started }: { bundle: Bundle; tim
   if (step?.kind === 'ceremony' && frame?.reveal !== undefined) {
     const ev = ceremonyEvents(standingRows.length, ceremonyConfigOf(step));
     const pl = frame.reveal === 0 ? [] : ev[frame.reveal - 1] ?? [];
-    body = <div className="mirror-text"><small>PRIJSUITREIKING</small>{pl.length ? pl.map((x) => <b key={x}>{x}. {teamAt(standingRows, x)?.team.name ?? '?'}{prizeFor(step.ceremonyPrizes, x, standingRows.length).prize ? ` · ${prizeFor(step.ceremonyPrizes, x, standingRows.length).prize}` : ''}</b>) : <b>🏆 Titelscherm</b>}</div>;
+    body = <div className="mirror-text"><small>PRIJSUITREIKING</small>{pl.length ? pl.map((x) => <b key={x}>{x}. {teamAt(standingRows, x)?.team.name ?? '?'}{prizeFor(step.ceremonyPrizes, x, standingRows.length).prize ? ` · ${prizeFor(step.ceremonyPrizes, x, standingRows.length).prize}` : ''}</b>) : <b><Trophy size={14} /> Titelscherm</b>}</div>;
   } else if (!frame || !step) body = <div className="mirror-text"><b>Einde</b><small>Daarna: quiz afronden</small></div>;
   else if (asset && isPdfAsset(asset) && asset.signed_url) body = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={frame.page!} background="#000" />;
   else body = <div className="mirror-text"><small>{STEP_LABEL[step.kind].toUpperCase()}</small><b>{step.kind === 'submission' ? (step.message || 'NU INDIENEN AUB') : step.title}</b></div>;
