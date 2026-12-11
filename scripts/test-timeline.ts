@@ -245,4 +245,12 @@ test('zuipbeker: geannuleerde bestellingen tellen nooit mee', () => {
   assert.equal(tables['4'], undefined);
 });
 
+test('zuipbeker: niets aangevinkt betekent niets meetellen', () => {
+  const orders = [
+    { id: '1', table_name: 'Tafel 3', status: 'completed', group_id: 'g1', items: [{ product_id: 'cola', price: 2, qty: 3, station: 'drink' }] },
+  ];
+  assert.equal(computeZuipbekerTables(orders, [])['3'], undefined);
+  assert.equal(computeZuipbekerTables(orders)['3'].total, 6);
+});
+
 console.log(`\n${passed} tests geslaagd`);

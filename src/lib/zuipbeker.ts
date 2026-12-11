@@ -46,16 +46,18 @@ export function tableNumberOf(raw: string | null | undefined): number | null {
 
 /**
  * Turn the order rows of one session into per-table totals.
- * Cancelled orders never count. When the host picked specific products only
- * those products count; otherwise every item with station "drink" counts.
+ * Cancelled orders never count. Pass the products the host picked: then only
+ * those count, even when the list is empty. Leave the list out to count every
+ * item with station "drink".
  */
-export function computeZuipbekerTables(orders: OrderLike[], includeProductIds: string[] = []): Record<string, ZuipbekerTable> {
-  const allow = new Set(includeProductIds.filter(Boolean));
+export function computeZuipbekerTables(orders: OrderLike[], includeProductIds?: string[]): Record<string, ZuipbekerTable> {
+  const picked = includeProductIds !== undefined;
+  const allow = new Set((includeProductIds ?? []).filter(Boolean));
   const groups = new Map<string, Map<string, number>>();
   const countable = new Map<string, { amount: number; orders: Set<string> }>();
 
   const itemCounts = (item: OrderItemLike): boolean => {
-    if (allow.size > 0) return Boolean(item.product_id && allow.has(item.product_id));
+    if (picked) return Boolean(item.product_id && allow.has(item.product_id));
     return item.station === 'drink';
   };
   const itemAmount = (item: OrderItemLike): number => {

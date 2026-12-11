@@ -141,7 +141,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
       if (!found) { setError('Geen bestelsessie gevonden met die code.'); return; }
       setSession(found);
       const list = await loadProducts(found.code);
-      const nextSelected = stored.includeProductIds?.length
+      const nextSelected = stored.includeProductIds !== undefined
         ? stored.includeProductIds.filter((id) => list.some((p) => p.id === id))
         : list.filter((p) => p.station === 'drink').map((p) => p.id);
       setSelected(nextSelected);
