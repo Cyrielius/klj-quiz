@@ -20,6 +20,7 @@ import {
 } from './lib/helpers';
 import type { Asset, Bundle, EventStatus, MemberRole, PresentationMode, QuizEvent, Round, Score, Tab, Team, TimelineStep } from './types';
 import { AnonymousAuthScreen, LoadingScreen } from './components/common';
+import { useConfirm } from './components/ConfirmDialog';
 import { HostCreatePanel, LOGIN_ROLE_LABEL, RoleLoginScreen, RolePickerScreen } from './components/LoginScreens';
 import type { LoginRole } from './components/LoginScreens';
 import { NightScoresView } from './views/NightScoresView';
@@ -68,6 +69,7 @@ function readLoginParams(): { role: LoginRole | null; code: string } {
 }
 
 export default function App() {
+  const confirm = useConfirm();
   const [bundle, setBundle] = useState<Bundle>(() => isSupabaseConfigured ? blankBundle() : readDemoBundle());
   const [authSession, setAuthSession] = useState<Session | null>(null);
   const [authLoading, setAuthLoading] = useState(isSupabaseConfigured);
@@ -521,7 +523,7 @@ export default function App() {
   }
 
   async function deleteTeam(team: Team) {
-    if (!window.confirm(`Team “${team.name}” en alle bijhorende scores verwijderen?`)) return;
+    if (!await confirm({ title: 'Team verwijderen?', body: `“${team.name}” en alle bijhorende scores worden verwijderd.`, confirmLabel: 'Verwijderen', danger: true })) return;
     try {
       if (supabase && authSession) {
         const { data: eventUpdated, error: attendanceError } = await supabase.from('quiz_events').update({ attendance_confirmed: false, updated_at: new Date().toISOString() }).eq('id', bundle.event!.id).select('id').maybeSingle();
@@ -725,7 +727,7 @@ export default function App() {
       noticeFn(`Deze ronde wordt gebruikt door de quizstap “${referencedStep.title}”. Pas die stap aan of verwijder ze eerst.`, 'error');
       return;
     }
-    if (!window.confirm(`Ronde “${round.name}” en de scores voor deze ronde verwijderen?`)) return;
+    if (!await confirm({ title: 'Ronde verwijderen?', body: `“${round.name}” en de scores voor deze ronde worden verwijderd.`, confirmLabel: 'Verwijderen', danger: true })) return;
     try {
       if (supabase && authSession) {
         const { data, error } = await supabase.from('quiz_rounds').delete().eq('id', round.id).select('id').maybeSingle();
@@ -1010,7 +1012,7 @@ export default function App() {
     const usedBy = (ev?.quiz_timeline ?? []).find((s) => s.assetId === asset.id || s.audioAssetId === asset.id);
     if (usedBy) { noticeFn(`“${asset.original_name}” wordt gebruikt in de stap “${usedBy.title}”. Pas of verwijder eerst die stap in het draaiboek.`, 'error'); return; }
     if (ev?.current_asset_id === asset.id && ev.presentation_mode === 'slides' && ev.status === 'live') { noticeFn('Dit bestand staat nu op de beamer. Zet eerst iets anders op het scherm.', 'error'); return; }
-    if (!window.confirm(`Bestand “${asset.original_name}” definitief verwijderen?`)) return;
+    if (!await confirm({ title: 'Bestand verwijderen?', body: `“${asset.original_name}” wordt definitief verwijderd.`, confirmLabel: 'Verwijderen', danger: true })) return;
     try {
       let warning = '';
       if (supabase && authSession) {
@@ -1066,11 +1068,11 @@ export default function App() {
     const firstSponsor = tl.findIndex((x) => x.kind === 'sponsors');
     void savePlan(firstSponsor < 0 ? [...tl, step] : [...tl.slice(0, firstSponsor), step, ...tl.slice(firstSponsor)], cursor);
   }
-  function removeCeremony() {
+  async function removeCeremony() {
     const tl = bundleRef.current.event?.quiz_timeline ?? [];
     const i = tl.findIndex((x) => x.kind === 'ceremony');
     if (i < 0) return;
-    if (!window.confirm('De prijsuitreiking en alle ingestelde prijzen verwijderen?')) return;
+    if (!await confirm({ title: 'Prijsuitreiking verwijderen?', body: 'De prijsuitreiking en alle ingestelde prijzen worden verwijderd.', confirmLabel: 'Verwijderen', danger: true })) return;
     void savePlan(tl.filter((_, k) => k !== i), cursorAfterRemoval(Number(bundleRef.current.event?.current_timeline_step ?? -1), i, tl.length - 1));
   }
 
@@ -1193,7 +1195,7 @@ export default function App() {
       if (!fr.length) { noticeFn('Het draaiboek is leeg.', 'info'); return; }
       if (idx < 0) {
         if (!isHostRole(roleRef.current)) { noticeFn('Wacht tot de host de quiz start.', 'info'); return; }
-        if (problems.length && !window.confirm(`Er zijn nog ${problems.length} problemen in het draaiboek (bv. “${problems[0].text}”). Toch starten?`)) return;
+        if (problems.length && !await confirm({ title: 'Toch starten?', body: `Er zijn nog ${problems.length} problemen in het draaiboek (bv. “${problems[0].text}”).`, confirmLabel: 'Starten' })) return;
         await showFrame(fr[0], 'jump');
         return;
       }
@@ -1285,8 +1287,8 @@ export default function App() {
   async function resetQuiz() {
     const ev = bundleRef.current.event;
     if (!ev) return;
-    if (!window.confirm('Opnieuw beginnen?\n\nDe quiz gaat terug naar het begin: nog niet gestart, het beamerscherm wacht weer, afgevinkte antwoordbladen worden gewist. Je draaiboek, teams en aanwezigheid blijven bestaan.')) return;
-    const wipePoints = window.confirm('Wil je OOK alle ingegeven punten wissen?\n\nOK = ja, punten wissen (handig na een test)\nAnnuleren = punten bewaren');
+    if (!await confirm({ title: 'Opnieuw beginnen?', body: 'De quiz gaat terug naar het begin: nog niet gestart, het beamerscherm wacht weer, afgevinkte antwoordbladen worden gewist. Je draaiboek, teams en aanwezigheid blijven bestaan.', confirmLabel: 'Opnieuw beginnen' })) return;
+    const wipePoints = await confirm({ title: 'Punten wissen?', body: 'Wil je ook alle ingegeven punten wissen? Handig na een test.', confirmLabel: 'Ja, punten wissen', cancelLabel: 'Nee, punten bewaren', danger: true });
     await navQueueRef.current;
     stopMusic();
     const cleared = (ev.quiz_timeline ?? []).map((st) => { const { receivedTeamIds: _r, completed: _c, ...rest } = st; void _r; void _c; return rest as TimelineStep; });
@@ -1364,7 +1366,7 @@ export default function App() {
     if (ev.status === 'finished') { noticeFn('Deze quiz is al afgerond.', 'info'); return; }
     if (scoreSaveInProgressRef.current.size > 0 || savingScores) { noticeFn('Punten worden nog opgeslagen. Rond pas af als dat klaar is.', 'info'); return; }
     if (Object.keys(scoreDrafts).length > 0) { setTab('scores'); noticeFn('Er staan nog niet-opgeslagen punten klaar. Sla ze eerst op.', 'error'); return; }
-    if (!window.confirm('De quiz afronden? De eindstand komt op de beamer. Je kan de quiz daarna nog heropenen.')) return;
+    if (!await confirm({ title: 'Quiz afronden?', body: 'De eindstand komt op de beamer. Je kan de quiz daarna nog heropenen.', confirmLabel: 'Afronden' })) return;
     if (await updateEvent({ status: 'finished', current_round_id: null, presentation_mode: 'standings', presentation_message: '' })) {
       stopMusic();
       noticeFn('Quiz afgerond. De eindstand staat op de beamer.');
@@ -1456,7 +1458,7 @@ export default function App() {
     const ev = bundleRef.current.event;
     if (!ev) return;
     if (!supabase || !authSession) { noticeFn('Quiz kopiëren werkt alleen met Supabase gekoppeld (niet in de lokale demo).', 'info'); return; }
-    if (!window.confirm(`“${ev.name}” kopiëren naar een nieuwe quiz?\n\nRondes, bestanden en draaiboek worden overgenomen. Teams, punten en aanwezigheid beginnen leeg.`)) return;
+    if (!await confirm({ title: 'Quiz kopiëren?', body: `“${ev.name}” wordt gekopieerd naar een nieuwe quiz. Rondes, bestanden en draaiboek worden overgenomen. Teams, punten en aanwezigheid beginnen leeg.`, confirmLabel: 'Kopiëren' })) return;
     setCopying(true);
     let newId = '';
     try {
@@ -1504,8 +1506,33 @@ export default function App() {
     noticeFn('Open een andere quiz met een sessiecode, of maak een nieuwe quiz.');
   }
 
+  async function deleteQuiz() {
+    const ev = bundleRef.current.event;
+    if (!ev || !supabase || !authSession) return;
+    if (roleRef.current !== 'owner') { noticeFn('Alleen de eigenaar kan een quiz verwijderen.', 'error'); return; }
+    if (!await confirm({ title: 'Quiz verwijderen?', body: `“${ev.name}” wordt definitief verwijderd, samen met alle teams, rondes, scores en bestanden. Dit kan niet ongedaan worden gemaakt.`, confirmLabel: 'Definitief verwijderen', danger: true })) return;
+    try {
+      const paths = (bundleRef.current.assets ?? []).map((a) => a.storage_path).filter((p): p is string => Boolean(p));
+      if (paths.length) {
+        const { error: storageError } = await supabase.storage.from('quiz-presentations').remove(paths);
+        if (storageError) throw storageError;
+      }
+      const { data, error } = await supabase.from('quiz_events').delete().eq('id', ev.id).select('id').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('De quiz werd niet verwijderd. Controleer je toegangsrechten.');
+      resetQuizScopedUi();
+      rememberRole(null);
+      localStorage.removeItem(ACTIVE_EVENT_KEY);
+      setBundle(blankBundle());
+      setTab('dashboard');
+      noticeFn('Quiz verwijderd.', 'success');
+    } catch (e) {
+      noticeFn(`Verwijderen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error');
+    }
+  }
+
   async function logoutHost() {
-    if (!window.confirm('Uitloggen uit deze quiz? De quiz en alle scores blijven bewaard.')) return;
+    if (!await confirm({ title: 'Uitloggen?', body: 'De quiz en alle scores blijven bewaard.', confirmLabel: 'Uitloggen' })) return;
     resetQuizScopedUi();
     rememberRole(null);
     localStorage.removeItem(ACTIVE_EVENT_KEY);
@@ -1537,9 +1564,9 @@ export default function App() {
     }
   }
 
-  function resetDemo() {
+  async function resetDemo() {
     if (isSupabaseConfigured) return;
-    if (!window.confirm('Alle lokale demogegevens vervangen door een nieuwe demo?')) return;
+    if (!await confirm({ title: 'Demo opnieuw instellen?', body: 'Alle lokale demogegevens worden vervangen door een nieuwe demo.', confirmLabel: 'Opnieuw instellen', danger: true })) return;
     const next = makeDemoBundle(); setBundle(next); setScoreDrafts({}); setTab('dashboard'); noticeFn('Demo teruggezet.');
   }
 
@@ -1731,7 +1758,7 @@ export default function App() {
             onGo={(t) => (t === 'teams' ? goToTeams('attendance') : setTab(t))} onOpenPresenter={openPresenterSite} onCopyPresenterLink={copyPresenterLink} />}
           {tab === 'scores' && <ScoringView bundle={bundle} selectedRoundId={selectedRoundId} setSelectedRoundId={setSelectedRoundId} scoreDrafts={scoreDrafts} setScoreDrafts={setScoreDrafts} saveScore={saveScore} saveAllScores={saveAllScores} savingScores={savingScores} />}
           {tab === 'zuipbeker' && <ZuipbekerView bundle={bundle} busy={busy} onSave={saveZuipbeker} onSaveTable={(team, table) => saveAttendance(team, team.is_present === true, table)} onShow={showZuipbeker} onSetMode={(on) => void updateEvent({ mode: on ? 'zuipbeker' : 'quiz' })} />}
-          {tab === 'settings' && <SettingsView bundle={bundle} onUpdate={updateEvent} onExport={exportCSV} onResetDemo={resetDemo} onSwitchQuiz={switchQuiz} onDuplicate={() => void duplicateQuiz()} copying={copying} isDemo={!isSupabaseConfigured} />}
+          {tab === 'settings' && <SettingsView bundle={bundle} onUpdate={updateEvent} onExport={exportCSV} onResetDemo={resetDemo} onSwitchQuiz={switchQuiz} onDuplicate={() => void duplicateQuiz()} onDeleteQuiz={deleteQuiz} canDeleteQuiz={role === 'owner'} copying={copying} isDemo={!isSupabaseConfigured} />}
         </div>
       </main>
     </div>

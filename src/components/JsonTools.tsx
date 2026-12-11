@@ -6,6 +6,7 @@ import type { Issues, NoteEntry, PdfRef } from '../lib/importExport';
 import { applyCollectedNotes, buildFrames, buildTimelineFromSegments, collectNotes, noteKey, stepPageRange, withNote } from '../lib/timeline';
 import { isPdfAsset } from '../lib/helpers';
 import { isTiebreakRound, tiebreakAnswerText } from '../lib/tiebreak';
+import { useConfirm } from './ConfirmDialog';
 
 interface Props { bundle: Bundle; pageCounts: Record<string, number>; timeline: TimelineStep[]; currentStepIndex: number; busy: boolean; onChange: (timeline: TimelineStep[], cursor: number) => void }
 
@@ -17,6 +18,7 @@ function download(name: string, text: string) {
 
 /** Import / export of the page layout and of all speaker notes, plus a plain editor for the notes. */
 export function JsonTools(p: Props) {
+  const confirm = useConfirm();
   const [tab, setTab] = useState<'pages' | 'notes'>('pages');
   const [text, setText] = useState('');
   const [issues, setIssues] = useState<(Issues & { summary?: string }) | null>(null);
@@ -38,7 +40,7 @@ export function JsonTools(p: Props) {
   const loadExample = () => { setText(tab === 'pages' ? PAGES_EXAMPLE : NOTES_EXAMPLE); setIssues(null); setDone(''); };
   const loadCurrent = () => { setText(tab === 'pages' ? exportPages(p.timeline, pdfs, rounds, pc) : exportNotes(p.timeline, pdfs, pc)); setIssues(null); setDone(''); };
 
-  function run(apply: boolean) {
+  async function run(apply: boolean) {
     setDone('');
     const parsed = parseJsonText(text);
     if (parsed.error) { setIssues({ errors: [parsed.error], warnings: [] }); return; }
@@ -55,7 +57,7 @@ export function JsonTools(p: Props) {
     }
     const r = parsePagesJson(parsed.value, pdfs, defaultId, rounds);
     if (r.errors.length || !apply) { setIssues({ ...r, summary: r.errors.length ? undefined : `${r.segments.length} blokken gevonden. Klaar om het draaiboek op te bouwen.` }); return; }
-    if (hasPlan && !window.confirm('Je huidige draaiboek wordt vervangen door deze indeling (prijzen, sponsors en spreekteksten blijven bewaard). Doorgaan?')) return;
+    if (hasPlan && !await confirm({ title: 'Draaiboek vervangen?', body: 'Je huidige draaiboek wordt vervangen door deze indeling. Prijzen, sponsors en spreekteksten blijven bewaard.', confirmLabel: 'Doorgaan' })) return;
     const saved = collectNotes(p.timeline);
     let steps = buildTimelineFromSegments(r.segments, { submissionText: r.settings.submissionText, ending: r.settings.ending, ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] });
     const oldCeremony = p.timeline.find((x) => x.kind === 'ceremony');

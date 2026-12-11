@@ -170,6 +170,11 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
 
   const drinks = products.filter((p) => p.station !== 'food');
   const food = products.filter((p) => p.station === 'food');
+  const savedSelection = data.includeProductIds ?? [];
+  const sameSelection = selected.length === savedSelection.length && selected.every((id) => savedSelection.includes(id));
+  const selectedNames = products.filter((p) => selected.includes(p.id) && p.station !== 'food').map((p) => `${p.emoji ? `${p.emoji} ` : ''}${p.name}`);
+  const selectDrinks = () => setSelected(drinks.map((p) => p.id));
+  const clearSelection = () => setSelected([]);
 
   return <div className="zuipbeker-page">
     <section className="panel zuipbeker-mode">
@@ -218,7 +223,17 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
     </section>
 
     {session && products.length > 0 && <section className="panel zuipbeker-products">
-      <div className="panel-heading"><div><h2><Check size={19} /> Aangevinkte producten tellen voor de zuipbeker</h2></div><button className="btn btn-secondary btn-small" disabled={loading} onClick={() => void applySelection()}>Toepassen</button></div>
+      <div className="panel-heading">
+        <div>
+          <h2><Check size={19} /> Wat telt mee voor de zuipbeker?</h2>
+          <p className="zuipbeker-products-hint">Vink enkel de dranken aan die meetellen. Eten telt nooit mee.</p>
+        </div>
+        <div className="zuipbeker-products-actions">
+          <button className="btn btn-secondary btn-small" disabled={loading} onClick={selectDrinks}>Alles</button>
+          <button className="btn btn-secondary btn-small" disabled={loading || !selected.length} onClick={clearSelection}>Niets</button>
+          <button className="btn btn-primary btn-small" disabled={loading || sameSelection} onClick={() => void applySelection()}>{sameSelection ? 'Toegepast' : 'Toepassen'}</button>
+        </div>
+      </div>
       <div className="zuipbeker-product-groups">
         {[['Dranken', drinks], ['Eten (telt nooit mee)', food]].map(([label, list]) => (list as OrderProductInfo[]).length > 0 && <div key={label as string} className="zuipbeker-product-group">
           <strong>{label as string}</strong>
@@ -233,6 +248,11 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
           })}</div>
         </div>)}
       </div>
+      <p className={`zuipbeker-footnote${sameSelection ? '' : ' is-pending'}`}>
+        {sameSelection
+          ? (selectedNames.length ? `Telt mee: ${selectedNames.join(', ')}.` : 'Er telt niets mee: de rangschikking blijft op nul staan.')
+          : 'Deze keuze is nog niet toegepast. Druk op “Toepassen” om de rangschikking opnieuw te berekenen.'}
+      </p>
     </section>}
 
     <section className="panel zuipbeker-ranking">

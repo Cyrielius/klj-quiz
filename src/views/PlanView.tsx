@@ -6,6 +6,7 @@ import type { EndingKind, PlanProblem, Segment, SegmentType } from '../lib/timel
 import { isAudioAsset, isPdfAsset } from '../lib/helpers';
 import PdfViewer from '../components/PdfViewer';
 import { JsonTools } from '../components/JsonTools';
+import { useConfirm } from '../components/ConfirmDialog';
 import { STANDINGS_MODES } from '../lib/sponsors';
 import type { StandingsMode } from '../lib/sponsors';
 
@@ -22,6 +23,7 @@ interface Props {
 }
 
 export function PlanView(props: Props) {
+  const confirm = useConfirm();
   const { bundle, timeline } = props;
   const pdfs = bundle.assets.filter(isPdfAsset);
   const audios = bundle.assets.filter(isAudioAsset);
@@ -56,8 +58,8 @@ export function PlanView(props: Props) {
     setPreviewIndex(null);
     if (previewIndex === from) setPreviewIndex(to);
   };
-  const remove = (index: number) => {
-    if (index === props.currentStepIndex && !window.confirm('Deze stap staat nu live op de beamer. Toch verwijderen?')) return;
+  const remove = async (index: number) => {
+    if (index === props.currentStepIndex && !await confirm({ title: 'Live stap verwijderen?', body: 'Deze stap staat nu op de beamer.', confirmLabel: 'Verwijderen', danger: true })) return;
     const next = timeline.filter((_, i) => i !== index);
     setPreviewIndex(null);
     props.onChange(next, cursorAfterRemoval(props.currentStepIndex, index, next.length));
@@ -182,6 +184,7 @@ const typeLabelFor = (type: SegmentType, roundName?: string): string => type ===
 
 /** "Pages 3–12 are round 1, page 13 is a sponsor…": describe the PDF once, the plan builds itself. */
 function LayoutBuilder(p: BuilderProps) {
+  const confirm = useConfirm();
   const roundNames = new Map(p.rounds.map((r) => [r.id, r.name]));
   const initial = () => {
     if (p.timeline.some((x) => x.kind !== 'sponsors')) return segmentsFromTimeline(p.timeline, roundNames);
@@ -221,8 +224,8 @@ function LayoutBuilder(p: BuilderProps) {
     return { asset: a, total, usedCount: used.size, free: ranges };
   }).filter((c): c is NonNullable<typeof c> => Boolean(c) && rows.some((r) => r.assetId === c!.asset.id));
 
-  function build() {
-    if (p.timeline.some((x) => x.kind !== 'sponsors') && !window.confirm('Je huidige draaiboek wordt vervangen door deze indeling. Doorgaan?')) return;
+  async function build() {
+    if (p.timeline.some((x) => x.kind !== 'sponsors') && !await confirm({ title: 'Draaiboek vervangen?', body: 'Je huidige draaiboek wordt vervangen door deze indeling.', confirmLabel: 'Doorgaan' })) return;
     let steps = buildTimelineFromSegments(rows, { submissionText, ending, ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [], ceremonyTiebreak: tiebreakPlacement });
     // Keep the prizes you already set up, and the sponsor screen (they have their own pages).
     const oldCeremony = p.timeline.find((x) => x.kind === 'ceremony');
@@ -234,7 +237,7 @@ function LayoutBuilder(p: BuilderProps) {
     });
     steps = applyCollectedNotes(steps, collectNotes(p.timeline), p.count);
     steps = [...steps, ...p.timeline.filter((x) => x.kind === 'sponsors')];
-    if (!steps.some((x) => x.kind !== 'sponsors')) { window.alert('Kies bij minstens één rij een PDF.'); return; }
+    if (!steps.some((x) => x.kind !== 'sponsors')) { void confirm({ title: 'Geen PDF gekozen', body: 'Kies bij minstens één rij een PDF.', confirmLabel: 'Oké', cancelLabel: null }); return; }
     p.onChange(steps, -1);
     p.setOpen(false);
   }
