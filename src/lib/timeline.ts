@@ -6,7 +6,7 @@
  * frame forward or back, so there is exactly ONE "Volgende" and ONE "Vorige".
  */
 import type { TimelineKind, TimelineStep } from '../types';
-import { ceremonyConfigOf, ceremonyEvents } from './ceremony';
+import { ceremonyConfigOf, ceremonyEvents, hasTiebreakPrize } from './ceremony';
 import type { CeremonyOrder, Prize } from './ceremony';
 import type { StandingsMode } from './sponsors';
 
@@ -38,7 +38,7 @@ export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup
   timeline.forEach((step, stepIndex) => {
     if (step.kind === 'sponsors') return; // the sponsor screen is shown on request (before the start / "Direct op de beamer"), not as a step in the flow
     if (step.kind === 'ceremony') {
-      const events = ceremonyEvents(teamCount, ceremonyConfigOf(step));
+      const events = ceremonyEvents(teamCount, ceremonyConfigOf(step), hasTiebreakPrize(step.ceremonyPrizes));
       for (let r = 0; r <= events.length; r++) frames.push({ stepIndex, page: null, reveal: r });
       return;
     }

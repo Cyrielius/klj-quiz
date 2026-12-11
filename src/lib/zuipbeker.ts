@@ -29,6 +29,12 @@ export interface ZuipbekerRow {
 
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
 
+/** Cancelled orders never count. Be tolerant: the order system may store "cancelled", "geannuleerd", … */
+export function isCancelledOrder(status: string | null | undefined): boolean {
+  const s = String(status ?? '').trim().toLowerCase();
+  return /cancel|annul|geannuleerd|verwijderd|deleted|void/.test(s);
+}
+
 /** A table number from whatever the order system stored ("5", "Tafel 5", " 05 "). */
 export function tableNumberOf(raw: string | null | undefined): number | null {
   if (raw == null) return null;
@@ -59,7 +65,7 @@ export function computeZuipbekerTables(orders: OrderLike[], includeProductIds: s
   };
 
   for (const order of orders) {
-    if ((order.status ?? '').toLowerCase() === 'cancelled') continue;
+    if (isCancelledOrder(order.status)) continue;
     const table = tableNumberOf(order.table_name);
     if (!table) continue;
     let amount = 0;

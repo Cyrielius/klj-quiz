@@ -5,9 +5,10 @@ import type { TimelineStep } from '../src/types';
 import { applyDrawMsg, frameKey } from '../src/lib/drawing';
 import type { DrawState } from '../src/lib/drawing';
 import { isValidPointsInput, isValidPointsValue } from '../src/lib/pointsInput';
-import { rankTeams, tiebreakAnswer, isTiebreakRound, tiebreakDescription } from '../src/lib/tiebreak';
+import { rankTeams, tiebreakAnswer, tiebreakWinner, isTiebreakRound, tiebreakDescription } from '../src/lib/tiebreak';
 import { encodeSponsors, parseSponsors, sponsorPage, parseStandings, encodeStandings } from '../src/lib/sponsors';
-import { animationFor, ceremonyConfigOf, ceremonyEvents, encodeCeremony, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf } from '../src/lib/ceremony';
+import { computeZuipbekerTables } from '../src/lib/zuipbeker';
+import { animationFor, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
 const pc = (id?: string) => (id ? counts[id] : undefined);
@@ -207,6 +208,41 @@ test('points input: 0..999999,99 with at most two decimals', () => {
   assert.equal(isValidPointsValue(1000000), false);
   assert.equal(isValidPointsValue(7.5), true);
   assert.equal(tiebreakAnswer({ description: 'schifting:-5' }), null);
+});
+
+test('tiebreak prize is its own reveal, after the places', () => {
+  const ev = ceremonyEvents(3, { start: 0, order: 'winnerFirst' }, true);
+  assert.deepEqual(ev, [[3], [1], [2], [TIEBREAK_PLACE]]);
+  assert.equal(placeWord(TIEBREAK_PLACE, 3), 'de schiftingsvraag');
+  assert.equal(prizeFor([{ place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'pop' }], TIEBREAK_PLACE).prize, 'Extra consumptie');
+  assert.equal(hasTiebreakPrize([{ place: 1, prize: 'Beker', animation: 'pop' }]), false);
+  assert.equal(hasTiebreakPrize([{ place: TIEBREAK_PLACE, prize: '', animation: 'pop' }]), true);
+});
+
+test('tiebreak winner is the closest guess, independent of points', () => {
+  const teams = [{ id: 'a', name: 'A' }, { id: 'b', name: 'B' }, { id: 'c', name: 'C' }];
+  const rounds = [{ id: 'r', description: tiebreakDescription('100') }];
+  const scores = [
+    { team_id: 'a', round_id: 'r', points: 10 },
+    { team_id: 'b', round_id: 'r', points: 98 },
+    { team_id: 'c', round_id: 'r', points: 140 },
+  ];
+  const ranked = rankTeams(teams, scores, rounds);
+  assert.equal(tiebreakWinner(ranked)?.team.id, 'b');
+  assert.equal(tiebreakWinner(rankTeams(teams, [], [])), null);
+});
+
+test('zuipbeker: geannuleerde bestellingen tellen nooit mee', () => {
+  const orders = [
+    { id: '1', table_name: 'Tafel 3', status: 'completed', group_id: 'g1', items: [{ product_id: 'p', price: 2, qty: 2, station: 'drink' }] },
+    { id: '2', table_name: 'Tafel 3', status: 'cancelled', group_id: 'g2', items: [{ product_id: 'p', price: 9, qty: 1, station: 'drink' }] },
+    { id: '3', table_name: 'Tafel 3', status: 'geannuleerd', group_id: 'g3', items: [{ product_id: 'p', price: 9, qty: 1, station: 'drink' }] },
+    { id: '4', table_name: 'Tafel 4', status: 'void', group_id: 'g4', items: [{ product_id: 'p', price: 9, qty: 1, station: 'drink' }] },
+  ];
+  const tables = computeZuipbekerTables(orders, ['p']);
+  assert.equal(tables['3'].total, 4);
+  assert.equal(tables['3'].orders, 1);
+  assert.equal(tables['4'], undefined);
 });
 
 console.log(`\n${passed} tests geslaagd`);

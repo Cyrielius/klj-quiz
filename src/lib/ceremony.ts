@@ -12,6 +12,10 @@ export const PRIZE_ANIMATIONS: { id: PrizeAnimation; label: string }[] = [
 ];
 /** place 0 = "whoever is last" (the funny booby prize). Any other number = that exact place. */
 export interface Prize { place: number; prize: string; animation: PrizeAnimation }
+/** The tiebreak prize ("schiftingsvraag") is its own prize, not a place. */
+export const TIEBREAK_PLACE = -1;
+export const isTiebreakPlace = (place: number) => place === TIEBREAK_PLACE;
+export const hasTiebreakPrize = (prizes: Prize[] | undefined | null): boolean => Boolean(prizes?.some((p) => p.place === TIEBREAK_PLACE));
 export type CeremonyOrder = 'winnerFirst' | 'classic';
 /** start = first place to reveal (the worst one shown); 0 = begin at the very last place, i.e. everybody. */
 export interface CeremonyConfig { start: number; order: CeremonyOrder }
@@ -47,12 +51,14 @@ export function animationFor(prizes: Prize[] | undefined, place: number, teamCou
  * Reveal order, one entry per press of "Volgende":
  *   winnerFirst: last, …, 4, 3, then the winner (1), then 2.   classic: last, …, 3, 2, 1.
  */
-export function ceremonyEvents(teamCount: number, cfg: CeremonyConfig = DEFAULT_CEREMONY): number[][] {
+export function ceremonyEvents(teamCount: number, cfg: CeremonyConfig = DEFAULT_CEREMONY, tiebreakPrize = false): number[][] {
   const n = startPlaceOf(teamCount, cfg);
   const events: number[][] = [];
   for (let p = n; p >= 3; p--) events.push([p]);
   if (n >= 2) { if (cfg.order === 'classic') events.push([2], [1]); else events.push([1], [2]); }
   else events.push([1]);
+  // The tiebreak prize comes last: it is a separate prize, not a place.
+  if (tiebreakPrize) events.push([TIEBREAK_PLACE]);
   return events;
 }
 /** Places visible after k events (k = 0 means: only the title screen). */
@@ -64,5 +70,6 @@ export function parseCeremony(message: string | undefined | null): { k: number; 
   return m ? { k: Number(m[1]), cfg: { start: Number(m[2]), order: m[3] === 'c' ? 'classic' : 'winnerFirst' } } : null;
 }
 export function placeWord(place: number, teamCount: number): string {
+  if (isTiebreakPlace(place)) return 'de schiftingsvraag';
   return place === 1 ? 'de winnaar' : isLastPlace(place, teamCount) ? 'de laatste plaats' : `plaats ${place}`;
 }

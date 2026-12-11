@@ -38,33 +38,21 @@ export async function findOrderSession(code: string): Promise<OrderSessionInfo |
   if (!orderSupabase) throw new Error('De koppeling met het bestelsysteem is niet ingesteld.');
   const clean = code.trim();
   if (!clean) return null;
-  const { data, error } = await orderSupabase
-    .from('klj_sessions')
-    .select('id,code,event_name,closed_at')
-    .eq('code', clean)
-    .maybeSingle();
+  const { data, error } = await orderSupabase.rpc('klj_find_session', { p_code: clean });
   if (error) throw error;
   return (data as OrderSessionInfo | null) ?? null;
 }
 
-export async function fetchOrderProducts(sessionId: string): Promise<OrderProductInfo[]> {
+export async function fetchOrderProducts(code: string): Promise<OrderProductInfo[]> {
   if (!orderSupabase) throw new Error('De koppeling met het bestelsysteem is niet ingesteld.');
-  const { data, error } = await orderSupabase
-    .from('klj_products')
-    .select('id,name,price,emoji,available,availability,station,sort_order')
-    .eq('session_id', sessionId)
-    .order('sort_order');
+  const { data, error } = await orderSupabase.rpc('klj_order_products', { p_code: code.trim() });
   if (error) throw error;
   return (data ?? []) as OrderProductInfo[];
 }
 
-export async function fetchOrderRows(sessionId: string): Promise<OrderLike[]> {
+export async function fetchOrderRows(code: string): Promise<OrderLike[]> {
   if (!orderSupabase) throw new Error('De koppeling met het bestelsysteem is niet ingesteld.');
-  const { data, error } = await orderSupabase
-    .from('klj_orders')
-    .select('id,table_name,items,total,status,group_id,created_at')
-    .eq('session_id', sessionId)
-    .order('created_at');
+  const { data, error } = await orderSupabase.rpc('klj_order_rows', { p_code: code.trim() });
   if (error) throw error;
   return (data ?? []) as OrderLike[];
 }

@@ -1,10 +1,12 @@
 import type { ReactNode } from 'react';
-import { Eraser, Pencil, Presentation, RotateCcw, Undo2, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, FileText, ListChecks, LockKeyhole, MonitorPlay, Music, Pause, Play, RefreshCw, Square, Trophy, Users, Volume2, Wine } from 'lucide-react';
+import { Eraser, Pencil, Presentation, RotateCcw, Undo2, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, FileText, ListChecks, LockKeyhole, MonitorPlay, Music, Pause, Play, RefreshCw, Sparkles, Square, Trophy, Users, Volume2, Wine } from 'lucide-react';
 import type { Asset, Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
 import { STEP_LABEL, noteFor, noteKey, stepPageRange } from '../lib/timeline';
 import { useState } from 'react';
-import { ceremonyConfigOf, ceremonyEvents, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
+import { ceremonyConfigOf, ceremonyEvents, hasTiebreakPrize, isTiebreakPlace, parseCeremony, placeWord, prizeFor, TIEBREAK_PLACE } from '../lib/ceremony';
+import type { Prize } from '../lib/ceremony';
+import { tiebreakWinner } from '../lib/tiebreak';
 import { fmtPoints, isAudioAsset, isPdfAsset, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { STANDINGS_MODES, parseSponsors, parseStandings } from '../lib/sponsors';
@@ -82,11 +84,12 @@ export function LiveView(p: LiveProps) {
   else if (p.overlayActive) { nextLabel = 'Terug naar de quiz'; nextAction = p.onBackToQuiz; nextHint = 'Het scherm toont nu iets tijdelijks (zwart, pauze of tussenstand).'; }
   else if (step?.kind === 'submission' && nextF) { nextLabel = 'Indienmoment afronden'; nextHint = `Daarna: ${nextStep?.title ?? ''}`; }
   else if (nextF && nextStep && nextStep.kind === 'ceremony' && nextF.reveal !== undefined) {
-    const ev = ceremonyEvents(standing.length, ceremonyConfigOf(nextStep));
+    const ev = ceremonyEvents(standing.length, ceremonyConfigOf(nextStep), hasTiebreakPrize(nextStep.ceremonyPrizes));
     const places = nextF.reveal === 0 ? [] : ev[nextF.reveal - 1] ?? [];
     nextLabel = nextF.reveal === 0 ? 'Prijsuitreiking starten' : `Onthul ${places.map((pl) => placeWord(pl, standing.length)).join(' en ')}`;
     const cfgStep = nextStep;
-    nextHint = places.length ? `Alleen voor jou: ${places.map((pl) => { const prize = prizeFor(cfgStep.ceremonyPrizes, pl, standing.length).prize; return `${teamAt(standing, pl)?.team.name ?? '?'}${prize ? ` (${prize})` : ''}`; }).join(' · ')}` : 'Toont de titel “Prijsuitreiking”.';
+    const tb = tiebreakWinner(standing);
+    nextHint = places.length ? `Alleen voor jou: ${places.map((pl) => { const prize = prizeFor(cfgStep.ceremonyPrizes, pl, standing.length).prize; const who = isTiebreakPlace(pl) ? (tb?.team.name ?? 'schiftingsvraag') : (teamAt(standing, pl)?.team.name ?? '?'); return `${who}${prize ? ` (${prize})` : ''}`; }).join(' · ')}` : 'Toont de titel “Prijsuitreiking”.';
   } else if (nextF && nextStep) {
     const samePdf = nextF.stepIndex === frame!.stepIndex && nextF.page !== null;
     nextLabel = samePdf ? `Volgende pagina (${nextF.page})` : `Volgende: ${nextStep.title}`;
@@ -118,7 +121,7 @@ export function LiveView(p: LiveProps) {
     <div className="live-grid">
       <section className="panel live-stage-panel">
         <div className="panel-heading"><div><h2>{finished ? 'Quiz afgerond' : started ? (step?.title ?? '') : 'Nog niets (wachtscherm)'}</h2></div><span className="max-points-pill">{p.sponsorsOnScreen ? 'Sponsors' : MODE_TEXT[p.mode]}</span></div>
-        <BeamerMirror bundle={bundle} frame={frame} mode={started || finished || p.sponsorsOnScreen ? p.mode : 'waiting'} started={started} standing={standing} drawing={p.drawing} />
+        <BeamerMirror bundle={bundle} frame={frame} mode={started || finished || p.sponsorsOnScreen ? p.mode : 'waiting'} started={started} standing={standing} drawing={p.drawing} ceremonyPrizes={timeline[frame?.stepIndex ?? -1]?.ceremonyPrizes} />
         <DrawToolbar d={p.drawing} canDraw={started && !finished && p.mode === 'slides' && frame?.page != null} />
         <SpeakerNote frame={started ? frame : frames[0] ?? null} started={started} timeline={timeline} onSave={p.onNote} />
         <div className="live-position">{position}</div>
@@ -191,7 +194,7 @@ function MusicPanel(m: LiveProps['music']) {
 }
 
 /** A small copy of what the audience sees. */
-export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }: { bundle: Bundle; frame: Frame | null; mode: PresentationMode; started: boolean; standing: ReturnType<typeof computeStandings>; drawing?: LiveProps['drawing'] }) {
+export function BeamerMirror({ bundle, frame, mode, started, standing, drawing, ceremonyPrizes }: { bundle: Bundle; frame: Frame | null; mode: PresentationMode; started: boolean; standing: ReturnType<typeof computeStandings>; drawing?: LiveProps['drawing']; ceremonyPrizes?: Prize[] }) {
   const event = bundle.event!;
   const asset = bundle.assets.find((a) => a.id === event.current_asset_id);
   const page = Math.max(1, Math.floor(Number(event.current_slide_index) || 1));
@@ -199,9 +202,12 @@ export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }
   const cer = mode === 'standings' ? parseCeremony(event.presentation_message) : null;
   if (mode === 'black') content = <div className="mirror-black" />;
   else if (cer) {
-    const ev = ceremonyEvents(standing.length, cer.cfg);
+    const tb = tiebreakWinner(standing);
+    const ev = ceremonyEvents(standing.length, cer.cfg, hasTiebreakPrize(ceremonyPrizes));
     const shownPlaces = ev.slice(0, cer.k).flat();
-    content = <div className={`mirror-text mirror-standings ${standing.length > 10 ? 'mirror-standings-many' : ''}`} style={{ ['--mirror-rows' as string]: Math.min(10, Math.max(3, standing.length)) }}><b>{cer.k === 0 ? 'PRIJSUITREIKING' : 'PRIJSUITREIKING · ONTHULD'}</b>{shownPlaces.length ? [...shownPlaces].sort((a, b) => a - b).map((pl) => <div key={pl}><span>{pl}</span><em>{teamAt(standing, pl)?.team.name}</em><strong>{fmtPoints(teamAt(standing, pl)?.total ?? 0)}</strong></div>) : <small><Trophy size={14} /> En de winnaars zijn…</small>}</div>;
+    const places = shownPlaces.filter((pl) => pl !== TIEBREAK_PLACE).sort((a, b) => a - b);
+    const tiebreakShown = shownPlaces.includes(TIEBREAK_PLACE);
+    content = <div className={`mirror-text mirror-standings ${standing.length > 10 ? 'mirror-standings-many' : ''}`} style={{ ['--mirror-rows' as string]: Math.min(10, Math.max(3, standing.length)) }}><b>{cer.k === 0 ? 'PRIJSUITREIKING' : 'PRIJSUITREIKING · ONTHULD'}</b>{places.length || tiebreakShown ? <>{places.map((pl) => <div key={pl}><span>{pl}</span><em>{teamAt(standing, pl)?.team.name}</em><strong>{fmtPoints(teamAt(standing, pl)?.total ?? 0)}</strong></div>)}{tiebreakShown && <div className="mirror-tiebreak"><span><Sparkles size={13} /></span><em>Schiftingsvraag{tb?.team.name ? ` · ${tb.team.name}` : ''}</em></div>}</> : <small><Trophy size={14} /> En de winnaars zijn…</small>}</div>;
   }
   else if (mode === 'standings') {
     const sm = event.status === 'finished' ? 'full' : parseStandings(event.presentation_message);
@@ -243,9 +249,10 @@ function NextPreview({ bundle, timeline, frame, started }: { bundle: Bundle; tim
   const asset = step && frame?.page != null ? bundle.assets.find((a) => a.id === step.assetId) : undefined;
   let body: ReactNode;
   if (step?.kind === 'ceremony' && frame?.reveal !== undefined) {
-    const ev = ceremonyEvents(standingRows.length, ceremonyConfigOf(step));
+    const ev = ceremonyEvents(standingRows.length, ceremonyConfigOf(step), hasTiebreakPrize(step.ceremonyPrizes));
     const pl = frame.reveal === 0 ? [] : ev[frame.reveal - 1] ?? [];
-    body = <div className="mirror-text"><small>PRIJSUITREIKING</small>{pl.length ? pl.map((x) => <b key={x}>{x}. {teamAt(standingRows, x)?.team.name ?? '?'}{prizeFor(step.ceremonyPrizes, x, standingRows.length).prize ? ` · ${prizeFor(step.ceremonyPrizes, x, standingRows.length).prize}` : ''}</b>) : <b><Trophy size={14} /> Titelscherm</b>}</div>;
+    const tb = tiebreakWinner(standingRows);
+    body = <div className="mirror-text"><small>PRIJSUITREIKING</small>{pl.length ? pl.map((x) => <b key={x}>{isTiebreakPlace(x) ? `Schiftingsvraag · ${tb?.team.name ?? '?'}` : `${x}. ${teamAt(standingRows, x)?.team.name ?? '?'}`}{prizeFor(step.ceremonyPrizes, x, standingRows.length).prize ? ` · ${prizeFor(step.ceremonyPrizes, x, standingRows.length).prize}` : ''}</b>) : <b><Trophy size={14} /> Titelscherm</b>}</div>;
   } else if (!frame || !step) body = <div className="mirror-text"><b>Einde</b><small>Daarna: quiz afronden</small></div>;
   else if (asset && isPdfAsset(asset) && asset.signed_url) body = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={frame.page!} background="#000" />;
   else body = <div className="mirror-text"><small>{STEP_LABEL[step.kind].toUpperCase()}</small><b>{step.kind === 'submission' ? (step.message || 'NU INDIENEN AUB') : step.title}</b></div>;

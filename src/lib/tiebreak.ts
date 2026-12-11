@@ -16,6 +16,16 @@ export const tiebreakDescription = (answer: string) => `${TIEBREAK_PREFIX}${answ
 
 export interface RankedTeam<T> { team: T; total: number; roundsScored: number; guess: number | null; diff: number | null; tied: boolean }
 
+/** Who won the tiebreak question: the guess closest to the answer. Null when nobody guessed or there is no answer. */
+export function tiebreakWinner<T>(ranked: RankedTeam<T>[]): RankedTeam<T> | null {
+  let best: RankedTeam<T> | null = null;
+  for (const row of ranked) {
+    if (row.diff === null) continue;
+    if (!best || row.diff < (best.diff ?? Infinity)) best = row;
+  }
+  return best;
+}
+
 /** Rank teams: points first, then closest tiebreak guess, then name. */
 export function rankTeams<T extends { id: string; name: string }>(
   teams: T[],

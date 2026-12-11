@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AlertTriangle, Check, Link2, LoaderCircle, MonitorPlay, RefreshCw, Trophy, Wine } from 'lucide-react';
-import type { Bundle, ZuipbekerData } from '../types';
+import { AlertTriangle, Check, Link2, LoaderCircle, MonitorPlay, RefreshCw, Trophy, Users, Wine } from 'lucide-react';
+import type { Bundle, Team, ZuipbekerData } from '../types';
 import { isOrderConfigured, findOrderSession, fetchOrderProducts, fetchOrderRows } from '../lib/orderClient';
 import type { OrderProductInfo, OrderSessionInfo } from '../lib/orderClient';
 import { buildZuipbekerData, computeZuipbekerTables, formatEuro, zuipbekerRanking } from '../lib/zuipbeker';
@@ -10,11 +10,12 @@ interface Props {
   bundle: Bundle;
   busy: boolean;
   onSave: (data: ZuipbekerData) => Promise<boolean>;
+  onSaveTable: (team: Team, table: number | null) => Promise<string | null>;
   onShow: (rows: ZuipbekerRow[], title: string) => void;
   onSetMode: (zuipbeker: boolean) => void;
 }
 
-export function ZuipbekerView({ bundle, busy, onSave, onShow, onSetMode }: Props) {
+export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSetMode }: Props) {
   const stored = bundle.event?.zuipbeker ?? {};
   const isZuipbeker = bundle.event?.mode === 'zuipbeker';
   const [code, setCode] = useState(stored.orderSessionCode ?? '');
@@ -32,9 +33,44 @@ export function ZuipbekerView({ bundle, busy, onSave, onShow, onSetMode }: Props
 
   const rows = useMemo(() => zuipbekerRanking(bundle.teams, data), [bundle.teams, data]);
   const linked = Boolean(session?.id);
+  const [tableDrafts, setTableDrafts] = useState<Record<string, string>>({});
+  const [tableBusy, setTableBusy] = useState<Record<string, boolean>>({});
+  const [tableError, setTableError] = useState('');
+  const teamsByTable = useMemo(() => [...bundle.teams].sort((a, b) => (a.table_number ?? 9999) - (b.table_number ?? 9999) || a.team_number - b.team_number), [bundle.teams]);
+  const duplicateTables = useMemo(() => {
+    const seen = new Map<number, string>();
+    const dup = new Set<string>();
+    for (const team of teamsByTable) {
+      if (!team.table_number) continue;
+      const other = seen.get(team.table_number);
+      if (other) { dup.add(other); dup.add(team.name); } else seen.set(team.table_number, team.name);
+    }
+    return [...dup];
+  }, [teamsByTable]);
 
-  const loadProducts = useCallback(async (sessionId: string) => {
-    const list = await fetchOrderProducts(sessionId);
+  const commitTable = async (team: Team) => {
+    const raw = tableDrafts[team.id];
+    if (raw === undefined) return;
+    const trimmed = raw.trim();
+    const value = trimmed === '' ? null : Number(trimmed);
+    if (value !== null && (!Number.isInteger(value) || value < 1 || value > 999)) {
+      setTableError(`Tafel voor ${team.name}: kies een getal tussen 1 en 999.`);
+      return;
+    }
+    setTableError('');
+    if (value === (team.table_number ?? null)) {
+      setTableDrafts((old) => { const next = { ...old }; delete next[team.id]; return next; });
+      return;
+    }
+    setTableBusy((old) => ({ ...old, [team.id]: true }));
+    const error = await onSaveTable(team, value);
+    setTableBusy((old) => ({ ...old, [team.id]: false }));
+    if (error) setTableError(`Tafel voor ${team.name} opslaan mislukt: ${error}`);
+    else setTableDrafts((old) => { const next = { ...old }; delete next[team.id]; return next; });
+  };
+
+  const loadProducts = useCallback(async (sessionCode: string) => {
+    const list = await fetchOrderProducts(sessionCode);
     setProducts(list);
     return list;
   }, []);
@@ -43,7 +79,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onShow, onSetMode }: Props
     setLoading(true);
     setError('');
     try {
-      const orders = await fetchOrderRows(target.id);
+      const orders = await fetchOrderRows(target.code);
       const tables = computeZuipbekerTables(orders, includeIds);
       const next = buildZuipbekerData(data, tables, {
         enabled: isZuipbeker,
@@ -66,15 +102,16 @@ export function ZuipbekerView({ bundle, busy, onSave, onShow, onSetMode }: Props
   // On open, quietly refresh an already linked session (best effort).
   useEffect(() => {
     const savedId = stored.orderSessionId;
-    if (!savedId) return;
+    const savedCode = stored.orderSessionCode;
+    if (!savedId || !savedCode) return;
     let cancelled = false;
     void (async () => {
       try {
-        const list = await loadProducts(savedId);
+        const list = await loadProducts(savedCode);
         if (cancelled) return;
         const ids = stored.includeProductIds ?? list.filter((p) => p.station === 'drink').map((p) => p.id);
         setSelected(ids);
-        const orders = await fetchOrderRows(savedId);
+        const orders = await fetchOrderRows(savedCode);
         if (cancelled) return;
         const tables = computeZuipbekerTables(orders, ids);
         const next = buildZuipbekerData({}, tables, {
@@ -103,7 +140,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onShow, onSetMode }: Props
       const found = await findOrderSession(code);
       if (!found) { setError('Geen bestelsessie gevonden met die code.'); return; }
       setSession(found);
-      const list = await loadProducts(found.id);
+      const list = await loadProducts(found.code);
       const nextSelected = stored.includeProductIds?.length
         ? stored.includeProductIds.filter((id) => list.some((p) => p.id === id))
         : list.filter((p) => p.station === 'drink').map((p) => p.id);
@@ -156,6 +193,30 @@ export function ZuipbekerView({ bundle, busy, onSave, onShow, onSetMode }: Props
       {message && <div className="form-info zuipbeker-message">{message}</div>}
     </section>
 
+    <section className="panel zuipbeker-tables">
+      <div className="panel-heading"><div><h2><Users size={19} /> Tafel per team</h2></div><span className="subtle-label">{teamsByTable.filter((t) => t.table_number).length}/{teamsByTable.length} gekoppeld</span></div>
+      <p className="zuipbeker-tables-hint">Vul hier de tafel van elk team in. Zo staat op de zuipbekerpagina én op de beamer meteen welk team aan welke tafel zit.</p>
+      <div className="zuipbeker-table-grid">
+        {teamsByTable.map((team) => <label key={team.id} className={`zuipbeker-table-row ${team.table_number ? 'is-set' : ''}`}>
+          <span>{team.name}</span>
+          <input
+            className="input"
+            inputMode="numeric"
+            maxLength={3}
+            placeholder="—"
+            value={tableDrafts[team.id] ?? (team.table_number ? String(team.table_number) : '')}
+            disabled={tableBusy[team.id]}
+            onChange={(e) => setTableDrafts((old) => ({ ...old, [team.id]: e.target.value.replace(/\D/g, '') }))}
+            onBlur={() => void commitTable(team)}
+            onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+            aria-label={`Tafel voor ${team.name}`}
+          />
+        </label>)}
+      </div>
+      {duplicateTables.length > 0 && <div className="form-warning zuipbeker-table-warning"><AlertTriangle size={15} /> Twee teams staan op dezelfde tafel: {duplicateTables.join(', ')}.</div>}
+      {tableError && <div className="form-error zuipbeker-error">{tableError}</div>}
+    </section>
+
     {session && products.length > 0 && <section className="panel zuipbeker-products">
       <div className="panel-heading"><div><h2><Check size={19} /> Aangevinkte producten tellen voor de zuipbeker</h2></div><button className="btn btn-secondary btn-small" disabled={loading} onClick={() => void applySelection()}>Toepassen</button></div>
       <div className="zuipbeker-product-groups">
@@ -176,7 +237,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onShow, onSetMode }: Props
 
     <section className="panel zuipbeker-ranking">
       <div className="panel-heading"><div><h2><Trophy size={19} /> {data.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker'}</h2></div><button className="btn btn-primary btn-small" disabled={!rows.length} onClick={show}><MonitorPlay size={14} /> Toon op beamer</button></div>
-      {rows.length ? <div className="table-wrap"><table className="data-table zuipbeker-table"><thead><tr><th>POS.</th><th>TEAM</th><th>TAFEL</th><th>BESTEDEN</th><th>GROOTSTE BESTELLING</th><th>BESTELLINGEN</th></tr></thead><tbody>{rows.map((row, i) => <tr key={`${row.table}-${row.name}`}><td><span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span></td><td><strong>{row.name}</strong></td><td>{row.table ? `Tafel ${row.table}` : '—'}</td><td><strong>{formatEuro(row.total)}</strong></td><td>{formatEuro(row.largestOrder)}</td><td>{row.orders}</td></tr>)}</tbody></table></div> : <div className="subtle-label zuipbeker-empty">Geen teams met een tafelnummer.</div>}
+      {rows.length ? <div className="table-wrap"><table className="data-table zuipbeker-table"><thead><tr><th>POS.</th><th>TEAM</th><th>TAFEL</th><th>BESTEDEN</th><th>GROOTSTE BESTELLING</th><th>BESTELLINGEN</th></tr></thead><tbody>{rows.map((row, i) => <tr key={`${row.table}-${row.name}`}><td><span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span></td><td><strong>{row.name}</strong></td><td>{row.table ? `Tafel ${row.table}` : <span className="zuipbeker-no-table">Geen tafel</span>}</td><td><strong>{formatEuro(row.total)}</strong></td><td>{formatEuro(row.largestOrder)}</td><td>{row.orders}</td></tr>)}</tbody></table></div> : <div className="subtle-label zuipbeker-empty">Geen teams met een tafelnummer.</div>}
     </section>
 
     <button className="sr-only" disabled={busy || loading} onClick={() => void applySelection()}>Toepassen</button>

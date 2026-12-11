@@ -12,7 +12,7 @@ import { encodeSponsors, encodeStandings, parseSponsors } from './lib/sponsors';
 import type { StandingsMode } from './lib/sponsors';
 import { isTiebreakRound, tiebreakDescription } from './lib/tiebreak';
 import { keepAwake, onAwakeChange } from './lib/keepAwake';
-import { ceremonyConfigOf, ceremonyEvents, encodeCeremony } from './lib/ceremony';
+import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize } from './lib/ceremony';
 import { useBeamerLive } from './lib/useBeamerLive';
 import {
   ACTIVE_EVENT_KEY, STORAGE_KEY, audioMimeType, blankBundle, cleanFileName, fmtPoints, isAudioAsset, isPdfAsset, keyScore,
@@ -1238,7 +1238,7 @@ export default function App() {
         noticeFn('De prijsuitreiking is de laatste stap. Rond de quiz af om de eindstand te tonen.', 'info');
         return;
       }
-      const events = ceremonyEvents(participantCountRef.current, ceremonyConfigOf(step));
+      const events = ceremonyEvents(participantCountRef.current, ceremonyConfigOf(step), hasTiebreakPrize(step.ceremonyPrizes));
       const reveal = action === 'all' ? events.length : 0;
       await showFrame({ stepIndex, page: null, reveal }, 'jump');
     });
@@ -1724,13 +1724,13 @@ export default function App() {
             <button className={tab === 'prizes' ? 'selected' : ''} onClick={() => setTab('prizes')}>Prijsuitreiking</button>
             <button className={tab === 'zuipbeker' ? 'selected' : ''} onClick={() => setTab('zuipbeker')}>Zuipbeker</button>
           </div>}
-          {tab === 'prizes' && <PrizesView step={ceremonyStep} teamCount={participantCount} onAdd={addCeremony} onChange={changeCeremony} onRemove={removeCeremony} />}
+          {tab === 'prizes' && <PrizesView bundle={bundle} step={ceremonyStep} teamCount={participantCount} onAdd={addCeremony} onChange={changeCeremony} onRemove={removeCeremony} />}
           {tab === 'live' && <LiveView bundle={bundle} timeline={timeline} frames={frames} frameIndex={frameIndex} mode={presentationMode} overlayActive={overlayActive} busy={busy} problems={problems} pageCounts={pageCounts} scoreProgress={scoreProgress} drawing={drawing} hasSponsors={Boolean(sponsorStep)} sponsorsOnScreen={sponsorsOnScreen} hasZuipbeker={hasZuipbeker} zuipbekerOnScreen={zuipbekerOnScreen} onShowZuipbeker={() => showZuipbeker(zuipbekerRanking(bundle.teams, zuipbekerData), zuipbekerData?.orderSessionName ? `Zuipbeker · ${zuipbekerData.orderSessionName}` : 'Zuipbeker')} directStandingsMode={directStandingsMode} awake={awake} canStart={isHostRole(role)} onResetQuiz={() => void resetQuiz()}
             music={{ state: audioPlaybackState, volume: audioVolume, label: audioPlaybackState === 'stopped' ? 'Muziek speelt op deze computer.' : (audioAssets.find((a) => a.id === effectiveAudioId)?.original_name ?? ''), canPlay: Boolean(audioAssets.find((a) => a.id === effectiveAudioId)?.signed_url), audioAssets, selectedAudioId: effectiveAudioId, onSelect: (id) => { stopMusic(); setSelectedAudioId(id); }, onToggle: () => void toggleMusic(), onStop: stopMusic, onVolume: changeVolume }}
             onStart={startQuiz} onNext={goNext} onPrev={goPrev} onJump={jumpTo} onCeremonyAction={ceremonyAction} onOverlay={showOverlay} onBackToQuiz={backToQuiz} onFinish={() => void finishQuiz()} onReopen={reopenQuiz} onNote={saveNote}
             onGo={(t) => (t === 'teams' ? goToTeams('attendance') : setTab(t))} onOpenPresenter={openPresenterSite} onCopyPresenterLink={copyPresenterLink} />}
           {tab === 'scores' && <ScoringView bundle={bundle} selectedRoundId={selectedRoundId} setSelectedRoundId={setSelectedRoundId} scoreDrafts={scoreDrafts} setScoreDrafts={setScoreDrafts} saveScore={saveScore} saveAllScores={saveAllScores} savingScores={savingScores} />}
-          {tab === 'zuipbeker' && <ZuipbekerView bundle={bundle} busy={busy} onSave={saveZuipbeker} onShow={showZuipbeker} onSetMode={(on) => void updateEvent({ mode: on ? 'zuipbeker' : 'quiz' })} />}
+          {tab === 'zuipbeker' && <ZuipbekerView bundle={bundle} busy={busy} onSave={saveZuipbeker} onSaveTable={(team, table) => saveAttendance(team, team.is_present === true, table)} onShow={showZuipbeker} onSetMode={(on) => void updateEvent({ mode: on ? 'zuipbeker' : 'quiz' })} />}
           {tab === 'settings' && <SettingsView bundle={bundle} onUpdate={updateEvent} onExport={exportCSV} onResetDemo={resetDemo} onSwitchQuiz={switchQuiz} onDuplicate={() => void duplicateQuiz()} copying={copying} isDemo={!isSupabaseConfigured} />}
         </div>
       </main>
