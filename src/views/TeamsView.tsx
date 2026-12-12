@@ -20,7 +20,7 @@ function TableNumberInput({ team, onCommit }: { team: Team; onCommit: (table: nu
   };
   return <label className="team-table-input" title="Vast tafelnummer voor de zuipbeker">
     <small>TAFEL</small>
-    <input className="input" inputMode="numeric" placeholder="—" value={draft} disabled={team.is_present !== true} onChange={(e) => setDraft(e.target.value.replace(/\D/g, '').slice(0, 4))} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+    <input className="input" inputMode="numeric" placeholder="—" value={draft} onChange={(e) => setDraft(e.target.value.replace(/\D/g, '').slice(0, 4))} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
   </label>;
 }
 
@@ -56,7 +56,6 @@ export function TeamsView(props: {
   const [filter, setFilter] = useState<'all' | 'present' | 'absent'>('all');
   const teamStandings = new Map(props.standing.map((row, index) => [row.team.id, { ...row, rank: index + 1 }]));
   const presentCount = props.bundle.teams.filter((team) => team.is_present === true).length;
-  const isZuipbeker = props.bundle.event?.mode === 'zuipbeker';
   const visible = props.bundle.teams.filter((team) => {
     const matchesText = `${team.name} ${team.contact_name}`.toLowerCase().includes(query.toLowerCase());
     const matchesAttendance = filter === 'all' || (filter === 'present' ? team.is_present === true : team.is_present !== true);
@@ -95,7 +94,7 @@ export function TeamsView(props: {
               {props.mode === 'roster' && props.teamEditId === team.id ? <form className="rename-inline" onSubmit={(e) => { e.preventDefault(); props.renameTeam(team); }}><input className="input" autoFocus value={props.teamEditName} onChange={(e) => props.setTeamEditName(e.target.value)} /><button className="icon-button good-icon" type="submit" title="Opslaan"><Check size={17} /></button><button className="icon-button" type="button" onClick={() => props.setTeamEditId(null)} title="Annuleren"><X size={17} /></button></form> : <><strong>{team.name}</strong><small>{team.contact_name || `Team ${team.team_number}`}{props.mode === 'attendance' ? ` · ${isPresent ? 'Aanwezig' : absenceText}` : ''}</small></>}
             </div>
             {props.mode === 'attendance' && <label className={`attendance-toggle ${isPresent ? 'attendance-toggle-on' : ''}`} title={isPresent ? `${team.name} als afwezig markeren` : `${team.name} als aanwezig markeren`}><input type="checkbox" checked={isPresent} onChange={() => props.toggleAttendance(team)} /><span className="attendance-toggle-mark">{isPresent ? <Check size={13} /> : <Plus size={13} />}</span><span>{isPresent ? 'Aanwezig' : 'Markeer aanwezig'}</span></label>}
-            {props.mode === 'attendance' && isZuipbeker && <TableNumberInput team={team} onCommit={(table) => props.setTable(team, table)} />}
+            {props.mode === 'attendance' && <TableNumberInput team={team} onCommit={(table) => props.setTable(team, table)} />}
             {props.mode === 'roster' && <div className="team-row-actions">{props.teamEditId !== team.id && <button className="icon-button" title="Teamnaam wijzigen" onClick={() => { props.setTeamEditId(team.id); props.setTeamEditName(team.name); }}><Pencil size={15} /></button>}<button className="icon-button danger-icon" title="Team verwijderen" onClick={() => props.deleteTeam(team)}><Trash2 size={15} /></button></div>}
             {props.mode === 'attendance' && <div className="team-row-score"><small>STAND</small><strong>{fmtPoints(standing?.total ?? 0)} <span>pt</span></strong></div>}
           </div>;

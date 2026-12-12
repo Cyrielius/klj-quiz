@@ -1,7 +1,6 @@
 import { Plus, X } from 'lucide-react';
 import { PRIZE_ANIMATIONS, TIEBREAK_PLACE, defaultAnimation } from '../lib/ceremony';
 import type { CeremonyOrder, Prize, PrizeAnimation } from '../lib/ceremony';
-
 interface Props {
   start: number;
   order: CeremonyOrder;
@@ -17,11 +16,6 @@ const PLACE_OPTIONS = [0, ...Array.from({ length: 30 }, (_, i) => i + 1)];
 export default function PrizeEditor({ start, order, prizes, onStart, onOrder, onPrizes }: Props) {
   const sorted = [...prizes].filter((p) => p.place !== TIEBREAK_PLACE).sort((a, b) => (a.place === 0 ? 999 : a.place) - (b.place === 0 ? 999 : b.place));
   const change = (place: number, patch: Partial<Prize>) => onPrizes(prizes.map((p) => (p.place === place ? { ...p, ...patch } : p)));
-  const tiebreak = prizes.find((p) => p.place === TIEBREAK_PLACE);
-  const setTiebreak = (patch: Partial<Prize> | null) => {
-    const rest = prizes.filter((p) => p.place !== TIEBREAK_PLACE);
-    onPrizes(patch ? [...rest, { place: TIEBREAK_PLACE, prize: '', animation: 'pop', ...patch }] : rest);
-  };
   const free = PLACE_OPTIONS.find((p) => p !== 0 && !prizes.some((x) => x.place === p) && (p === 1 || prizes.some((x) => x.place === p - 1) || p <= 3)) ?? PLACE_OPTIONS.find((p) => !prizes.some((x) => x.place === p));
   const add = () => { if (free === undefined) return; onPrizes([...prizes, { place: free, prize: '', animation: defaultAnimation(free) }]); };
   return <div className="prize-editor">
@@ -42,19 +36,6 @@ export default function PrizeEditor({ start, order, prizes, onStart, onOrder, on
       </div>)}
       {!sorted.length && <div className="subtle-label">Nog geen prijzen.</div>}
       <div className="prize-add"><button className="btn btn-secondary btn-small" onClick={add}><Plus size={13} /> Prijs toevoegen</button>{!prizes.some((p) => p.place === 0) && <button className="btn btn-secondary btn-small" onClick={() => onPrizes([...prizes, { place: 0, prize: '', animation: 'pop' }])}><Plus size={13} /> Prijs voor de laatste plaats</button>}</div>
-    </div>
-    <div className={`prize-tiebreak ${tiebreak ? 'is-on' : ''}`}>
-      <div className="prize-tiebreak-head">
-        <div>
-          <strong>Schiftingsvraag</strong>
-          <small>Een aparte prijs, los van de plaatsen 1, 2, 3…</small>
-        </div>
-        <label className="switch-row"><input type="checkbox" checked={Boolean(tiebreak)} onChange={(e) => setTiebreak(e.target.checked ? { prize: '' } : null)} /><span>Aparte prijs</span></label>
-      </div>
-      {tiebreak && <div className="prize-tiebreak-row">
-        <input className="input" placeholder="Prijs, bv. Een extra consumptie" value={tiebreak.prize} onChange={(e) => setTiebreak({ prize: e.target.value })} aria-label="Prijs voor de schiftingsvraag" />
-        <select className="input select-input" value={tiebreak.animation} onChange={(e) => setTiebreak({ animation: e.target.value as PrizeAnimation })} aria-label="Animatie voor de schiftingsvraag">{PRIZE_ANIMATIONS.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}</select>
-      </div>}
     </div>
   </div>;
 }

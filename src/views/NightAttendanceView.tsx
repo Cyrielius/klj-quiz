@@ -65,9 +65,7 @@ export function NightAttendanceView({ bundle, saveAttendance, markAllPresent, co
         </div>
       </header>
 
-      {zuipbeker && (
-        <p className="night-hint">Tafelnummer per team</p>
-      )}
+      <p className="night-hint">Tafelnummer per team</p>
 
       <div className="night-attendance-actions">
         <button className="btn btn-secondary btn-small" disabled={bulkBusy || !teams.length} onClick={async () => { setBulkBusy(true); await markAllPresent(); setBulkBusy(false); }}>
@@ -105,21 +103,18 @@ export function NightAttendanceView({ bundle, saveAttendance, markAllPresent, co
                 <b>{team.name}</b>
                 <small>{team.contact_name || `Team ${team.team_number}`}</small>
               </span>
-              {zuipbeker && (
-                <span className="night-table-field">
-                  <label>Tafel</label>
-                  <input
-                    className="input"
-                    inputMode="numeric"
-                    placeholder="—"
-                    value={value}
-                    disabled={!state}
-                    onChange={(e) => setTableDrafts((old) => ({ ...old, [team.id]: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
-                    onBlur={() => void commitTable(team)}
-                    onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-                  />
-                </span>
-              )}
+              <span className="night-table-field">
+                <label>Tafel</label>
+                <input
+                  className="input"
+                  inputMode="numeric"
+                  placeholder="—"
+                  value={value}
+                  onChange={(e) => setTableDrafts((old) => ({ ...old, [team.id]: e.target.value.replace(/\D/g, '').slice(0, 4) }))}
+                  onBlur={() => void commitTable(team)}
+                  onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+                />
+              </span>
               {error && <small className="night-error"><CircleAlert size={13} /> {error}</small>}
             </div>
           );

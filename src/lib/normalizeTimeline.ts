@@ -1,4 +1,4 @@
-import { PRIZE_ANIMATIONS } from './ceremony';
+import { PRIZE_ANIMATIONS, TIEBREAK_PLACE } from './ceremony';
 import type { Prize } from './ceremony';
 import type { TimelineKind, TimelineStep } from '../types';
 
@@ -87,7 +87,7 @@ export function normalizeTimeline(value: unknown): TimelineStep[] {
         if (!rawPrize || typeof rawPrize !== 'object') return [];
         const prize = rawPrize as { place?: unknown; prize?: unknown; animation?: unknown };
         const place = Number(prize.place);
-        if (!Number.isInteger(place) || place < 0 || place > 999 || typeof prize.prize !== 'string') return [];
+        if (!Number.isInteger(place) || (place !== TIEBREAK_PLACE && (place < 0 || place > 999)) || typeof prize.prize !== 'string') return [];
         const animation = typeof prize.animation === 'string' && PRIZE_ANIMATION_IDS.has(prize.animation)
           ? prize.animation as Prize['animation']
           : 'pop';

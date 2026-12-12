@@ -1,7 +1,7 @@
 import type { CeremonyOrder, Prize } from './lib/ceremony';
 import type { StandingsMode } from './lib/sponsors';
 
-export type Tab = 'dashboard' | 'teams' | 'rounds' | 'files' | 'plan' | 'sponsors' | 'prizes' | 'live' | 'scores' | 'zuipbeker' | 'settings';
+export type Tab = 'dashboard' | 'teams' | 'rounds' | 'files' | 'plan' | 'sponsors' | 'prizes' | 'tiebreak' | 'live' | 'scores' | 'zuipbeker' | 'settings';
 export type EventStatus = 'setup' | 'live' | 'finished';
 export type PresentationMode = 'slides' | 'black' | 'standings' | 'waiting' | 'message';
 export type TimelineKind = 'pdf' | 'submission' | 'black' | 'pause' | 'standings' | 'music' | 'ceremony' | 'sponsors';

@@ -7,6 +7,7 @@ import type { DrawState } from '../src/lib/drawing';
 import { isValidPointsInput, isValidPointsValue } from '../src/lib/pointsInput';
 import { rankTeams, tiebreakAnswer, tiebreakWinner, isTiebreakRound, tiebreakDescription } from '../src/lib/tiebreak';
 import { encodeSponsors, parseSponsors, sponsorPage, parseStandings, encodeStandings } from '../src/lib/sponsors';
+import { normalizeTimeline } from '../src/lib/normalizeTimeline';
 import { computeZuipbekerTables } from '../src/lib/zuipbeker';
 import { animationFor, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE } from '../src/lib/ceremony';
 
@@ -217,6 +218,18 @@ test('tiebreak prize is its own reveal, after the places', () => {
   assert.equal(prizeFor([{ place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'pop' }], TIEBREAK_PLACE).prize, 'Extra consumptie');
   assert.equal(hasTiebreakPrize([{ place: 1, prize: 'Beker', animation: 'pop' }]), false);
   assert.equal(hasTiebreakPrize([{ place: TIEBREAK_PLACE, prize: '', animation: 'pop' }]), true);
+});
+
+test('normalizeTimeline keeps the tiebreak prize (place -1) after a reload', () => {
+  const steps = normalizeTimeline([{ id: 'c', kind: 'ceremony', title: 'Prijsuitreiking', ceremonyPrizes: [
+    { place: 1, prize: 'Beker', animation: 'pop' },
+    { place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'confetti' },
+  ] }]);
+  assert.deepEqual(steps[0].ceremonyPrizes, [
+    { place: 1, prize: 'Beker', animation: 'pop' },
+    { place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'confetti' },
+  ]);
+  assert.equal(normalizeTimeline([{ id: 'c', kind: 'ceremony', title: 'Prijsuitreiking', ceremonyPrizes: [{ place: -2, prize: 'x', animation: 'pop' }] }])[0].ceremonyPrizes?.length, 0);
 });
 
 test('tiebreak winner is the closest guess, independent of points', () => {

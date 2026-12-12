@@ -11,6 +11,7 @@ import { frameKey } from './lib/drawing';
 import { encodeSponsors, encodeStandings, parseSponsors } from './lib/sponsors';
 import type { StandingsMode } from './lib/sponsors';
 import { isTiebreakRound, tiebreakDescription } from './lib/tiebreak';
+import { errorText } from './lib/errors';
 import { keepAwake, onAwakeChange } from './lib/keepAwake';
 import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize } from './lib/ceremony';
 import { useBeamerLive } from './lib/useBeamerLive';
@@ -40,6 +41,7 @@ import { ScoringView } from './views/ScoringView';
 import { SettingsView } from './views/SettingsView';
 import { SponsorsView } from './views/SponsorsView';
 import { PrizesView } from './views/PrizesView';
+import { TiebreakView } from './views/TiebreakView';
 
 const ROLE_KEY = 'klj-quiz-role-v2';
 const isHostRole = (value: MemberRole | null) => value === 'owner' || value === 'collaborator';
@@ -192,7 +194,7 @@ export default function App() {
       setAuthLoading(false);
     }).catch((error: unknown) => {
       if (!mounted) return;
-      setAuthError(`Verbinding met Supabase mislukt: ${error instanceof Error ? error.message : 'onbekende fout'}`);
+      setAuthError(`Verbinding met Supabase mislukt: ${errorText(error, 'onbekende fout')}`);
       setAuthLoading(false);
       setDataLoading(false);
     });
@@ -247,7 +249,7 @@ export default function App() {
         loadedSuccessfully = true;
       }
     } catch (e) {
-      if (!silent) noticeFn(`Laden uit Supabase mislukte: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error');
+      if (!silent) noticeFn(`Laden uit Supabase mislukte: ${errorText(e, 'onbekende fout')}`, 'error');
     } finally {
       if (!silent) setDataLoading(false);
       reloadInProgressRef.current = false;
@@ -428,7 +430,7 @@ export default function App() {
         noticeFn('Code aanvaard, maar de quizgegevens konden niet laden. Controleer je verbinding.', 'error');
         return;
       }
-    } catch (e) { noticeFn(`Inloggen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Inloggen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
     finally { setJoiningSession(false); }
   }
 
@@ -456,7 +458,7 @@ export default function App() {
         return;
       }
       noticeFn(`Je quiz is klaar om in te stellen. Deel sessiecode ${sessionCode} met andere organisatoren.`, 'success');
-    } catch (e) { noticeFn(`Quiz aanmaken mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Quiz aanmaken mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
 
   function setLocalBundle(updater: (old: Bundle) => Bundle) { localMutationRef.current += 1; const next = updater(bundleRef.current); bundleRef.current = next; setBundle(next); }
@@ -478,7 +480,7 @@ export default function App() {
       } else row = { ...payload, id: `local-team-${Date.now()}` };
       setLocalBundle((old) => ({ ...old, teams: [...old.teams, row], event: old.event ? { ...old.event, attendance_confirmed: false } : null }));
       setTeamName(''); setTeamContact(''); noticeFn(`${name} toegevoegd.`);
-    } catch (e) { noticeFn(`Team toevoegen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Team toevoegen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
 
   async function addBulkTeams(e: FormEvent) {
@@ -508,7 +510,7 @@ export default function App() {
       } else rows = payload.map((p, i) => ({ ...p, id: `local-team-${Date.now()}-${i}` }));
       setLocalBundle((old) => ({ ...old, teams: [...old.teams, ...rows], event: old.event ? { ...old.event, attendance_confirmed: false } : null }));
       setBulkTeamsText(''); setBulkTeamsOpen(false); noticeFn(`${rows.length} teams toegevoegd.`);
-    } catch (e) { noticeFn(`Teams importeren mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Teams importeren mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
 
   async function renameTeam(team: Team) {
@@ -519,7 +521,7 @@ export default function App() {
       if (supabase && authSession) { const { data, error } = await supabase.from('quiz_teams').update({ name }).eq('id', team.id).select('id').maybeSingle(); if (error) throw error; if (!data) throw new Error('Het team werd niet bijgewerkt. Herlaad de quiz en controleer de toegangsrechten.'); }
       setLocalBundle((old) => ({ ...old, teams: old.teams.map((t) => t.id === team.id ? { ...t, name } : t) }));
       setTeamEditId(null); noticeFn('Teamnaam aangepast.');
-    } catch (e) { noticeFn(`Aanpassen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Aanpassen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
 
   async function deleteTeam(team: Team) {
@@ -536,7 +538,7 @@ export default function App() {
       }
       setLocalBundle((old) => ({ ...old, teams: old.teams.filter((t) => t.id !== team.id), scores: old.scores.filter((s) => s.team_id !== team.id), event: old.event ? { ...old.event, attendance_confirmed: false } : null }));
       noticeFn('Team verwijderd.');
-    } catch (e) { noticeFn(`Verwijderen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Verwijderen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
 
   async function savePoints(team: Team, round: Round, points: number | null): Promise<string | null> {
@@ -573,7 +575,7 @@ export default function App() {
         setOutboxPending(outboxCount());
         return null;
       }
-      return e instanceof Error ? e.message : 'Opslaan mislukt.';
+      return errorText(e, 'Opslaan mislukt.');
     }
   }
 
@@ -612,7 +614,7 @@ export default function App() {
         setOutboxPending(outboxCount());
         return null;
       }
-      return e instanceof Error ? e.message : 'Aanwezigheid opslaan mislukt.';
+      return errorText(e, 'Aanwezigheid opslaan mislukt.');
     }
   }
 
@@ -655,7 +657,7 @@ export default function App() {
       }
       setLocalBundle((old) => ({ ...old, event: old.event ? { ...old.event, attendance_confirmed: true } : null }));
       noticeFn(`Aanwezigheid bevestigd: ${presentCount} teams doen mee.`);
-    } catch (e) { noticeFn(`Aanwezigheid bevestigen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Aanwezigheid bevestigen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
 
   async function addRound(e: FormEvent) {
@@ -670,7 +672,7 @@ export default function App() {
       else row = { ...payload, id: `local-round-${Date.now()}` };
       setLocalBundle((old) => ({ ...old, rounds: [...old.rounds, row] })); setSelectedRoundId(row.id);
       setRoundNameInput(''); setRoundDescriptionInput(''); setRoundMaxInput('10'); noticeFn('Ronde toegevoegd.');
-    } catch (e) { noticeFn(`Ronde toevoegen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Ronde toevoegen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
 
   async function saveRoundPatch(round: Round, patch: Partial<Round>) {
@@ -693,7 +695,7 @@ export default function App() {
       setLocalBundle((old) => ({ ...old, rounds: old.rounds.map((r) => r.id === round.id ? merged : r) }));
       setRoundEditDrafts((old) => { const copy = { ...old }; delete copy[round.id]; return copy; });
       noticeFn('Ronde bijgewerkt.');
-    } catch (e) { noticeFn(`Ronde aanpassen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Ronde aanpassen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
 
   async function moveRound(round: Round, delta: -1 | 1) {
@@ -714,7 +716,7 @@ export default function App() {
         if (error) throw error;
       }
       setLocalBundle((old) => ({ ...old, rounds: next }));
-    } catch (e) { noticeFn(`Volgorde wijzigen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Volgorde wijzigen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
 
   async function deleteRound(round: Round) {
@@ -736,7 +738,7 @@ export default function App() {
       }
       setLocalBundle((old) => ({ ...old, rounds: old.rounds.filter((r) => r.id !== round.id), scores: old.scores.filter((s) => s.round_id !== round.id) }));
       noticeFn('Ronde verwijderd.');
-    } catch (e) { noticeFn(`Verwijderen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Verwijderen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
 
   async function saveScore(team: Team, round: Round) {
@@ -786,7 +788,7 @@ export default function App() {
       setScoreDrafts((old) => { if (old[k] !== raw) return old; const copy = { ...old }; delete copy[k]; return copy; });
       noticeFn(points === null ? `Score gewist voor ${team.name}.` : `Punten opgeslagen voor ${team.name}.`);
     } catch (e) {
-      noticeFn(`Punten opslaan mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error');
+      noticeFn(`Punten opslaan mislukt: ${errorText(e, 'onbekende fout')}`, 'error');
     } finally {
       scoreSaveInProgressRef.current.delete(k);
     }
@@ -863,7 +865,7 @@ export default function App() {
       });
       noticeFn(`Punten voor ${teamRows.length} ${teamRows.length === 1 ? 'team' : 'teams'} opgeslagen.`);
     } catch (e) {
-      noticeFn(`Punten opslaan mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error');
+      noticeFn(`Punten opslaan mislukt: ${errorText(e, 'onbekende fout')}`, 'error');
     } finally {
       scoreSaveInProgressRef.current.delete('__batch__');
       setSavingScores(false);
@@ -889,7 +891,7 @@ export default function App() {
         setOutboxPending(outboxCount());
         return true;
       }
-      noticeFn(`Opslaan mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error');
+      noticeFn(`Opslaan mislukt: ${errorText(e, 'onbekende fout')}`, 'error');
       return false;
     }
   }
@@ -999,7 +1001,7 @@ export default function App() {
       if (kind === 'audio' && !selectedAudioId) setSelectedAudioId(asset.id);
       noticeFn(`“${asset.original_name}” is geüpload. De beamer is niet gewijzigd.`);
       return asset;
-    } catch (e) { noticeFn(`Upload mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); return null; }
+    } catch (e) { noticeFn(`Upload mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); return null; }
     finally {
       setUploading(false);
       if (pdfInputRef.current) pdfInputRef.current.value = '';
@@ -1025,7 +1027,7 @@ export default function App() {
       forgetPdf(asset.id);
       setLocalBundle((old) => ({ ...old, assets: old.assets.filter((a) => a.id !== asset.id) }));
       noticeFn(`Bestand verwijderd.${warning}`, warning ? 'error' : 'success');
-    } catch (e) { noticeFn(`Verwijderen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Verwijderen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
 
   // ───────────────────────── Plan (draaiboek) ─────────────────────────
@@ -1300,7 +1302,7 @@ export default function App() {
       }
       const ok = await updateEvent({ status: 'setup', current_timeline_step: -1, current_slide_index: 1, current_round_id: null, current_asset_id: null, presentation_mode: 'waiting', presentation_message: '', quiz_timeline: cleared });
       if (ok) noticeFn(wipePoints ? 'Opnieuw begonnen. De punten zijn gewist.' : 'Opnieuw begonnen. De punten zijn bewaard.', 'success');
-    } catch (e) { noticeFn(`Opnieuw beginnen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Opnieuw beginnen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
   async function reopenAttendance() {
     if (!bundle.event) return;
@@ -1318,7 +1320,7 @@ export default function App() {
       }
       setLocalBundle((old) => ({ ...old, event: old.event ? { ...old.event, attendance_confirmed: false } : null }));
       noticeFn('Aanwezigheid weer open gezet. Tot je opnieuw bevestigt, tellen alle teams mee.', 'success');
-    } catch (e) { noticeFn(`Heropenen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Heropenen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
   /** Host writes the zuipbeker snapshot; ceremony/beamer can then work offline. */
   async function saveZuipbeker(data: ZuipbekerData): Promise<boolean> {
@@ -1339,7 +1341,7 @@ export default function App() {
       setLocalBundle((old) => ({ ...old, event: old.event ? { ...old.event, zuipbeker: data } : null }));
       return true;
     } catch (e) {
-      noticeFn(`Zuipbeker opslaan mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error');
+      noticeFn(`Zuipbeker opslaan mislukt: ${errorText(e, 'onbekende fout')}`, 'error');
       return false;
     }
   }
@@ -1413,7 +1415,7 @@ export default function App() {
       } else created = { ...row, id: `local-round-${Date.now()}` } as Round;
       setLocalBundle((old) => ({ ...old, rounds: [...old.rounds, created].sort((a, b) => a.round_order - b.round_order) }));
       noticeFn('Schiftingsvraag toegevoegd. Vul het juiste antwoord in en daarna wat elk team schreef.', 'success');
-    } catch (e) { noticeFn(`Toevoegen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error'); }
+    } catch (e) { noticeFn(`Toevoegen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
   async function saveTiebreakAnswer(round: Round, answer: string) {
     if (!isValidPointsInput(answer)) { noticeFn('Het juiste antwoord moet een getal van 0 tot 999999,99 zijn met maximaal 2 decimalen.', 'error'); return; }
@@ -1492,7 +1494,7 @@ export default function App() {
       setTab('dashboard');
       noticeFn('Quiz gekopieerd. Je zit nu in de kopie: pas de naam aan bij Instellingen en voeg je teams toe.', 'success');
     } catch (e) {
-      noticeFn(`Kopiëren mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}.${newId ? ' Er is een onvolledige kopie aangemaakt; je oorspronkelijke quiz is niet gewijzigd.' : ''}`, 'error');
+      noticeFn(`Kopiëren mislukt: ${errorText(e, 'onbekende fout')}.${newId ? ' Er is een onvolledige kopie aangemaakt; je oorspronkelijke quiz is niet gewijzigd.' : ''}`, 'error');
     } finally { setCopying(false); }
   }
 
@@ -1527,7 +1529,7 @@ export default function App() {
       setTab('dashboard');
       noticeFn('Quiz verwijderd.', 'success');
     } catch (e) {
-      noticeFn(`Verwijderen mislukt: ${e instanceof Error ? e.message : 'onbekende fout'}`, 'error');
+      noticeFn(`Verwijderen mislukt: ${errorText(e, 'onbekende fout')}`, 'error');
     }
   }
 
@@ -1557,7 +1559,7 @@ export default function App() {
       setTab('dashboard');
     } catch (e) {
       setAuthSession(null);
-      setAuthError(`Uitloggen is afgerond, maar een nieuwe anonieme sessie starten mislukte. Herlaad of probeer opnieuw. ${e instanceof Error ? e.message : ''}`);
+      setAuthError(`Uitloggen is afgerond, maar een nieuwe anonieme sessie starten mislukte. Herlaad of probeer opnieuw. ${errorText(e, '')}`);
     } finally {
       logoutInProgressRef.current = false;
       setAuthLoading(false);
@@ -1679,7 +1681,7 @@ export default function App() {
     ] },
   ];
   const activeTitle: Record<Tab, string> = {
-    dashboard: 'Dashboard', teams: 'Teams', rounds: 'Rondes', files: 'Bestanden', plan: 'Draaiboek', sponsors: 'Sponsors', prizes: 'Prijzen', live: 'Quiz bedienen', scores: 'Punten invoeren', zuipbeker: 'Prijzen', settings: 'Instellingen',
+    dashboard: 'Dashboard', teams: 'Teams', rounds: 'Rondes', files: 'Bestanden', plan: 'Draaiboek', sponsors: 'Sponsors', prizes: 'Prijzen', tiebreak: 'Prijzen', live: 'Quiz bedienen', scores: 'Punten invoeren', zuipbeker: 'Prijzen', settings: 'Instellingen',
   };
   const goToTeams = (mode: 'roster' | 'attendance') => { setTeamMode(mode); setTab('teams'); };
   const setTabAndClose = (next: Tab) => { if (next === 'teams') setTeamMode('roster'); setTab(next); setMobileNav(false); };
@@ -1706,7 +1708,7 @@ export default function App() {
           {navGroups.map((group, gi) => <div key={group.label} style={{ display: 'contents' }}>
             {group.label && <span className={`nav-section-label ${gi > 0 ? 'nav-section-spaced' : ''}`}>{group.label}</span>}
             {group.items.map((item) => {
-              const active = (item.id === 'prizes' ? tab === 'prizes' || tab === 'zuipbeker' : tab === item.id) && (item.mode === 'attendance' ? teamMode === 'attendance' : tab !== 'teams' || teamMode !== 'attendance');
+              const active = (item.id === 'prizes' ? tab === 'prizes' || tab === 'zuipbeker' || tab === 'tiebreak' : tab === item.id) && (item.mode === 'attendance' ? teamMode === 'attendance' : tab !== 'teams' || teamMode !== 'attendance');
               return <button key={`${item.id}-${item.mode ?? 'default'}`} className={`nav-item ${active ? 'nav-item-active' : ''}`} onClick={() => (item.mode === 'attendance' ? goToTeams('attendance') : setTabAndClose(item.id))}><item.icon size={18} strokeWidth={2.2} /><span>{item.label}</span>{item.chip && <span className="nav-chip">{item.chip}</span>}</button>;
             })}
           </div>)}
@@ -1747,11 +1749,13 @@ export default function App() {
           {tab === 'files' && <FilesView bundle={bundle} pageCounts={pageCounts} uploading={uploading} pdfInputRef={pdfInputRef} audioInputRef={audioInputRef} onUploadPdf={(f) => void uploadFile(f, 'pdf')} onUploadAudio={(f) => void uploadFile(f, 'audio')} onDelete={(a) => void deleteAsset(a)} usedAssetIds={usedAssetIds} />}
           {tab === 'plan' && <PlanView bundle={bundle} pageCounts={pageCounts} timeline={timeline} currentStepIndex={currentStepIndex} problems={problems} busy={busy} onChange={(t, c) => void savePlan(t, c)} />}
           {tab === 'sponsors' && <SponsorsView bundle={bundle} step={sponsorStepAny} pageCounts={pageCounts} uploading={uploading} onUploadPdf={(f) => void uploadSponsorPdf(f)} onChange={changeSponsors} onShowNow={() => { setTab('live'); showOverlay('sponsors'); }} />}
-          {(tab === 'prizes' || tab === 'zuipbeker') && <div className="score-filter-tabs prizes-tabs">
+          {(tab === 'prizes' || tab === 'zuipbeker' || tab === 'tiebreak') && <div className="score-filter-tabs prizes-tabs">
             <button className={tab === 'prizes' ? 'selected' : ''} onClick={() => setTab('prizes')}>Prijsuitreiking</button>
             <button className={tab === 'zuipbeker' ? 'selected' : ''} onClick={() => setTab('zuipbeker')}>Zuipbeker</button>
+            <button className={tab === 'tiebreak' ? 'selected' : ''} onClick={() => setTab('tiebreak')}>Schiftingsvraag</button>
           </div>}
           {tab === 'prizes' && <PrizesView bundle={bundle} step={ceremonyStep} teamCount={participantCount} onAdd={addCeremony} onChange={changeCeremony} onRemove={removeCeremony} />}
+          {tab === 'tiebreak' && <TiebreakView bundle={bundle} step={ceremonyStep} onAdd={addCeremony} onChange={changeCeremony} onGoRounds={() => setTab('rounds')} />}
           {tab === 'live' && <LiveView bundle={bundle} timeline={timeline} frames={frames} frameIndex={frameIndex} mode={presentationMode} overlayActive={overlayActive} busy={busy} problems={problems} pageCounts={pageCounts} scoreProgress={scoreProgress} drawing={drawing} hasSponsors={Boolean(sponsorStep)} sponsorsOnScreen={sponsorsOnScreen} hasZuipbeker={hasZuipbeker} zuipbekerOnScreen={zuipbekerOnScreen} onShowZuipbeker={() => showZuipbeker(zuipbekerRanking(bundle.teams, zuipbekerData), zuipbekerData?.orderSessionName ? `Zuipbeker · ${zuipbekerData.orderSessionName}` : 'Zuipbeker')} directStandingsMode={directStandingsMode} awake={awake} canStart={isHostRole(role)} onResetQuiz={() => void resetQuiz()}
             music={{ state: audioPlaybackState, volume: audioVolume, label: audioPlaybackState === 'stopped' ? 'Muziek speelt op deze computer.' : (audioAssets.find((a) => a.id === effectiveAudioId)?.original_name ?? ''), canPlay: Boolean(audioAssets.find((a) => a.id === effectiveAudioId)?.signed_url), audioAssets, selectedAudioId: effectiveAudioId, onSelect: (id) => { stopMusic(); setSelectedAudioId(id); }, onToggle: () => void toggleMusic(), onStop: stopMusic, onVolume: changeVolume }}
             onStart={startQuiz} onNext={goNext} onPrev={goPrev} onJump={jumpTo} onCeremonyAction={ceremonyAction} onOverlay={showOverlay} onBackToQuiz={backToQuiz} onFinish={() => void finishQuiz()} onReopen={reopenQuiz} onNote={saveNote}
