@@ -1,6 +1,6 @@
 // Run: npm run test:logic   (uses tsx)
 import assert from 'node:assert/strict';
-import { buildFrames, findFrameIndex, nextFrame, previousFrame, cursorAfterRemoval, buildTimelineFromSegments, segmentsFromTimeline, remapTimeline, checkTimeline, stepPageRange } from '../src/lib/timeline';
+import { buildFrames, findFrameIndex, nextFrame, previousFrame, cursorAfterRemoval, buildTimelineFromSegments, segmentsFromTimeline, remapTimeline, checkTimeline, stepPageRange, placeTiebreakSteps, placeZuipbekerStep } from '../src/lib/timeline';
 import type { TimelineStep } from '../src/types';
 import { applyDrawMsg, frameKey } from '../src/lib/drawing';
 import type { DrawState } from '../src/lib/drawing';
@@ -230,6 +230,45 @@ test('normalizeTimeline keeps the tiebreak prize (place -1) after a reload', () 
     { place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'confetti' },
   ]);
   assert.equal(normalizeTimeline([{ id: 'c', kind: 'ceremony', title: 'Prijsuitreiking', ceremonyPrizes: [{ place: -2, prize: 'x', animation: 'pop' }] }])[0].ceremonyPrizes?.length, 0);
+});
+
+test('normalizeTimeline keeps ceremonyTiebreak, ceremonyZuipbeker and the zuipbeker step', () => {
+  const steps = normalizeTimeline([{ id: 'c', kind: 'ceremony', title: 'Prijsuitreiking', ceremonyTiebreak: 'after', ceremonyZuipbeker: 'before' }]);
+  assert.equal(steps[0].ceremonyTiebreak, 'after');
+  assert.equal(steps[0].ceremonyZuipbeker, 'before');
+  assert.equal(normalizeTimeline([{ id: 'c', kind: 'ceremony', title: 'P', ceremonyTiebreak: 'bogus' }])[0].ceremonyTiebreak, undefined);
+  const z = normalizeTimeline([{ id: 'z', kind: 'standings', title: 'Zuipbeker', zuipbeker: true }]);
+  assert.equal(z[0].zuipbeker, true);
+});
+
+test('tiebreak reveal pages and the zuipbeker step move around the ceremony', () => {
+  const makeZuipbekerStep = (): TimelineStep => ({ id: 'z', kind: 'standings', title: 'Zuipbeker', zuipbeker: true });
+  const base: TimelineStep[] = [
+    { id: 'q', kind: 'pdf', title: 'Vraag', tiebreakReveal: 'question', assetId: 'A', page: 1 },
+    { id: 'a', kind: 'pdf', title: 'Antwoord', tiebreakReveal: 'answer', assetId: 'A', page: 2 },
+    { id: 'c', kind: 'ceremony', title: 'Prijs' },
+    { id: 'e', kind: 'standings', title: 'Eindstand' },
+  ];
+  assert.deepEqual(placeTiebreakSteps(base, 'before').map((s) => s.id), ['q', 'a', 'c', 'e']);
+  assert.deepEqual(placeTiebreakSteps(base, 'after').map((s) => s.id), ['c', 'q', 'a', 'e']);
+  assert.deepEqual(placeTiebreakSteps(base, 'none').map((s) => s.id), ['c', 'e']);
+
+  assert.deepEqual(placeZuipbekerStep(base, 'before', makeZuipbekerStep).map((s) => s.id), ['q', 'a', 'z', 'c', 'e']);
+  assert.deepEqual(placeZuipbekerStep(base, 'after', makeZuipbekerStep).map((s) => s.id), ['q', 'a', 'c', 'z', 'e']);
+  const moved = placeZuipbekerStep(placeZuipbekerStep(base, 'after', makeZuipbekerStep), 'before', makeZuipbekerStep);
+  assert.deepEqual(moved.map((s) => s.id), ['q', 'a', 'z', 'c', 'e']); // same step, not a duplicate
+  assert.deepEqual(placeZuipbekerStep(base, 'none', makeZuipbekerStep).map((s) => s.id), ['q', 'a', 'c', 'e']);
+});
+
+test('layout: zuipbeker placement survives build -> segments -> build', () => {
+  const opts = { submissionText: 'KLAAR', ending: 'ceremony' as const, ceremonyStart: 0, ceremonyOrder: 'winnerFirst' as const, ceremonyPrizes: [], ceremonyZuipbeker: 'before' as const };
+  const built = buildTimelineFromSegments([{ id: 'a', type: 'slides', title: 'Welkom', assetId: 'A', startPage: 1, endPage: 1 }], opts);
+  const z = built.findIndex((s) => s.zuipbeker);
+  const c = built.findIndex((s) => s.kind === 'ceremony');
+  assert.equal(z, c - 1);
+  const back = segmentsFromTimeline(built, new Map());
+  assert.equal(back.ceremonyZuipbeker, 'before');
+  assert.equal(back.ending, 'ceremony');
 });
 
 test('tiebreak winner is the closest guess, independent of points', () => {

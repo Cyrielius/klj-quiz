@@ -528,7 +528,7 @@ revoke all on table public.quiz_events, public.quiz_teams, public.quiz_rounds,
   public.quiz_scores, public.quiz_assets, public.quiz_event_members, public.quiz_event_secrets from public, anon, authenticated;
 grant usage on schema public to authenticated;
 grant select, delete on table public.quiz_events to authenticated;
-grant update (name, quiz_date, expected_teams, status, current_round_id, current_asset_id, current_slide_index, presentation_mode, presentation_message, quiz_timeline, current_timeline_step, attendance_confirmed, updated_at)
+grant update (name, quiz_date, expected_teams, status, current_round_id, current_asset_id, current_slide_index, presentation_mode, presentation_message, quiz_timeline, current_timeline_step, attendance_confirmed, mode, zuipbeker, screen_override, presenter_code, updated_at)
   on table public.quiz_events to authenticated;
 grant select, insert, update, delete on table public.quiz_teams to authenticated;
 grant select, insert, update, delete on table public.quiz_rounds to authenticated;

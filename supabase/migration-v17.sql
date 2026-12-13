@@ -17,6 +17,10 @@ alter table public.quiz_events drop constraint if exists quiz_events_screen_over
 alter table public.quiz_events add constraint quiz_events_screen_override_check
   check (screen_override is null or screen_override in ('black','waiting','standings','sponsors'));
 
+-- De host schrijft deze kolommen rechtstreeks (zuipbeker aan/uit, schermkeuze).
+-- Zonder deze kolomrechten faalt dat met "permission denied for table quiz_events".
+grant update (mode, zuipbeker, screen_override) on table public.quiz_events to authenticated;
+
 -- ── 2. Tafel per team ──────────────────────────────────────────────────
 alter table public.quiz_teams add column if not exists table_number integer;
 create unique index if not exists quiz_teams_table_uq

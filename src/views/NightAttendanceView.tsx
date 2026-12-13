@@ -26,12 +26,13 @@ export function NightAttendanceView({ bundle, saveAttendance, markAllPresent, co
   const zuipbeker = bundle.event?.mode === 'zuipbeker';
   const missingTables = zuipbeker ? present.filter((t) => !t.table_number).length : 0;
 
-  async function update(team: Team, nextPresent: boolean, tableNumber: number | null) {
+  async function update(team: Team, nextPresent: boolean, tableNumber: number | null): Promise<string | null> {
     setBusy((old) => ({ ...old, [team.id]: true }));
     setErrors((old) => { const copy = { ...old }; delete copy[team.id]; return copy; });
     const error = await saveAttendance(team, nextPresent, tableNumber);
     setBusy((old) => { const copy = { ...old }; delete copy[team.id]; return copy; });
     if (error) setErrors((old) => ({ ...old, [team.id]: error }));
+    return error;
   }
 
   async function commitTable(team: Team) {
@@ -47,8 +48,9 @@ export function NightAttendanceView({ bundle, saveAttendance, markAllPresent, co
       setTableDrafts((old) => { const copy = { ...old }; delete copy[team.id]; return copy; });
       return;
     }
-    await update(team, team.is_present === true, table);
-    setTableDrafts((old) => { const copy = { ...old }; delete copy[team.id]; return copy; });
+    const error = await update(team, team.is_present === true, table);
+    // Keep the typed value when saving failed, so the host can correct and retry.
+    if (!error) setTableDrafts((old) => { const copy = { ...old }; delete copy[team.id]; return copy; });
   }
 
   return (

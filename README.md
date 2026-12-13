@@ -14,6 +14,10 @@ De rol bepaalt automatisch welk scherm je krijgt. Er is maar **één codeveld**:
 1. **Supabase-migratie uitvoeren** (verplicht):
    `supabase/migration-v17.sql` in de SQL-editor van het quizproject.
    Dit voegt rolcodes, rollen, tafelnummers, `mode`, `zuipbeker` en de nieuwe RPC's toe.
+   Kreeg je vroeger bij het aanzetten van de zuipbeker
+   `permission denied for table quiz_events`? Voer dan ook
+   `supabase/migration-v17-grants-fix.sql` één keer uit: dat geeft de host
+   opnieuw schrijfrecht op de kolommen `mode`, `zuipbeker` en `screen_override`.
 2. **Omgevingsvariabelen** instellen (lokaal in `../.env.local`, dus één map boven de projectmap; op de host in de deploy-instellingen):
    ```
    VITE_SUPABASE_URL=...

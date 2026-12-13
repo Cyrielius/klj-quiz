@@ -44,6 +44,10 @@ export interface TimelineStep {
   ceremonyPrizes?: Prize[];
   /** Where the tiebreak question + answer go: before the prizes, after them, or not at all. */
   ceremonyTiebreak?: 'before' | 'after' | 'none';
+  /** Where the zuipbeker screen goes around the prize ceremony. */
+  ceremonyZuipbeker?: 'before' | 'after' | 'none';
+  /** This standings step is the zuipbeker ranking, not the normal points table. */
+  zuipbeker?: boolean;
 }
 
 export type QuizMode = 'quiz' | 'zuipbeker';

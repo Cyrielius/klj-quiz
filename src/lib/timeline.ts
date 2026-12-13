@@ -71,6 +71,42 @@ export const nextFrame = (frames: Frame[], index: number): Frame | null =>
 export const previousFrame = (frames: Frame[], index: number): Frame | null =>
   index > 0 ? frames[index - 1] : null;
 
+// ---------- Placing the tiebreak reveal and the zuipbeker around the ceremony ----------
+
+export type CeremonyPlacement = 'before' | 'after' | 'none';
+
+export const isTiebreakRevealStep = (step: TimelineStep): boolean =>
+  step.kind === 'pdf' && Boolean(step.tiebreakReveal);
+
+export const isZuipbekerStep = (step: TimelineStep): boolean =>
+  step.kind === 'standings' && step.zuipbeker === true;
+
+/** Move the tiebreak question/answer steps to before or after the ceremony, or take them out of the flow. */
+export function placeTiebreakSteps(timeline: TimelineStep[], placement: CeremonyPlacement): TimelineStep[] {
+  const extras = timeline.filter(isTiebreakRevealStep);
+  if (!extras.length) return timeline;
+  const rest = timeline.filter((s) => !isTiebreakRevealStep(s));
+  if (placement === 'none') return rest;
+  const ceremonyIndex = rest.findIndex((s) => s.kind === 'ceremony');
+  if (ceremonyIndex < 0) return timeline;
+  const at = placement === 'after' ? ceremonyIndex + 1 : ceremonyIndex;
+  return [...rest.slice(0, at), ...extras, ...rest.slice(at)];
+}
+
+/** Put exactly one zuipbeker-standings step before or after the ceremony (or remove it). */
+export function placeZuipbekerStep(timeline: TimelineStep[], placement: CeremonyPlacement, makeStep: () => TimelineStep): TimelineStep[] {
+  const ceremony = timeline.find((s) => s.kind === 'ceremony');
+  if (!ceremony) return timeline;
+  const existing = timeline.find(isZuipbekerStep);
+  const rest = timeline.filter((s) => !isZuipbekerStep(s));
+  if (placement === 'none') return rest;
+  const step = existing ?? makeStep();
+  const ceremonyIndex = rest.indexOf(ceremony);
+  const at = placement === 'after' ? ceremonyIndex + 1 : ceremonyIndex;
+  return [...rest.slice(0, at), step, ...rest.slice(at)];
+}
+
+
 /** Cursor after removing a step. Keeps pointing at the same logical step. */
 export function cursorAfterRemoval(current: number, removed: number, remainingLength: number): number {
   if (!Number.isInteger(current) || current < 0) return -1;
@@ -111,7 +147,7 @@ export interface Segment {
   pageTitles?: { question?: string; answer?: string };
 }
 export type EndingKind = 'ceremony' | 'standings' | 'none';
-export interface LayoutOptions { submissionText: string; ending: EndingKind; ceremonyStart: number; ceremonyOrder: CeremonyOrder; ceremonyPrizes: Prize[]; ceremonyTiebreak?: 'before' | 'after' | 'none' }
+export interface LayoutOptions { submissionText: string; ending: EndingKind; ceremonyStart: number; ceremonyOrder: CeremonyOrder; ceremonyPrizes: Prize[]; ceremonyTiebreak?: 'before' | 'after' | 'none'; ceremonyZuipbeker?: 'before' | 'after' | 'none' }
 
 /** Turn the page layout into a complete plan. */
 export function buildTimelineFromSegments(segments: Segment[], options: LayoutOptions): TimelineStep[] {
@@ -144,15 +180,23 @@ export function buildTimelineFromSegments(segments: Segment[], options: LayoutOp
     if (seg.startPage > 0) revealSteps.push({ id: newStepId(), kind: 'pdf', title: seg.pageTitles?.answer || 'Schiftingsvraag: het antwoord', segment: 'tiebreakAnswer', tiebreakReveal: 'answer', assetId: seg.assetId, page: clampPage(seg.startPage), endPage: clampPage(seg.startPage) });
   }
   const tiebreakPlacement = options.ceremonyTiebreak ?? 'before';
+  const zuipbekerPlacement = options.ceremonyZuipbeker ?? 'none';
+  const zuipbekerStep = (): TimelineStep => ({ id: newStepId(), kind: 'standings', title: 'Zuipbeker', standingsMode: 'full', zuipbeker: true });
   if (options.ending === 'ceremony') {
     const ceremonyStep: TimelineStep = {
       id: newStepId(), kind: 'ceremony', title: 'Prijsuitreiking',
       ceremonyStart: Math.max(0, Math.floor(options.ceremonyStart) || 0),
       ceremonyOrder: options.ceremonyOrder, ceremonyPrizes: options.ceremonyPrizes,
       ...(tiebreakPlacement !== 'before' ? { ceremonyTiebreak: tiebreakPlacement } : {}),
+      ...(zuipbekerPlacement !== 'none' ? { ceremonyZuipbeker: zuipbekerPlacement } : {}),
     };
-    if (tiebreakPlacement === 'after') { steps.push(ceremonyStep, ...revealSteps); }
-    else { if (tiebreakPlacement === 'before') steps.push(...revealSteps); steps.push(ceremonyStep); }
+    const before: TimelineStep[] = [];
+    const after: TimelineStep[] = [];
+    if (tiebreakPlacement === 'before') before.push(...revealSteps);
+    if (tiebreakPlacement === 'after') after.push(...revealSteps);
+    if (zuipbekerPlacement === 'before') before.push(zuipbekerStep());
+    if (zuipbekerPlacement === 'after') after.push(zuipbekerStep());
+    steps.push(...before, ceremonyStep, ...after);
   } else if (tiebreakPlacement === 'before') {
     steps.push(...revealSteps);
   }
@@ -161,12 +205,14 @@ export function buildTimelineFromSegments(segments: Segment[], options: LayoutOp
 }
 
 /** Read an existing plan back as a page layout, so the planner shows what you built earlier. */
-export function segmentsFromTimeline(timeline: TimelineStep[], roundNames: Map<string, string>): { segments: Segment[]; ending: EndingKind; ceremonyStart: number; ceremonyOrder: CeremonyOrder; ceremonyPrizes: Prize[]; ceremonyTiebreak: 'before' | 'after' | 'none'; submissionText: string } {
+export function segmentsFromTimeline(timeline: TimelineStep[], roundNames: Map<string, string>): { segments: Segment[]; ending: EndingKind; ceremonyStart: number; ceremonyOrder: CeremonyOrder; ceremonyPrizes: Prize[]; ceremonyTiebreak: 'before' | 'after' | 'none'; ceremonyZuipbeker: 'before' | 'after' | 'none'; submissionText: string } {
   const segments: Segment[] = [];
   let ending: EndingKind = 'none'; let ceremonyStart = 0; let ceremonyOrder: CeremonyOrder = 'winnerFirst'; let ceremonyPrizes: Prize[] = []; let submissionText = 'NU INDIENEN AUB';
   let ceremonyTiebreak: 'before' | 'after' | 'none' = 'before';
+  let ceremonyZuipbeker: 'before' | 'after' | 'none' = 'none';
   for (let i = 0; i < timeline.length; i++) {
     const s = timeline[i];
+    if (isZuipbekerStep(s)) continue; // generated from ceremonyZuipbeker
     const last = segments[segments.length - 1];
     if (s.kind === 'pause') { segments.push({ id: newStepId(), type: 'break', title: s.title, assetId: '', startPage: 0, endPage: 0, ...(s.message ? { message: s.message } : {}), ...(s.notes?.step ? { note: s.notes.step } : {}) }); continue; }
     if (s.kind === 'pdf' && s.tiebreakReveal && s.assetId) {
@@ -185,10 +231,10 @@ export function segmentsFromTimeline(timeline: TimelineStep[], roundNames: Map<s
       segments.push({ id: newStepId(), type, ...(s.pageType ? { pageType: s.pageType } : {}), title: (s.kind === 'music' ? s.title.replace(/ · muziek$/, '') : s.title) || (s.roundId ? roundNames.get(s.roundId) ?? 'Ronde' : 'Dia’s'), assetId: s.assetId, startPage: start, endPage: end, roundId: s.roundId, audioAssetId: s.kind === 'music' ? s.audioAssetId : undefined, submission: false, standings: false });
     } else if (s.kind === 'submission' && last?.type === 'round') { last.submission = true; if (s.message) submissionText = s.message; }
     else if (s.kind === 'standings' && s.roundId && last?.type === 'round') { last.standings = true; last.standingsMode = s.standingsMode ?? 'full'; }
-    else if (s.kind === 'ceremony') { ending = 'ceremony'; const c = ceremonyConfigOf(s); ceremonyStart = c.start; ceremonyOrder = c.order; ceremonyPrizes = s.ceremonyPrizes ?? []; ceremonyTiebreak = s.ceremonyTiebreak ?? 'before'; }
+    else if (s.kind === 'ceremony') { ending = 'ceremony'; const c = ceremonyConfigOf(s); ceremonyStart = c.start; ceremonyOrder = c.order; ceremonyPrizes = s.ceremonyPrizes ?? []; ceremonyTiebreak = s.ceremonyTiebreak ?? 'before'; ceremonyZuipbeker = s.ceremonyZuipbeker ?? 'none'; }
     else if (s.kind === 'standings' && !s.roundId && i === timeline.length - 1) ending = 'standings';
   }
-  return { segments, ending, ceremonyStart, ceremonyOrder, ceremonyPrizes, ceremonyTiebreak, submissionText };
+  return { segments, ending, ceremonyStart, ceremonyOrder, ceremonyPrizes, ceremonyTiebreak, ceremonyZuipbeker, submissionText };
 }
 
 /** When a quiz is copied, every file and round gets a new id. Point the plan at the new ones (and forget live-state like ticked sheets). */

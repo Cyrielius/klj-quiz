@@ -82,6 +82,11 @@ export function normalizeTimeline(value: unknown): TimelineStep[] {
     }
     const ceremonyOrder = candidate.ceremonyOrder ?? (candidate.ceremonySecondApart ? 'classic' : undefined);
     if (ceremonyOrder === 'winnerFirst' || ceremonyOrder === 'classic') step.ceremonyOrder = ceremonyOrder;
+    // Where the tiebreak question/answer and the zuipbeker screen go around the ceremony.
+    // These used to be dropped here, so 'after' reset to 'before' on every reload.
+    if (candidate.ceremonyTiebreak === 'before' || candidate.ceremonyTiebreak === 'after' || candidate.ceremonyTiebreak === 'none') step.ceremonyTiebreak = candidate.ceremonyTiebreak;
+    if (candidate.ceremonyZuipbeker === 'before' || candidate.ceremonyZuipbeker === 'after' || candidate.ceremonyZuipbeker === 'none') step.ceremonyZuipbeker = candidate.ceremonyZuipbeker;
+    if (candidate.zuipbeker === true) step.zuipbeker = true;
     if (Array.isArray(candidate.ceremonyPrizes)) {
       step.ceremonyPrizes = candidate.ceremonyPrizes.flatMap((rawPrize) => {
         if (!rawPrize || typeof rawPrize !== 'object') return [];

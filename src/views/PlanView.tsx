@@ -117,7 +117,8 @@ export function PlanView(props: Props) {
                 <label>Muziekfragment<select className="input select-input" value={step.audioAssetId ?? ''} onChange={(e) => update(i, { audioAssetId: e.target.value || undefined })}><option value="">Kies een muziekbestand…</option>{audios.map((a) => <option key={a.id} value={a.id}>{a.original_name}</option>)}</select></label>
                 <label className="plan-check"><input type="checkbox" checked={step.autoPlayMusic !== false} onChange={(e) => update(i, { autoPlayMusic: e.target.checked })} /> Start automatisch</label>
               </>}
-              {step.kind === 'standings' && <label className="plan-wide">Wat toont de beamer?<select className="input select-input" value={step.standingsMode ?? 'full'} onChange={(e) => update(i, { standingsMode: e.target.value as StandingsMode })}>{STANDINGS_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>}
+              {step.kind === 'standings' && step.zuipbeker && <small className="plan-hint plan-wide">Deze stap toont de zuipbekerstand. Verplaats ze bij <b>Zuipbeker</b> (voor/na de prijsuitreiking) of sleep ze in deze lijst.</small>}
+              {step.kind === 'standings' && !step.zuipbeker && <label className="plan-wide">Wat toont de beamer?<select className="input select-input" value={step.standingsMode ?? 'full'} onChange={(e) => update(i, { standingsMode: e.target.value as StandingsMode })}>{STANDINGS_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>}
               {step.kind === 'submission' && <label className="plan-wide">Tekst op de beamer<TextField value={step.message ?? 'NU INDIENEN AUB'} onCommit={(v) => update(i, { message: v.trim() || 'NU INDIENEN AUB' })} /></label>}
               {rounds.length > 0 && step.kind !== 'black' && step.kind !== 'pause' && <label>Hoort bij ronde<select className="input select-input" value={step.roundId ?? ''} onChange={(e) => update(i, { roundId: e.target.value || undefined })}><option value="">— geen —</option>{rounds.map((r) => <option key={r.id} value={r.id}>{r.round_order}. {r.name}</option>)}</select></label>}
             </div>
@@ -191,13 +192,14 @@ function LayoutBuilder(p: BuilderProps) {
     // Nothing yet: start with one row per round, one page each, in order. Only the end pages still need adjusting.
     const asset = p.pdfs[0]?.id ?? '';
     const segments: Segment[] = p.rounds.map((r, i) => ({ id: newStepId(), type: 'round', title: r.name, roundId: r.id, assetId: asset, startPage: i + 1, endPage: i + 1, submission: true, standings: false }));
-    return { segments, ending: 'ceremony' as EndingKind, ceremonyStart: 0, ceremonyOrder: 'winnerFirst' as const, ceremonyPrizes: [], ceremonyTiebreak: 'before' as const, submissionText: 'NU INDIENEN AUB' };
+    return { segments, ending: 'ceremony' as EndingKind, ceremonyStart: 0, ceremonyOrder: 'winnerFirst' as const, ceremonyPrizes: [], ceremonyTiebreak: 'before' as const, ceremonyZuipbeker: 'none' as const, submissionText: 'NU INDIENEN AUB' };
   };
   const [init] = useState(initial);
   const [rows, setRows] = useState<Segment[]>(init.segments);
   const [dragRow, setDragRow] = useState<number | null>(null);
   const [ending, setEnding] = useState<EndingKind>(init.ending);
   const [tiebreakPlacement, setTiebreakPlacement] = useState<'before' | 'after' | 'none'>(init.ceremonyTiebreak);
+  const [zuipbekerPlacement, setZuipbekerPlacement] = useState<'before' | 'after' | 'none'>(init.ceremonyZuipbeker);
   const [submissionText, setSubmissionText] = useState(init.submissionText);
   // Rows can only be prefilled once a PDF exists.
   useEffect(() => { if (!p.pdfs.length) return; setRows((old) => old.map((r) => (r.assetId ? r : { ...r, assetId: p.pdfs[0].id }))); }, [p.pdfs.length]);
@@ -226,13 +228,14 @@ function LayoutBuilder(p: BuilderProps) {
 
   async function build() {
     if (p.timeline.some((x) => x.kind !== 'sponsors') && !await confirm({ title: 'Draaiboek vervangen?', body: 'Je huidige draaiboek wordt vervangen door deze indeling.', confirmLabel: 'Doorgaan' })) return;
-    let steps = buildTimelineFromSegments(rows, { submissionText, ending, ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [], ceremonyTiebreak: tiebreakPlacement });
+    let steps = buildTimelineFromSegments(rows, { submissionText, ending, ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [], ceremonyTiebreak: tiebreakPlacement, ceremonyZuipbeker: zuipbekerPlacement });
     // Keep the prizes you already set up, and the sponsor screen (they have their own pages).
     const oldCeremony = p.timeline.find((x) => x.kind === 'ceremony');
     if (oldCeremony) steps = steps.map((x) => {
       if (x.kind !== 'ceremony') return x;
-      const merged: TimelineStep = { ...oldCeremony, ceremonyTiebreak: tiebreakPlacement };
+      const merged: TimelineStep = { ...oldCeremony, ceremonyTiebreak: tiebreakPlacement, ceremonyZuipbeker: zuipbekerPlacement };
       if (tiebreakPlacement === 'before') delete merged.ceremonyTiebreak;
+      if (zuipbekerPlacement === 'none') delete merged.ceremonyZuipbeker;
       return merged;
     });
     steps = applyCollectedNotes(steps, collectNotes(p.timeline), p.count);
@@ -277,6 +280,7 @@ function LayoutBuilder(p: BuilderProps) {
         <div className="wizard-foot">
           <label className="plan-wide">Einde van de quiz<select className="input select-input" value={ending} onChange={(e) => setEnding(e.target.value as EndingKind)}><option value="ceremony">Prijsuitreiking met animatie (instellen bij stap 6)</option><option value="standings">Gewone eindstand</option><option value="none">Niets</option></select></label>
           {ending === 'ceremony' && <label className="plan-wide">Schiftingsvraag<select className="input select-input" value={tiebreakPlacement} onChange={(e) => setTiebreakPlacement(e.target.value as 'before' | 'after' | 'none')}><option value="before">Eerst de vraag en het antwoord, dan de prijzen</option><option value="after">Eerst de prijzen, dan vraag en antwoord</option><option value="none">Niet tonen</option></select></label>}
+          {ending === 'ceremony' && <label className="plan-wide">Zuipbeker<select className="input select-input" value={zuipbekerPlacement} onChange={(e) => setZuipbekerPlacement(e.target.value as 'before' | 'after' | 'none')}><option value="none">Niet tonen in het draaiboek</option><option value="before">Voor de prijsuitreiking</option><option value="after">Na de prijsuitreiking</option></select></label>}
           <label className="plan-wide">Tekst bij indienmoment<input className="input" value={submissionText} onChange={(e) => setSubmissionText(e.target.value)} /></label>
           <button className="btn btn-primary" onClick={build}><Sparkles size={16} /> Draaiboek opbouwen</button>
         </div>
