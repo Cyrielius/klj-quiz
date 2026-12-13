@@ -186,6 +186,10 @@ begin
   from public.quiz_event_members m
   where m.event_id = target_event and m.user_id = auth.uid();
 
+  -- Een correcte code telt niet mee voor de pogingenlimiet.
+  delete from public.quiz_code_attempt_limits l
+  where l.user_id = auth.uid() and l.code_kind = 'role';
+
   return query select target_event, effective_role;
 end;
 $$;

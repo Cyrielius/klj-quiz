@@ -705,6 +705,9 @@ begin
   values (target_event_id, auth.uid(), 'collaborator')
   on conflict (event_id, user_id) do nothing;
 
+  delete from public.quiz_code_attempt_limits l
+  where l.user_id = auth.uid() and l.code_kind = 'host';
+
   return target_event_id;
 end;
 $$;
@@ -732,6 +735,9 @@ begin
   insert into public.quiz_event_members(event_id, user_id, role)
   values (target_event_id, auth.uid(), 'presenter')
   on conflict (event_id, user_id) do nothing;
+
+  delete from public.quiz_code_attempt_limits l
+  where l.user_id = auth.uid() and l.code_kind = 'presenter';
 
   return target_event_id;
 end;

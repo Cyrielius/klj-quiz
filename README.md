@@ -18,6 +18,10 @@ De rol bepaalt automatisch welk scherm je krijgt. Er is maar **één codeveld**:
    `permission denied for table quiz_events`? Voer dan ook
    `supabase/migration-v17-grants-fix.sql` één keer uit: dat geeft de host
    opnieuw schrijfrecht op de kolommen `mode`, `zuipbeker` en `screen_override`.
+   Geeft inloggen met een bedienings-, punten- of aanwezigheidscode een fout,
+   of werkt er na een reeks testen plots geen enkele code meer? Voer dan
+   `supabase/migration-v17-login-fix.sql` uit: dat herstelt de rolcodelogin en
+   wist de tijdelijke pogingenlimiet.
 2. **Omgevingsvariabelen** instellen (lokaal in `../.env.local`, dus één map boven de projectmap; op de host in de deploy-instellingen):
    ```
    VITE_SUPABASE_URL=...

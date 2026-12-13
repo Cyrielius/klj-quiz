@@ -57,6 +57,15 @@ const ROLE_OF_LOGIN: Record<LoginRole, MemberRole> = {
 };
 const roleMatchesLogin = (wanted: LoginRole, actual: MemberRole) =>
   wanted === 'host' ? actual === 'owner' || actual === 'collaborator' : actual === ROLE_OF_LOGIN[wanted];
+// A higher role may open a lower role's screen in the same browser (e.g. the host
+// testing the attendance or scores screen). The database keeps the higher rights,
+// so nothing breaks; entering the host code again switches back.
+const roleCoversLogin = (actual: MemberRole, wanted: LoginRole) =>
+  actual === 'owner' || actual === 'collaborator'
+    ? true
+    : actual === 'operator'
+      ? wanted === 'operator' || wanted === 'scores' || wanted === 'attendance'
+      : actual === ROLE_OF_LOGIN[wanted];
 const loginRoleOf = (actual: MemberRole): LoginRole =>
   actual === 'owner' || actual === 'collaborator' ? 'host' : actual;
 
@@ -412,11 +421,18 @@ export default function App() {
         effectiveRole = row.role ?? 'owner';
       }
       if (pendingRole && !roleMatchesLogin(pendingRole, effectiveRole)) {
-        rememberRole(null);
-        try { localStorage.removeItem(ACTIVE_EVENT_KEY); } catch { /* ignore */ }
-        setBundle(blankBundle());
-        noticeFn(`Deze code hoort bij ${LOGIN_ROLE_LABEL[loginRoleOf(effectiveRole)]}.`, 'error');
-        return;
+        if (roleCoversLogin(effectiveRole, pendingRole)) {
+          // This browser is already logged in with a higher role for this quiz
+          // (for example the host is testing the attendance screen). Open the
+          // chosen screen; the database keeps the higher rights.
+          effectiveRole = ROLE_OF_LOGIN[pendingRole];
+        } else {
+          rememberRole(null);
+          try { localStorage.removeItem(ACTIVE_EVENT_KEY); } catch { /* ignore */ }
+          setBundle(blankBundle());
+          noticeFn(`Deze code hoort bij ${LOGIN_ROLE_LABEL[loginRoleOf(effectiveRole)]}. Gebruik de juiste code of open een privévenster.`, 'error');
+          return;
+        }
       }
       rememberRole(effectiveRole);
       if (effectiveRole === 'presenter') setPresenterLoginCode(code);
