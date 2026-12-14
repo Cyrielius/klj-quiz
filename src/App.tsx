@@ -4,7 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import { ClipboardList, LayoutDashboard, ListChecks, Menu, Presentation, RadioTower, Settings, Trophy, Upload, Users, X, LogOut, RefreshCw } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { isValidPointsInput, isValidPointsValue, parsePointsInput } from './lib/pointsInput';
-import { buildFrames, checkTimeline, withNote, cursorAfterRemoval, findFrameIndex, newStepId, nextFrame, previousFrame, remapTimeline, stepPageRange, placeTiebreakSteps, placeZuipbekerStep } from './lib/timeline';
+import { buildFrames, checkTimeline, withNote, cursorAfterRemoval, findFrameIndex, newStepId, nextFrame, previousFrame, remapTimeline, stepPageRange, placeTiebreakSteps, placeZuipbekerStep, isZuipbekerStep } from './lib/timeline';
 import type { Frame } from './lib/timeline';
 import { getPdfPageCount, forgetPdf } from './lib/pdf';
 import { frameKey } from './lib/drawing';
@@ -1391,6 +1391,22 @@ export default function App() {
         }
       }
       setLocalBundle((old) => ({ ...old, event: old.event ? { ...old.event, zuipbeker: data } : null }));
+      // If the zuipbeker is already on the beamer, refresh it right away so a prize
+      // typed during the reveal shows up without showing the screen again.
+      const onScreen = parseZuipbeker(bundleRef.current.event?.presentation_message);
+      if (onScreen) {
+        const rows = zuipbekerRanking(bundleRef.current.teams, data);
+        const reveal = onScreen.reveal ?? rows.length;
+        await updateEvent({
+          presentation_message: encodeZuipbeker({
+            title: onScreen.title,
+            rows,
+            reveal,
+            ...(data.winnerPrize?.trim() ? { winnerPrize: data.winnerPrize.trim() } : {}),
+          }),
+          current_slide_index: reveal + 1,
+        });
+      }
       return true;
     } catch (e) {
       noticeFn(`Zuipbeker opslaan mislukt: ${errorText(e, 'onbekende fout')}`, 'error');
@@ -1403,17 +1419,30 @@ export default function App() {
       const ev = bundleRef.current.event;
       if (!ev) return;
       // Prefer the zuipbeker step from the draaiboek: that one has reveal frames (title → 3 → 2 → winner).
-      const tl = ev.quiz_timeline ?? [];
-      const stepIndex = tl.findIndex((s) => s.kind === 'standings' && s.zuipbeker === true);
+      let tl = ev.quiz_timeline ?? [];
+      let stepIndex = tl.findIndex(isZuipbekerStep);
+      if (stepIndex < 0) {
+        // The quick button must work during the party too, even when the planner was
+        // never opened: add the reveal step once, before the ceremony if there is one.
+        const step: TimelineStep = { id: newStepId(), kind: 'standings', title: 'Zuipbeker', standingsMode: 'full', zuipbeker: true };
+        const ceremonyIndex = tl.findIndex((s) => s.kind === 'ceremony');
+        const at = ceremonyIndex >= 0 ? ceremonyIndex : tl.length;
+        const next = [...tl.slice(0, at), step, ...tl.slice(at)];
+        await savePlan(next, Number(ev.current_timeline_step ?? -1));
+        tl = next;
+        stepIndex = at;
+        noticeFn('Zuipbeker-stap toegevoegd aan het draaiboek.', 'info');
+      }
       if (stepIndex >= 0) {
         const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length);
         const first = fr.findIndex((f) => f.stepIndex === stepIndex);
         if (first >= 0) { await showFrame(fr[first], 'jump'); return; }
       }
-      // No step in the draaiboek: still never dump all places, start on the title screen.
+      // Last resort: never dump all places, start on the title screen.
       stopMusic();
-      const ok = await updateEvent({ presentation_mode: 'standings', presentation_message: encodeZuipbeker({ title, rows, reveal: 0 }), current_slide_index: 1 });
-      if (ok) noticeFn('Zuipbeker staat op de beamer. Zet een zuipbeker-stap in het draaiboek om de top 3 te onthullen.', 'info');
+      const prize = bundleRef.current.event?.zuipbeker?.winnerPrize?.trim();
+      const ok = await updateEvent({ presentation_mode: 'standings', presentation_message: encodeZuipbeker({ title, rows, reveal: 0, ...(prize ? { winnerPrize: prize } : {}) }), current_slide_index: 1 });
+      if (ok) noticeFn('Zuipbeker staat op de beamer.', 'info');
     });
   }
 
