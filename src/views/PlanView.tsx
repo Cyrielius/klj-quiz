@@ -76,6 +76,11 @@ export function PlanView(props: Props) {
     if (kind === 'standings') Object.assign(base, { standingsMode: 'order' });
     props.onChange([...timeline, base], props.currentStepIndex);
   };
+  /** The zuipbeker is a standings step with its own reveal (top 3 only), so it needs its own button. */
+  const addZuipbeker = () => {
+    const base: TimelineStep = { id: newStepId(), kind: 'standings', title: 'Zuipbeker', standingsMode: 'full', zuipbeker: true };
+    props.onChange([...timeline, base], props.currentStepIndex);
+  };
 
   return <div className="plan-page">
     <JsonTools bundle={bundle} pageCounts={props.pageCounts} timeline={timeline} currentStepIndex={props.currentStepIndex} busy={props.busy} onChange={props.onChange} />
@@ -132,6 +137,7 @@ export function PlanView(props: Props) {
         <button className="btn btn-secondary btn-small" onClick={() => add('submission')}><Plus size={13} /> Indienmoment</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('music')} disabled={!audios.length} title={audios.length ? '' : 'Upload eerst muziek'}><Plus size={13} /> Muziek</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('standings')}><Plus size={13} /> Tussenstand</button>
+        <button className="btn btn-secondary btn-small" onClick={addZuipbeker}><Plus size={13} /> Zuipbeker</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('ceremony')}><Plus size={13} /> Prijsuitreiking</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('pause')}><Plus size={13} /> Pauze</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('black')}><Plus size={13} /> Zwart scherm</button>
@@ -179,9 +185,11 @@ function StepPreview({ step, asset, range }: { step: TimelineStep; asset?: Asset
 }
 
 type BuilderProps = Props & { rounds: Bundle['rounds']; pdfs: Asset[]; audios: Asset[]; open: boolean; setOpen: (v: boolean) => void; count: (id?: string) => number | undefined };
-const TYPE_LABEL: Record<SegmentType, string> = { round: 'Vragen (ronde)', answers: 'Antwoorden', sponsor: 'Sponsors', slides: 'Dia’s (welkom, uitleg, …)', tiebreakAnswer: 'Schiftingsvraag + antwoord (alleen prijsuitreiking)', break: 'Pauze' };
+const TYPE_LABEL: Record<SegmentType, string> = { round: 'Vragen (ronde)', answers: 'Antwoorden', sponsor: 'Sponsors', slides: 'Dia’s (welkom, uitleg, …)', tiebreakAnswer: 'Schiftingsvraag + antwoord (alleen prijsuitreiking)', break: 'Pauze', black: 'Zwart scherm', standings: 'Tussenstand', zuipbeker: 'Zuipbeker (top 3)', submission: 'Indienmoment' };
 
-const typeLabelFor = (type: SegmentType, roundName?: string): string => type === 'round' ? roundName ?? 'Ronde' : type === 'answers' ? `Antwoorden ${roundName ?? ''}`.trim() : type === 'sponsor' ? 'Sponsor' : type === 'tiebreakAnswer' ? 'Schiftingsvraag' : type === 'break' ? 'Pauze' : 'Dia’s';
+const typeLabelFor = (type: SegmentType, roundName?: string): string => type === 'round' ? roundName ?? 'Ronde' : type === 'answers' ? `Antwoorden ${roundName ?? ''}`.trim() : type === 'sponsor' ? 'Sponsor' : type === 'tiebreakAnswer' ? 'Schiftingsvraag' : type === 'break' ? 'Pauze' : type === 'black' ? 'Zwart scherm' : type === 'standings' ? 'Tussenstand' : type === 'zuipbeker' ? 'Zuipbeker' : type === 'submission' ? 'Indienmoment' : 'Dia’s';
+/** These screens have no PDF page of their own. */
+export const NO_PAGE_TYPES = new Set<SegmentType>(['break', 'black', 'standings', 'zuipbeker', 'submission']);
 
 /** "Pages 3–12 are round 1, page 13 is a sponsor…": describe the PDF once, the plan builds itself. */
 function LayoutBuilder(p: BuilderProps) {
@@ -208,12 +216,13 @@ function LayoutBuilder(p: BuilderProps) {
   const reorderRow = (from: number, to: number) => setRows((old) => { if (from === to) return old; const n = [...old]; const [m] = n.splice(from, 1); n.splice(to, 0, m); return n; });
   const moveRow = (i: number, d: -1 | 1) => setRows((old) => { const n = [...old]; const j = i + d; if (j < 0 || j >= n.length) return old; [n[i], n[j]] = [n[j], n[i]]; return n; });
   const addRow = (type: SegmentType) => setRows((old) => {
-    const last = [...old].reverse().find((r) => r.type !== 'break'); // a break uses no pages
+    const last = [...old].reverse().find((r) => !NO_PAGE_TYPES.has(r.type)); // these screens use no pages
     const assetId = last?.assetId || p.pdfs[0]?.id || '';
     const start = last && last.assetId === assetId ? last.endPage + 1 : 1;
     const usedRounds = new Set(old.map((r) => r.roundId).filter(Boolean));
     const round = type === 'round' ? p.rounds.find((r) => !usedRounds.has(r.id)) ?? p.rounds[0] : type === 'answers' ? p.rounds[0] : undefined;
-    return [...old, { id: newStepId(), type, title: typeLabelFor(type, round?.name), roundId: round?.id, assetId, startPage: type === 'break' ? 0 : start, endPage: type === 'break' ? 0 : start, submission: type === 'round', standings: false }];
+    const noPage = NO_PAGE_TYPES.has(type);
+    return [...old, { id: newStepId(), type, title: typeLabelFor(type, round?.name), roundId: round?.id, assetId: noPage ? '' : assetId, startPage: noPage ? 0 : start, endPage: noPage ? 0 : start, submission: type === 'round', standings: false, ...(type === 'standings' ? { standingsMode: 'full' as StandingsMode } : {}), ...(type === 'submission' ? { message: 'NU INDIENEN AUB' } : {}) }];
   });
 
   // Which pages of each PDF are still not placed anywhere?
@@ -260,12 +269,14 @@ function LayoutBuilder(p: BuilderProps) {
               {r.type === 'round' || r.type === 'answers'
                 ? <select className="input select-input layout-name" value={r.roundId ?? ''} aria-label="Welke ronde" onChange={(e) => patch(r.id, { roundId: e.target.value, title: typeLabelFor(r.type, roundNames.get(e.target.value) ?? r.title) })}>{p.rounds.map((x) => <option key={x.id} value={x.id}>{x.round_order}. {x.name}</option>)}{!p.rounds.length && <option value="">Maak eerst rondes aan</option>}</select>
                 : <input className="input layout-name" value={r.title} aria-label="Naam" onChange={(e) => patch(r.id, { title: e.target.value })} />}
-              <select className="input select-input layout-pdf" value={r.assetId} aria-label="PDF" onChange={(e) => patch(r.id, { assetId: e.target.value })}>{p.pdfs.map((a) => <option key={a.id} value={a.id}>{a.original_name}</option>)}</select>
-              <label className="layout-pages" hidden={r.type === 'break'}>pag. <PageInput value={r.startPage} min={1} max={p.count(r.assetId)} ariaLabel="Van pagina" onCommit={(v) => patch(r.id, { startPage: v ?? 1, endPage: Math.max(v ?? 1, r.endPage) })} /> tot <PageInput value={r.endPage} min={r.startPage} max={p.count(r.assetId)} ariaLabel="Tot pagina" onCommit={(v) => patch(r.id, { endPage: Math.max(r.startPage, v ?? r.startPage) })} /></label>
-              {p.count(r.assetId) ? <button className="btn btn-secondary btn-small" title="Tot en met de laatste pagina van de PDF" onClick={() => patch(r.id, { endPage: p.count(r.assetId)! })}>Tot einde</button> : null}
+              <select className="input select-input layout-pdf" hidden={NO_PAGE_TYPES.has(r.type)} value={r.assetId} aria-label="PDF" onChange={(e) => patch(r.id, { assetId: e.target.value })}>{p.pdfs.map((a) => <option key={a.id} value={a.id}>{a.original_name}</option>)}</select>
+              <label className="layout-pages" hidden={NO_PAGE_TYPES.has(r.type)}>pag. <PageInput value={r.startPage} min={1} max={p.count(r.assetId)} ariaLabel="Van pagina" onCommit={(v) => patch(r.id, { startPage: v ?? 1, endPage: Math.max(v ?? 1, r.endPage) })} /> tot <PageInput value={r.endPage} min={r.startPage} max={p.count(r.assetId)} ariaLabel="Tot pagina" onCommit={(v) => patch(r.id, { endPage: Math.max(r.startPage, v ?? r.startPage) })} /></label>
+              {!NO_PAGE_TYPES.has(r.type) && p.count(r.assetId) ? <button className="btn btn-secondary btn-small" title="Tot en met de laatste pagina van de PDF" onClick={() => patch(r.id, { endPage: p.count(r.assetId)! })}>Tot einde</button> : null}
               <span className="plan-step-actions"><span className="drag-handle" draggable title="Sleep om deze rij te verplaatsen" onDragStart={(e) => { setDragRow(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}><GripVertical size={16} /></span><button className="icon-button danger-icon" title="Rij verwijderen" onClick={() => setRows((old) => old.filter((x) => x.id !== r.id))}><Trash2 size={15} /></button></span>
             </div>
             {r.type === 'tiebreakAnswer' && <div className="layout-line layout-extras"><label className="plan-check">De schiftingsvraag zelf staat op pagina <PageInput value={r.tiebreakQuestionPage} min={1} max={p.count(r.assetId)} allowEmpty ariaLabel="Pagina van de schiftingsvraag" onCommit={(v) => patch(r.id, { tiebreakQuestionPage: v ?? undefined })} /></label></div>}
+            {r.type === 'standings' && <div className="layout-line layout-extras"><label className="plan-check">Wat toont de beamer? <select className="input select-input" aria-label="Wat toont de tussenstand" value={r.standingsMode ?? 'full'} onChange={(e) => patch(r.id, { standingsMode: e.target.value as StandingsMode })}>{STANDINGS_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label></div>}
+            {r.type === 'submission' && <div className="layout-line layout-extras"><label className="plan-check">Tekst op de beamer <input className="input" value={r.message ?? 'NU INDIENEN AUB'} onChange={(e) => patch(r.id, { message: e.target.value })} /></label></div>}
             {r.type === 'round' && <div className="layout-line layout-extras">
               <label className="plan-check"><input type="checkbox" checked={r.submission ?? false} onChange={(e) => patch(r.id, { submission: e.target.checked })} /> Indienmoment erna</label>
               <label className="plan-check"><input type="checkbox" checked={r.standings ?? false} onChange={(e) => patch(r.id, { standings: e.target.checked })} /> Tussenstand erna</label>
@@ -275,7 +286,7 @@ function LayoutBuilder(p: BuilderProps) {
           </div>)}
           {!rows.length && <div className="subtle-label layout-empty">Nog geen rijen. Voeg hieronder je eerste ronde of sponsor toe.</div>}
         </div>
-        <div className="plan-add-bar"><span>Rij toevoegen:</span><button className="btn btn-secondary btn-small" onClick={() => addRow('round')} disabled={!p.rounds.length} title={p.rounds.length ? '' : 'Maak eerst rondes aan'}><Plus size={13} /> Ronde</button><button className="btn btn-secondary btn-small" onClick={() => addRow('sponsor')}><Plus size={13} /> Sponsor</button><button className="btn btn-secondary btn-small" onClick={() => addRow('slides')}><Plus size={13} /> Dia’s</button><button className="btn btn-secondary btn-small" onClick={() => addRow('answers')} disabled={!p.rounds.length} title="Antwoordpagina’s van een ronde"><Plus size={13} /> Antwoorden</button><button className="btn btn-secondary btn-small" onClick={() => addRow('tiebreakAnswer')} disabled={rows.some((x) => x.type === 'tiebreakAnswer')} title="Het antwoord op de schiftingsvraag, alleen zichtbaar bij de prijsuitreiking"><Plus size={13} /> Schiftingsvraag</button><button className="btn btn-secondary btn-small" onClick={() => addRow('break')} title="Een pauze (beamer toont PAUZE) op deze plaats, zonder PDF-pagina"><Plus size={13} /> Pauze</button></div>
+        <div className="plan-add-bar"><span>Rij toevoegen:</span><button className="btn btn-secondary btn-small" onClick={() => addRow('round')} disabled={!p.rounds.length} title={p.rounds.length ? '' : 'Maak eerst rondes aan'}><Plus size={13} /> Ronde</button><button className="btn btn-secondary btn-small" onClick={() => addRow('sponsor')}><Plus size={13} /> Sponsor</button><button className="btn btn-secondary btn-small" onClick={() => addRow('slides')}><Plus size={13} /> Dia’s</button><button className="btn btn-secondary btn-small" onClick={() => addRow('answers')} disabled={!p.rounds.length} title="Antwoordpagina’s van een ronde"><Plus size={13} /> Antwoorden</button><button className="btn btn-secondary btn-small" onClick={() => addRow('tiebreakAnswer')} disabled={rows.some((x) => x.type === 'tiebreakAnswer')} title="Het antwoord op de schiftingsvraag, alleen zichtbaar bij de prijsuitreiking"><Plus size={13} /> Schiftingsvraag</button><button className="btn btn-secondary btn-small" onClick={() => addRow('break')} title="Een pauze (beamer toont PAUZE) op deze plaats, zonder PDF-pagina"><Plus size={13} /> Pauze</button><button className="btn btn-secondary btn-small" onClick={() => addRow('black')} title="Zwart scherm op deze plaats, zonder PDF-pagina"><Plus size={13} /> Zwart scherm</button><button className="btn btn-secondary btn-small" onClick={() => addRow('standings')} title="Tussenstand op deze plaats, zonder PDF-pagina"><Plus size={13} /> Tussenstand</button><button className="btn btn-secondary btn-small" onClick={() => addRow('zuipbeker')} title="Zuipbeker top 3 op deze plaats, zonder PDF-pagina"><Plus size={13} /> Zuipbeker</button><button className="btn btn-secondary btn-small" onClick={() => addRow('submission')} title="Indienmoment op deze plaats, zonder PDF-pagina"><Plus size={13} /> Indienmoment</button></div>
         {coverage.length > 0 && <div className="layout-coverage">{coverage.map((c) => <div key={c.asset.id} className={c.free.length ? 'coverage-warn' : 'coverage-ok'}>{c.free.length ? <AlertTriangle size={13} /> : <ListChecks size={13} />} <b>{c.asset.original_name}</b>: {c.total} pagina’s, {c.usedCount} ingedeeld{c.free.length ? ` · nog niet ingedeeld: ${c.free.join(', ')}` : ' · alles ingedeeld'}</div>)}</div>}
         <div className="wizard-foot">
           <label className="plan-wide">Einde van de quiz<select className="input select-input" value={ending} onChange={(e) => setEnding(e.target.value as EndingKind)}><option value="ceremony">Prijsuitreiking met animatie (instellen bij stap 6)</option><option value="standings">Gewone eindstand</option><option value="none">Niets</option></select></label>

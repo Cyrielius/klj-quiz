@@ -920,7 +920,7 @@ export default function App() {
   const currentStepIndex = Number(bundle.event?.current_timeline_step ?? -1);
   const participantCount = bundle.teams.filter((t) => bundle.event?.attendance_confirmed !== true || t.is_present === true).length;
   participantCountRef.current = participantCount;
-  const frames = useMemo(() => buildFrames(timeline, pageCountOf, participantCount), [timeline, pageCountOf, participantCount]);
+  const frames = useMemo(() => buildFrames(timeline, pageCountOf, participantCount, bundle.teams.length), [timeline, pageCountOf, participantCount, bundle.teams.length]);
   const frameIndex = findFrameIndex(frames, currentStepIndex, Math.max(1, Number(bundle.event?.current_slide_index ?? 1)));
   const presentationMode: PresentationMode = bundle.event?.presentation_mode ?? 'waiting';
   const expectedMode = (step?: TimelineStep): PresentationMode | null => {
@@ -1056,7 +1056,7 @@ export default function App() {
     const removedLive = cursor >= 0 && ev.current_timeline_step === cursor && next[safe]?.id !== ev.quiz_timeline?.[cursor]?.id && ev.status === 'live';
     await updateEvent({ quiz_timeline: next, current_timeline_step: safe });
     if (removedLive && safe >= 0) {
-      const f = buildFrames(next, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current).find((x) => x.stepIndex === safe);
+      const f = buildFrames(next, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length).find((x) => x.stepIndex === safe);
       if (f) await showFrame(f, 'jump');
     }
   }
@@ -1191,7 +1191,14 @@ export default function App() {
       if (step.zuipbeker) {
         const data = bundleRef.current.event?.zuipbeker;
         const rows = zuipbekerRanking(bundleRef.current.teams, data);
-        patch.presentation_message = encodeZuipbeker({ title: data?.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker', rows });
+        const reveal = Math.max(0, target.reveal ?? 0);
+        patch.presentation_message = encodeZuipbeker({
+          title: data?.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker',
+          rows,
+          reveal,
+          ...(data?.winnerPrize?.trim() ? { winnerPrize: data.winnerPrize.trim() } : {}),
+        });
+        patch.current_slide_index = reveal + 1; // database requires >= 1
       } else {
         patch.presentation_message = encodeStandings(step.standingsMode ?? 'full');
       }
@@ -1225,7 +1232,7 @@ export default function App() {
   function currentNav() {
     const ev = bundleRef.current.event!;
     const tl = ev.quiz_timeline ?? [];
-    const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current);
+    const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length);
     const idx = findFrameIndex(fr, Number(ev.current_timeline_step ?? -1), Math.max(1, Number(ev.current_slide_index ?? 1)));
     const step = idx >= 0 ? tl[fr[idx].stepIndex] : undefined;
     const overlay = idx >= 0 && ((ev.presentation_mode ?? 'waiting') !== expectedMode(step) || parseSponsors(ev.presentation_message) !== null);
@@ -1393,10 +1400,20 @@ export default function App() {
 
   function showZuipbeker(rows: ZuipbekerRow[], title: string) {
     enqueue(async () => {
+      const ev = bundleRef.current.event;
+      if (!ev) return;
+      // Prefer the zuipbeker step from the draaiboek: that one has reveal frames (title → 3 → 2 → winner).
+      const tl = ev.quiz_timeline ?? [];
+      const stepIndex = tl.findIndex((s) => s.kind === 'standings' && s.zuipbeker === true);
+      if (stepIndex >= 0) {
+        const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length);
+        const first = fr.findIndex((f) => f.stepIndex === stepIndex);
+        if (first >= 0) { await showFrame(fr[first], 'jump'); return; }
+      }
+      // No step in the draaiboek: still never dump all places, start on the title screen.
       stopMusic();
-      const ok = await updateEvent({ presentation_mode: 'standings', presentation_message: encodeZuipbeker({ title, rows }) });
-      if (!ok) return;
-      noticeFn('Zuipbeker-stand staat op de beamer.', 'success');
+      const ok = await updateEvent({ presentation_mode: 'standings', presentation_message: encodeZuipbeker({ title, rows, reveal: 0 }), current_slide_index: 1 });
+      if (ok) noticeFn('Zuipbeker staat op de beamer. Zet een zuipbeker-stap in het draaiboek om de top 3 te onthullen.', 'info');
     });
   }
 

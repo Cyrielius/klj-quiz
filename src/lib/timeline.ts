@@ -33,13 +33,23 @@ export function stepPageRange(step: TimelineStep, pageCount: PageCountLookup): {
   return { start, end: Math.max(start, end) };
 }
 
-export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup, teamCount = 5): Frame[] {
+export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup, teamCount = 5, zuipbekerCount?: number): Frame[] {
   const frames: Frame[] = [];
   timeline.forEach((step, stepIndex) => {
     if (step.kind === 'sponsors') return; // the sponsor screen is shown on request (before the start / "Direct op de beamer"), not as a step in the flow
     if (step.kind === 'ceremony') {
       const events = ceremonyEvents(teamCount, ceremonyConfigOf(step), hasTiebreakPrize(step.ceremonyPrizes));
       for (let r = 0; r <= events.length; r++) frames.push({ stepIndex, page: null, reveal: r });
+      return;
+    }
+    // The zuipbeker reveal is deliberately shorter than the normal ceremony:
+    // title screen, third place, second place, winner. Never all places.
+    if (step.kind === 'standings' && step.zuipbeker) {
+      // Base the number of reveal moments on the actual ranking (all teams), not only on
+      // the teams that are present: otherwise the winner can be unreachable.
+      const count = zuipbekerCount != null ? zuipbekerCount : teamCount;
+      const top = Math.min(3, Math.max(1, count));
+      for (let r = 0; r <= top; r++) frames.push({ stepIndex, page: null, reveal: r });
       return;
     }
     const range = stepPageRange(step, pageCount);
@@ -122,7 +132,7 @@ export const STEP_LABEL: Record<TimelineKind, string> = {
 let counter = 0;
 export const newStepId = () => `step-${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
-export type SegmentType = 'round' | 'sponsor' | 'slides' | 'answers' | 'tiebreakAnswer' | 'break';
+export type SegmentType = 'round' | 'sponsor' | 'slides' | 'answers' | 'tiebreakAnswer' | 'break' | 'black' | 'standings' | 'zuipbeker' | 'submission';
 /** One block of pages in a PDF: "pages 3–12 are round 1", "page 13 is a sponsor", … */
 export interface Segment {
   id: string;
@@ -138,7 +148,7 @@ export interface Segment {
   audioAssetId?: string;
   /** Page type from the JSON layout, passed on to the step (for export). */
   pageType?: string;
-  /** break only: text on the beamer, and what the quizmaster has to say. */
+  /** break/black/submission only: text on the beamer, and what the quizmaster has to say. */
   message?: string;
   note?: string;
   /** tiebreakAnswer only: the page that re-shows the tiebreak question right before its answer. */
@@ -157,8 +167,12 @@ export function buildTimelineFromSegments(segments: Segment[], options: LayoutOp
   const submitAfter = new Map<string, Segment>();
   for (const sg of segments) if (sg.type === 'round' && sg.roundId && sg.submission) submitAfter.set(sg.roundId, sg);
   for (const seg of segments) {
-    // A break needs no PDF page: it is the same "pause" screen as the manual Pauze button, exactly where it stands in the list.
+    // Screens that need no PDF page stand exactly where they are in the list.
     if (seg.type === 'break') { steps.push({ id: newStepId(), kind: 'pause', title: seg.title || 'Pauze', segment: 'break', pageType: 'break', ...(seg.message ? { message: seg.message } : {}), ...(seg.note?.trim() ? { notes: { step: seg.note } } : {}) }); continue; }
+    if (seg.type === 'black') { steps.push({ id: newStepId(), kind: 'black', title: seg.title || 'Zwart scherm', segment: 'black', pageType: 'black', ...(seg.note?.trim() ? { notes: { step: seg.note } } : {}) }); continue; }
+    if (seg.type === 'submission') { steps.push({ id: newStepId(), kind: 'submission', title: seg.title || 'Indienmoment', segment: 'submission', pageType: 'submission', message: seg.message?.trim() || options.submissionText || 'NU INDIENEN AUB', ...(seg.note?.trim() ? { notes: { step: seg.note } } : {}) }); continue; }
+    if (seg.type === 'standings') { steps.push({ id: newStepId(), kind: 'standings', title: seg.title || 'Tussenstand', segment: 'standings', pageType: 'standings', standingsMode: seg.standingsMode ?? 'full', ...(seg.note?.trim() ? { notes: { step: seg.note } } : {}) }); continue; }
+    if (seg.type === 'zuipbeker') { steps.push({ id: newStepId(), kind: 'standings', title: seg.title || 'Zuipbeker', segment: 'zuipbeker', pageType: 'zuipbeker', standingsMode: 'full', zuipbeker: true, ...(seg.note?.trim() ? { notes: { step: seg.note } } : {}) }); continue; }
     if (!seg.assetId) continue;
     if (seg.type === 'tiebreakAnswer') { reveals.push(seg); continue; } // never part of the normal flow: shown at the ceremony only
     const start = clampPage(seg.startPage);
@@ -192,10 +206,12 @@ export function buildTimelineFromSegments(segments: Segment[], options: LayoutOp
     };
     const before: TimelineStep[] = [];
     const after: TimelineStep[] = [];
+    // A zuipbeker row already in the layout keeps its own place; do not add a second one.
+    const hasZuipbekerSegment = segments.some((s) => s.type === 'zuipbeker');
     if (tiebreakPlacement === 'before') before.push(...revealSteps);
     if (tiebreakPlacement === 'after') after.push(...revealSteps);
-    if (zuipbekerPlacement === 'before') before.push(zuipbekerStep());
-    if (zuipbekerPlacement === 'after') after.push(zuipbekerStep());
+    if (zuipbekerPlacement === 'before' && !hasZuipbekerSegment) before.push(zuipbekerStep());
+    if (zuipbekerPlacement === 'after' && !hasZuipbekerSegment) after.push(zuipbekerStep());
     steps.push(...before, ceremonyStep, ...after);
   } else if (tiebreakPlacement === 'before') {
     steps.push(...revealSteps);
@@ -212,9 +228,17 @@ export function segmentsFromTimeline(timeline: TimelineStep[], roundNames: Map<s
   let ceremonyZuipbeker: 'before' | 'after' | 'none' = 'none';
   for (let i = 0; i < timeline.length; i++) {
     const s = timeline[i];
-    if (isZuipbekerStep(s)) continue; // generated from ceremonyZuipbeker
+    // A zuipbeker step is generated from the ceremony placement, but keep a manually placed one.
+    if (isZuipbekerStep(s)) {
+      if (ceremonyZuipbeker === 'none') ceremonyZuipbeker = timeline.slice(0, i).some((x) => x.kind === 'ceremony') ? 'after' : 'before';
+      continue;
+    }
     const last = segments[segments.length - 1];
     if (s.kind === 'pause') { segments.push({ id: newStepId(), type: 'break', title: s.title, assetId: '', startPage: 0, endPage: 0, ...(s.message ? { message: s.message } : {}), ...(s.notes?.step ? { note: s.notes.step } : {}) }); continue; }
+    if (s.kind === 'black') { segments.push({ id: newStepId(), type: 'black', title: s.title, assetId: '', startPage: 0, endPage: 0, ...(s.notes?.step ? { note: s.notes.step } : {}) }); continue; }
+    if (s.kind === 'submission' && !s.roundId) { segments.push({ id: newStepId(), type: 'submission', title: s.title, assetId: '', startPage: 0, endPage: 0, message: s.message, ...(s.notes?.step ? { note: s.notes.step } : {}) }); continue; }
+    if (s.kind === 'standings' && !s.roundId && !isZuipbekerStep(s) && i === timeline.length - 1) { ending = 'standings'; continue; }
+    if (s.kind === 'standings' && !s.roundId && !isZuipbekerStep(s)) { segments.push({ id: newStepId(), type: 'standings', title: s.title, assetId: '', startPage: 0, endPage: 0, standingsMode: s.standingsMode ?? 'full', ...(s.notes?.step ? { note: s.notes.step } : {}) }); continue; }
     if (s.kind === 'pdf' && s.tiebreakReveal && s.assetId) {
       const next = timeline[i + 1];
       if (s.tiebreakReveal === 'question') {
@@ -231,7 +255,7 @@ export function segmentsFromTimeline(timeline: TimelineStep[], roundNames: Map<s
       segments.push({ id: newStepId(), type, ...(s.pageType ? { pageType: s.pageType } : {}), title: (s.kind === 'music' ? s.title.replace(/ · muziek$/, '') : s.title) || (s.roundId ? roundNames.get(s.roundId) ?? 'Ronde' : 'Dia’s'), assetId: s.assetId, startPage: start, endPage: end, roundId: s.roundId, audioAssetId: s.kind === 'music' ? s.audioAssetId : undefined, submission: false, standings: false });
     } else if (s.kind === 'submission' && last?.type === 'round') { last.submission = true; if (s.message) submissionText = s.message; }
     else if (s.kind === 'standings' && s.roundId && last?.type === 'round') { last.standings = true; last.standingsMode = s.standingsMode ?? 'full'; }
-    else if (s.kind === 'ceremony') { ending = 'ceremony'; const c = ceremonyConfigOf(s); ceremonyStart = c.start; ceremonyOrder = c.order; ceremonyPrizes = s.ceremonyPrizes ?? []; ceremonyTiebreak = s.ceremonyTiebreak ?? 'before'; ceremonyZuipbeker = s.ceremonyZuipbeker ?? 'none'; }
+    else if (s.kind === 'ceremony') { ending = 'ceremony'; const c = ceremonyConfigOf(s); ceremonyStart = c.start; ceremonyOrder = c.order; ceremonyPrizes = s.ceremonyPrizes ?? []; ceremonyTiebreak = s.ceremonyTiebreak ?? 'before'; if (s.ceremonyZuipbeker) ceremonyZuipbeker = s.ceremonyZuipbeker; }
     else if (s.kind === 'standings' && !s.roundId && i === timeline.length - 1) ending = 'standings';
   }
   return { segments, ending, ceremonyStart, ceremonyOrder, ceremonyPrizes, ceremonyTiebreak, ceremonyZuipbeker, submissionText };

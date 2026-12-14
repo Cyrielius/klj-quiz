@@ -1,26 +1,80 @@
+import { useLayoutEffect, useMemo, useRef } from 'react';
+import { Wine } from 'lucide-react';
+import { Confetti, Fireworks } from './CeremonyScreen';
+
 interface Row { table: number; name: string; total: number; largestOrder: number; orders: number }
 
-/** Full-screen order ranking ("zuipbeker"), in the same KLJ look as the quiz standings. */
-export default function ZuipbekerScreen({ title, rows, format }: { title: string; rows: Row[]; format: (n: number) => string }) {
-  const cols = rows.length > 12 ? 2 : 1;
-  const layoutRows = Math.max(1, Math.ceil(rows.length / cols));
-  return <section className="klj-screen klj-standings">
-    <span className="klj-circle" />
-    <div className="klj-head">
-      <small>KLJ QUIZ</small>
-      <h1>Zuipbeker</h1>
-      <span className="klj-bar" />
-      <p>{title}</p>
-    </div>
-    {rows.length
-      ? <ol className="klj-list" style={{ ['--rows' as string]: layoutRows, ['--cols' as string]: cols }}>
-        {rows.map((row, i) => <li key={`${row.table}-${row.name}`} className={`klj-row ${i === 0 ? 'is-first' : ''}`}>
-          <span className="klj-badge">{i + 1}</span>
-          <span className="klj-name">{row.name}{row.table ? ` · tafel ${row.table}` : ''}</span>
-          <span className="klj-pts">{format(row.total)}</span>
-        </li>)}
-      </ol>
-      : <div className="klj-empty">Nog geen bestellingen geteld.</div>}
-    <p className="klj-thanks">Proficiat aan de winnaar!</p>
+/**
+ * The zuipbeker reveal, deliberately shorter than the normal prize ceremony:
+ * title screen → third place → second place → winner. Places 4, 5, … are never shown.
+ * The winner gets the same confetti and fireworks as the quiz ceremony.
+ */
+export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPrize }: {
+  title: string;
+  rows: Row[];
+  format: (n: number) => string;
+  reveal?: number;
+  winnerPrize?: string;
+}) {
+  const top = rows.slice(0, 3);
+  const total = top.length;
+  // Older saves have no reveal index: show the finished top 3 instead of pretending it is a live reveal.
+  const k = typeof reveal === 'number' ? Math.max(0, Math.min(total, Math.floor(reveal))) : total;
+  const shown = useMemo(() => {
+    const set = new Set<number>();
+    // Worst place first: reveal 1 -> place 3, reveal 2 -> 3 + 2, reveal 3 -> 1 + 2 + 3.
+    for (let place = total + 1 - k; place <= total; place++) set.add(place);
+    return set;
+  }, [k, total]);
+  // The place that was just revealed gets the big card.
+  const fresh = k > 0 ? total + 1 - k : null;
+  const winnerShown = total > 0 && shown.has(1);
+  const caption = fresh === 1 ? 'De winnaar!' : fresh ? `Plaats ${fresh}` : '';
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  // A long team name or prize must never be cut off: shrink the whole card until it fits.
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = cardRef.current;
+      if (!el) return;
+      el.style.zoom = '1';
+      const available = el.clientHeight;
+      const needed = el.scrollHeight;
+      el.style.zoom = available > 0 && needed > available + 1 ? String(Math.max(0.4, available / needed)) : '1';
+    };
+    fit();
+    const timer = window.setTimeout(fit, 120);
+    window.addEventListener('resize', fit);
+    return () => { window.clearTimeout(timer); window.removeEventListener('resize', fit); };
+  }, [k, fresh, winnerPrize]);
+
+  return <section className={`ceremony cer2 zuipbeker-screen ${winnerShown ? 'ceremony-final' : ''}`}>
+    <div className="ceremony-glow" />
+    {winnerShown && <Confetti key={`zb-confetti-${k}`} />}
+    {winnerShown && <Fireworks key={`zb-fireworks-${k}`} />}
+    <div className="ceremony-head"><small>{(title || 'KLJ QUIZ').toUpperCase()}</small><h1>{k === 0 ? 'Zuipbeker' : 'De uitslag'}</h1></div>
+    {total === 0
+      ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>Nog geen bestellingen geteld.</p></div>
+      : k === 0
+        ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>En de top 3 van de zuipbeker is…</p></div>
+        : <div className="cer2-body">
+          <div className="cer2-table" style={{ gap: '0.9vh' }}>{Array.from({ length: total }, (_, i) => i + 1).map((place) => {
+            const row = top[place - 1];
+            const visible = shown.has(place);
+            return <div key={`${place}-${visible ? k : 'x'}`} className={`cer2-row place-${Math.min(place, 4)} ${visible ? 'is-visible' : 'is-hidden'} ${place === fresh ? 'is-new' : ''}`}>
+              <span className="cer2-place">{place}</span>
+              <strong className="cer2-name">{visible ? `${row.name}${row.table ? ` · tafel ${row.table}` : ''}` : ''}</strong>
+              <b className="cer2-points">{visible ? format(row.total) : ''}</b>
+            </div>;
+          })}</div>
+          <div className="cer2-stage">
+            {fresh !== null && <div key={`zb-stage-${k}`} ref={cardRef} className={`cer2-card anim-pop ${fresh === 1 ? 'is-winner' : ''}`}>
+              <small>{caption}</small>
+              <div className="cer2-bigplace">{fresh}</div>
+              <h2>{top[fresh - 1].name}</h2>
+              <div className="cer2-bigpoints">{format(top[fresh - 1].total)}</div>
+              {fresh === 1 && winnerPrize?.trim() && <div className="cer2-prize">{winnerPrize}</div>}
+            </div>}
+          </div>
+        </div>}
   </section>;
 }

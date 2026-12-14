@@ -12,7 +12,7 @@ export function normalizePositivePage(value: unknown, fallback = 1): number {
   return Math.max(1, Math.min(1_000_000, Math.floor(parsed)));
 }
 
-const SEGMENT_KINDS = new Set(['round', 'sponsor', 'slides', 'answers', 'tiebreakAnswer', 'break']);
+const SEGMENT_KINDS = new Set(['round', 'sponsor', 'slides', 'answers', 'tiebreakAnswer', 'break', 'black', 'standings', 'zuipbeker', 'submission']);
 
 export function normalizeTimeline(value: unknown): TimelineStep[] {
   if (!Array.isArray(value)) return [];

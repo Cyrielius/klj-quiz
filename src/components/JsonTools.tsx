@@ -93,6 +93,7 @@ export function JsonTools(p: Props) {
       <button className="btn btn-secondary btn-small" onClick={() => download(tab === 'pages' ? 'voorbeeld-pagina-indeling.json' : 'voorbeeld-spreekteksten.json', tab === 'pages' ? PAGES_EXAMPLE : NOTES_EXAMPLE)}><Download size={14} /> Voorbeeldbestand</button>
     </div>
     <textarea className="input json-box" spellCheck={false} placeholder={tab === 'pages' ? '{\n  "pages": [ { "page": 1, "type": "intro", "title": "KLJ Quiz" } ]\n}' : '{\n  "slides": [ { "slide": 1, "text": "Welkom!" } ]\n}'} value={text} onChange={(e) => { setText(e.target.value); setIssues(null); setDone(''); }} />
+    {tab === 'pages' && <details className="json-types"><summary>Welke types kan ik in “pages” gebruiken?</summary><ul>{PAGE_TYPES.map((t) => <li key={t}><code>{t}</code> — {PAGE_TYPE_HELP[t]}</li>)}</ul><p>Een <code>zuipbeker</code>, <code>standings</code>, <code>black</code> of <code>submission</code> heeft geen <code>page</code> nodig: die staat op haar plaats in de lijst.</p></details>}
     {tab === 'notes' && <label className="plan-check json-merge"><input type="checkbox" checked={mergeNotes} onChange={(e) => setMergeNotes(e.target.checked)} /> Alleen deze dia's wijzigen</label>}
     <div className="json-actions">
       <button className="btn btn-secondary" onClick={() => run(false)} disabled={!text.trim()}><Check size={15} /> Controleren</button>
@@ -112,10 +113,11 @@ function NotesEditor(p: Props) {
   const [onlyEmpty, setOnlyEmpty] = useState(false);
   const [pageNo, setPageNo] = useState(0);
   const pc = (id?: string) => (id ? p.pageCounts[id] || undefined : undefined);
-  const frames = useMemo(() => buildFrames(p.timeline, pc, 8), [p.timeline, p.pageCounts]);
+  const frames = useMemo(() => buildFrames(p.timeline, pc, 8, p.bundle.teams.length), [p.timeline, p.pageCounts, p.bundle.teams.length]);
   const rows = frames.map((f) => {
     const step = p.timeline[f.stepIndex]; const key = noteKey(f);
-    return { f, step, key, note: step.notes?.[key] ?? '', label: f.page != null ? `Dia ${f.page}` : f.reveal !== undefined ? (f.reveal === 0 ? 'Prijsuitreiking: start' : `Prijsuitreiking: onthulling ${f.reveal}`) : step.title };
+    const revealLabel = step.zuipbeker ? `Zuipbeker: ${f.reveal === 0 ? 'start' : `onthulling ${f.reveal}`}` : `Prijsuitreiking: ${f.reveal === 0 ? 'start' : `onthulling ${f.reveal}`}`;
+    return { f, step, key, note: step.notes?.[key] ?? '', label: f.page != null ? `Dia ${f.page}` : f.reveal !== undefined ? revealLabel : step.title };
   }).filter((r) => (!onlyEmpty || !r.note.trim()) && (!query.trim() || `${r.label} ${r.step.title} ${r.note}`.toLowerCase().includes(query.trim().toLowerCase())));
   const PER = 15; const pages = Math.max(1, Math.ceil(rows.length / PER)); const cur = Math.min(pageNo, pages - 1);
   const filled = frames.filter((f) => (p.timeline[f.stepIndex].notes?.[noteKey(f)] ?? '').trim()).length;

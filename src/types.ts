@@ -20,7 +20,7 @@ export interface TimelineStep {
   completed?: boolean;
   receivedTeamIds?: string[];
   /** What kind of slides this is, used by the planner only. */
-  segment?: 'round' | 'sponsor' | 'slides' | 'answers' | 'tiebreakAnswer' | 'break';
+  segment?: 'round' | 'sponsor' | 'slides' | 'answers' | 'tiebreakAnswer' | 'break' | 'black' | 'standings' | 'zuipbeker' | 'submission';
   /** The page type from the JSON layout (intro, interlude, outro, …), kept so an export gives the same file back. */
   pageType?: string;
   /** What the quizmaster has to say, per page (key = page number) or per reveal in a ceremony (key = r0, r1, …); 'step' for steps without pages. Only the host sees this. */
@@ -62,6 +62,8 @@ export interface ZuipbekerData {
   includeProductIds?: string[];
   includeNames?: string[];
   tables?: Record<string, ZuipbekerTable>;
+  /** What the winner gets. Shown on the top-3 reveal; may stay empty. */
+  winnerPrize?: string;
 }
 export interface QuizEvent {
   id: string; name: string; quiz_date: string | null; expected_teams: number;

@@ -125,7 +125,7 @@ export const NOTES_EXAMPLE = JSON.stringify({
 
 // ======================= Page layout =======================
 
-export const PAGE_TYPES = ['intro', 'cover', 'slides', 'round_intro', 'question', 'image', 'answer', 'interlude', 'outro', 'sponsor', 'break', 'tiebreak_question', 'tiebreak_answer'] as const;
+export const PAGE_TYPES = ['intro', 'cover', 'slides', 'round_intro', 'question', 'image', 'answer', 'interlude', 'outro', 'sponsor', 'break', 'tiebreak_question', 'tiebreak_answer', 'zuipbeker', 'standings', 'black', 'submission'] as const;
 export type PageType = typeof PAGE_TYPES[number];
 export const PAGE_TYPE_HELP: Record<PageType, string> = {
   intro: 'cover of openingsdia', cover: 'zelfde als intro', slides: 'gewone dia (welkom, uitleg, spelregels)', round_intro: 'dia die een ronde aankondigt (met "round")',
@@ -133,6 +133,9 @@ export const PAGE_TYPE_HELP: Record<PageType, string> = {
   interlude: 'tussenpagina', outro: 'afsluiter', sponsor: 'sponsorpagina',
   break: 'pauze: GEEN paginanummer nodig. Staat precies waar je ze in de lijst zet (of na pagina N met "after_page"), ook midden in een ronde. Geen vraag, geen indienmoment',
   tiebreak_question: 'de schiftingsvraag: wordt NIET in een ronde getoond, enkel vlak voor de prijsuitreiking', tiebreak_answer: 'het antwoord op de schiftingsvraag: enkel vlak voor de prijsuitreiking, één klik na de vraag',
+  zuipbeker: 'de zuipbeker top 3: GEEN paginanummer nodig. Onthult derde, tweede en winnaar, nooit alle plaatsen',
+  standings: 'tussenstand: GEEN paginanummer nodig. Zet "mode" op order, top3, hidden of full',
+  black: 'zwart scherm: GEEN paginanummer nodig', submission: 'indienmoment: GEEN paginanummer nodig. Zet de tekst in "message"',
 };
 export interface PagesSettings { submission: boolean; submissionText: string; standingsAfterRounds: number[]; standingsMode: StandingsMode; ending: EndingKind }
 export interface PagesParse extends Issues { segments: Segment[]; settings: PagesSettings; notes: NoteEntry[]; pageTypes: Map<string, PageType> }
@@ -141,6 +144,8 @@ const STANDINGS_IDS: StandingsMode[] = ['order', 'top3', 'hidden', 'full'];
 const DEFAULT_TITLE: Partial<Record<PageType, string>> = { intro: 'Cover', cover: 'Cover', interlude: 'Tussenpagina', outro: 'Afsluiter', sponsor: 'Sponsor', slides: 'Dia’s', image: 'Afbeelding', break: 'Pauze' };
 /** Page types that are shown in the flow as a block of their own, never part of a round. */
 const SPECIAL_TYPES: PageType[] = ['tiebreak_question', 'tiebreak_answer'];
+/** Page types that need no PDF page: they are a full screen of their own. */
+const NO_PAGE_PAGE_TYPES: PageType[] = ['break', 'black', 'standings', 'zuipbeker', 'submission'];
 
 export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string | undefined, rounds: Round[]): PagesParse {
   const errors: string[] = []; const warnings: string[] = [];
@@ -159,20 +164,40 @@ export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string
   const topFile = isObj(value) ? value.file : undefined;
   const roundByNumber = new Map(rounds.map((r) => [r.round_order, r]));
   const seen = new Map<string, number>();
-  type P = { asset: string; page: number; type: PageType; title?: string; round?: number; question?: number; note?: string; message?: string; afterPage?: number };
+  type P = { asset: string; page: number; type: PageType; title?: string; round?: number; question?: number; note?: string; message?: string; afterPage?: number; mode?: StandingsMode };
   const pages: P[] = [];
   list.forEach((item, idx) => {
     const label = `Item ${idx + 1}`;
     if (!isObj(item)) { errors.push(`${label}: dit moet een object zijn met "page" en "type".`); return; }
-    if (item.type === 'break') {
-      // A break is not a PDF page: no number needed, nothing is used up, and it can never collide with a real page.
-      for (const f of ['title', 'message', 'note'] as const) if (item[f] != null && typeof item[f] !== 'string') { errors.push(`${label} (pauze): "${f}" moet tekst zijn.`); return; }
-      const after = item.after_page ?? item.afterPage;
-      const afterPage = after == null ? undefined : asInt(after);
-      if (after != null && (afterPage === null || afterPage === undefined || afterPage < 1)) { errors.push(`${label} (pauze): "after_page" moet een paginanummer zijn.`); return; }
-      if (item.page != null) warnings.push(`${label} (pauze): "page" wordt bij een pauze genegeerd. De pauze staat op haar plaats in de lijst; gebruik "after_page" om ze na een bepaalde pagina te zetten.`);
+    if (NO_PAGE_PAGE_TYPES.includes(item.type as PageType)) {
+      // These screens are not a PDF page: no number needed, nothing is used up, and they can never collide with a real page.
+      const kind = item.type as PageType;
+      const nameNl = kind === 'break' ? 'pauze' : kind === 'black' ? 'zwart scherm' : kind === 'standings' ? 'tussenstand' : kind === 'zuipbeker' ? 'zuipbeker' : 'indienmoment';
+      for (const f of ['title', 'message', 'note', 'text', 'mode'] as const) if (item[f] != null && typeof item[f] !== 'string') { errors.push(`${label} (${nameNl}): "${f}" moet tekst zijn.`); return; }
+      let afterPage: number | undefined;
+      if (kind === 'break') {
+        const after = item.after_page ?? item.afterPage;
+        afterPage = after == null ? undefined : asInt(after) ?? undefined;
+        if (after != null && (!afterPage || afterPage < 1)) { errors.push(`${label} (pauze): "after_page" moet een paginanummer zijn.`); return; }
+        if (item.page != null) warnings.push(`${label} (pauze): "page" wordt bij een pauze genegeerd. De pauze staat op haar plaats in de lijst; gebruik "after_page" om ze na een bepaalde pagina te zetten.`);
+      } else if (item.page != null) {
+        warnings.push(`${label} (${nameNl}): "page" wordt genegeerd; deze stap staat op haar plaats in de lijst.`);
+      }
+      let mode: StandingsMode | undefined;
+      if (kind === 'standings') {
+        const raw = item.mode ?? item.standingsMode;
+        if (raw != null && typeof raw === 'string') {
+          if (!STANDINGS_IDS.includes(raw as StandingsMode)) { errors.push(`${label} (tussenstand): mode “${raw}” is onbekend. Kies uit: ${STANDINGS_IDS.join(', ')}.`); return; }
+          mode = raw as StandingsMode;
+        }
+      }
       const t = typeof item.title === 'string' && item.title.trim() ? item.title.trim() : undefined;
-      pages.push({ asset: '', page: 0, type: 'break', title: t, message: typeof item.message === 'string' && item.message.trim() ? item.message.trim() : undefined, note: typeof item.note === 'string' ? item.note : typeof item.text === 'string' ? item.text : undefined, afterPage: afterPage ?? undefined });
+      pages.push({
+        asset: '', page: 0, type: kind, title: t,
+        message: typeof item.message === 'string' && item.message.trim() ? item.message.trim() : undefined,
+        note: typeof item.note === 'string' ? item.note : typeof item.text === 'string' ? item.text : undefined,
+        afterPage, mode,
+      });
       return;
     }
     const n = asInt(item.page);
@@ -216,9 +241,14 @@ export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string
   const roundTitle = new Map<number, string>(); // own name of a round (from its round_intro), reused when a break splits the round
   let lastKey = ''; let last: Segment | undefined;
   for (const p of pages) {
-    if (p.type === 'break') {
-      segments.push({ id: newStepId(), type: 'break', title: p.title || 'Pauze', assetId: '', startPage: 0, endPage: 0, ...(p.message || p.title ? { message: p.message ?? p.title!.toUpperCase() } : {}), ...(p.note?.trim() ? { note: p.note } : {}) });
-      last = undefined; lastKey = ''; // nothing merges across a break
+    if (p.type === 'break' || p.type === 'black' || p.type === 'standings' || p.type === 'zuipbeker' || p.type === 'submission') {
+      const note = p.note?.trim() ? { note: p.note } : {};
+      if (p.type === 'break') segments.push({ id: newStepId(), type: 'break', title: p.title || 'Pauze', assetId: '', startPage: 0, endPage: 0, ...(p.message || p.title ? { message: p.message ?? p.title!.toUpperCase() } : {}), ...note });
+      else if (p.type === 'black') segments.push({ id: newStepId(), type: 'black', title: p.title || 'Zwart scherm', assetId: '', startPage: 0, endPage: 0, ...note });
+      else if (p.type === 'submission') segments.push({ id: newStepId(), type: 'submission', title: p.title || 'Indienmoment', assetId: '', startPage: 0, endPage: 0, message: p.message ?? settings.submissionText, ...note });
+      else if (p.type === 'standings') segments.push({ id: newStepId(), type: 'standings', title: p.title || 'Tussenstand', assetId: '', startPage: 0, endPage: 0, standingsMode: p.mode ?? 'full', ...note });
+      else segments.push({ id: newStepId(), type: 'zuipbeker', title: p.title || 'Zuipbeker', assetId: '', startPage: 0, endPage: 0, ...note });
+      last = undefined; lastKey = ''; // nothing merges across a screen of its own
       continue;
     }
     pageTypes.set(`${p.asset}|${p.page}`, p.type);
@@ -279,8 +309,18 @@ export function exportPages(timeline: TimelineStep[], pdfs: PdfRef[], rounds: Ro
   const counters = new Map<number, number>();
   const introSeen = new Set<string>();
   const defaultTitle = (type: string) => DEFAULT_TITLE[type as PageType];
-  for (const s of timeline) {
-    if (s.kind === 'pause') { rows.push({ type: 'break', title: s.title, ...(s.message ? { message: s.message } : {}), ...(s.notes?.step ? { note: s.notes.step } : {}) }); continue; }
+  const lastContentIndex = timeline.reduce((acc, x, i) => (x.kind !== 'sponsors' ? i : acc), -1);
+  for (const [sIndex, s] of timeline.entries()) {
+    const stepNote = s.notes?.step ? { note: s.notes.step } : {};
+    if (s.kind === 'pause') { rows.push({ type: 'break', title: s.title, ...(s.message ? { message: s.message } : {}), ...stepNote }); continue; }
+    if (s.kind === 'black') { rows.push({ type: 'black', title: s.title, ...stepNote }); continue; }
+    if (s.kind === 'submission' && !s.roundId) { rows.push({ type: 'submission', title: s.title, ...(s.message ? { message: s.message } : {}), ...stepNote }); continue; }
+    if (s.kind === 'standings' && s.zuipbeker) { rows.push({ type: 'zuipbeker', title: s.title, ...stepNote }); continue; }
+    if (s.kind === 'standings' && !s.roundId) {
+      if (sIndex === lastContentIndex) continue; // the ending is represented by settings.ending
+      rows.push({ type: 'standings', title: s.title, mode: s.standingsMode ?? 'full', ...stepNote });
+      continue;
+    }
     const r = stepPageRange(s, pageCount); if (!r || !s.assetId || s.kind === 'sponsors') continue;
     for (let p = r.start; p <= r.end; p++) {
       const base: Record<string, unknown> = { ...(single ? {} : { file: name(s.assetId) }), page: p };
@@ -298,7 +338,9 @@ export function exportPages(timeline: TimelineStep[], pdfs: PdfRef[], rounds: Ro
     }
   }
   const sub = timeline.find((s) => s.kind === 'submission');
-  return JSON.stringify({ ...(single && files.size ? { file: name([...files][0]) } : {}), settings: { submission: Boolean(sub), submissionText: sub?.message ?? 'NU INDIENEN AUB', standingsAfterRounds: [...new Set(timeline.filter((s) => s.kind === 'standings' && s.roundId).map((s) => roundNo(s.roundId)).filter(Boolean))], standingsMode: 'order', ending: timeline.some((s) => s.kind === 'ceremony') ? 'ceremony' : timeline.some((s) => s.kind === 'standings' && !s.roundId) ? 'standings' : 'none' }, pages: rows }, null, 2);
+  const lastContent = timeline[lastContentIndex];
+  const ending: EndingKind = timeline.some((s) => s.kind === 'ceremony') ? 'ceremony' : lastContent?.kind === 'standings' && !lastContent.roundId && !lastContent.zuipbeker ? 'standings' : 'none';
+  return JSON.stringify({ ...(single && files.size ? { file: name([...files][0]) } : {}), settings: { submission: Boolean(sub), submissionText: sub?.message ?? 'NU INDIENEN AUB', standingsAfterRounds: [...new Set(timeline.filter((s) => s.kind === 'standings' && s.roundId).map((s) => roundNo(s.roundId)).filter(Boolean))], standingsMode: 'order', ending }, pages: rows }, null, 2);
 }
 
 export const PAGES_EXAMPLE = JSON.stringify({
@@ -316,5 +358,6 @@ export const PAGES_EXAMPLE = JSON.stringify({
     { page: 9, type: 'answer', round: 1 },
     { page: 10, type: 'tiebreak_question', title: 'Schiftingsvraag' },
     { page: 11, type: 'tiebreak_answer', title: 'Het antwoord op de schiftingsvraag' },
+    { type: 'zuipbeker', title: 'Zuipbeker (top 3)' },
   ],
 }, null, 2);

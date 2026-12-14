@@ -33,6 +33,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
+  const [prizeDraft, setPrizeDraft] = useState(stored.winnerPrize ?? '');
 
   const rows = useMemo(() => zuipbekerRanking(bundle.teams, data), [bundle.teams, data]);
   const linked = Boolean(session?.id);
@@ -117,7 +118,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
         const orders = await fetchOrderRows(savedCode);
         if (cancelled) return;
         const tables = computeZuipbekerTables(orders, ids);
-        const next = buildZuipbekerData({}, tables, {
+        const next = buildZuipbekerData(stored, tables, {
           enabled: isZuipbeker,
           orderSessionId: savedId,
           orderSessionCode: stored.orderSessionCode,
@@ -171,6 +172,16 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
     onShow(rows, title);
   };
 
+  const commitPrize = async () => {
+    const nextPrize = prizeDraft.trim();
+    if ((data.winnerPrize ?? '') === nextPrize) return;
+    const next: ZuipbekerData = { ...data, winnerPrize: nextPrize || undefined };
+    setData(next);
+    const ok = await onSave(next);
+    if (!ok) setError('De prijs voor de winnaar kon niet worden opgeslagen.');
+    else setMessage('Prijs voor de winnaar opgeslagen.');
+  };
+
   const drinks = products.filter((p) => p.station !== 'food');
   const food = products.filter((p) => p.station === 'food');
   const savedSelection = data.includeProductIds ?? [];
@@ -195,6 +206,20 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
           ? 'De zuipbekerstand komt als aparte stap in het draaiboek te staan.'
           : 'Je kan de zuipbeker ook altijd manueel tonen met “Toon op beamer”.'}</small>
       </label> : <p className="subtle-label zuipbeker-placement-hint">Voeg eerst een prijsuitreiking toe om de zuipbeker automatisch in het draaiboek te zetten.</p>}
+    </section>
+    <section className="panel zuipbeker-prize">
+      <div className="panel-heading"><div><h2><Trophy size={19} /> Prijs voor de winnaar</h2></div></div>
+      <label className="plan-wide">Wat wint de winnaar?
+        <input
+          className="input"
+          value={prizeDraft}
+          placeholder="bv. een gevulde bierpul en eeuwige roem"
+          onChange={(e) => setPrizeDraft(e.target.value)}
+          onBlur={() => void commitPrize()}
+          onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
+        />
+        <small className="subtle-label">Dit verschijnt op de winnaarskaart van de zuipbeker. Laat leeg om geen prijs te tonen.</small>
+      </label>
     </section>
     <section className="panel zuipbeker-intro">
       <div className="panel-heading"><div><h2><Wine size={19} /> Wie heeft het meest besteed?</h2></div>{data.syncedAt && <span className="subtle-label">Laatst bijgewerkt: {new Date(data.syncedAt).toLocaleString('nl-BE')}</span>}</div>

@@ -156,4 +156,27 @@ for (const spec of [
   ok(parseNotesJson({ slides: [{ slide: 2, text: 'Het antwoord is 516 hoor' }] }, t.pdfs, 'A', ['516']).warnings.some((w) => w.includes('516')), 'waarschuwing bij verklapt schiftingsantwoord');
   ok(checkTimeline(reloaded, () => null, t.pc).length === 0, 'het gegenereerde draaiboek heeft geen controleproblemen');
 }
+// ---- 6: schermen zonder PDF-pagina (zuipbeker, tussenstand, zwart, indienmoment)
+{ const pdfs = [{ id: 'A', name: 'q.pdf', pages: 6 }]; const rounds = [mk(1)];
+  const r = parsePagesJson({ pages: [
+    { page: 1, type: 'intro', title: 'Start' },
+    { type: 'zuipbeker', title: 'Zuipbeker top 3' },
+    { type: 'standings', title: 'Tussenstand', mode: 'top3' },
+    { type: 'black', title: 'Even weg' },
+    { type: 'submission', title: 'Indienen', message: 'NU AUB' },
+    { page: 2, type: 'slides', title: 'Einde' },
+  ] }, pdfs, 'A', rounds);
+  ok(r.errors.length === 0, 'JSON met zuipbeker en schermtypes zonder pagina is geldig: ' + r.errors.join('|'));
+  const st = buildTimelineFromSegments(r.segments, { ...OPT, ending: 'none' });
+  ok(st.some((s) => s.kind === 'standings' && s.zuipbeker === true), 'zuipbeker uit JSON wordt een zuipbekerstap');
+  ok(st.some((s) => s.kind === 'standings' && !s.zuipbeker && s.standingsMode === 'top3'), 'tussenstand uit JSON bewaart de modus');
+  ok(st.some((s) => s.kind === 'black'), 'zwart scherm uit JSON wordt een stap');
+  ok(st.some((s) => s.kind === 'submission' && s.message === 'NU AUB'), 'indienmoment uit JSON bewaart de tekst');
+  const ex = exportPages(st, pdfs, rounds, () => 6);
+  const again = parsePagesJson(parseJsonText(ex).value, pdfs, 'A', rounds);
+  ok(again.errors.length === 0, 'export met schermtypes is opnieuw geldig: ' + again.errors.join('|'));
+  const st2 = buildTimelineFromSegments(again.segments, { ...OPT, ending: 'none' });
+  ok(st2.some((s) => s.kind === 'standings' && s.zuipbeker === true) && st2.some((s) => s.kind === 'black') && st2.some((s) => s.kind === 'submission'), 'schermtypes overleven exporteren en importeren');
+  ok(parsePagesJson({ pages: [{ type: 'standings', title: 'T', mode: 'fout' }] }, pdfs, 'A', rounds).errors.some((e) => e.includes('mode')), 'ongeldige tussenstandmodus wordt gemeld');
+}
 console.log(fails ? `\n${fails} test(s) mislukt` : '\nAlle tests geslaagd'); process.exit(fails ? 1 : 0);

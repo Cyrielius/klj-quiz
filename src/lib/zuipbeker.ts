@@ -126,14 +126,23 @@ export function zuipbekerRanking(teams: Team[], data: ZuipbekerData | null | und
 
 const PREFIX = 'zuipbeker:';
 
-export function encodeZuipbeker(message: { title: string; rows: ZuipbekerRow[] }): string {
+export interface ZuipbekerMessage {
+  title: string;
+  rows: ZuipbekerRow[];
+  /** 0 = title screen, 1 = third place, 2 = second place, 3 = winner. Omit for the full list. */
+  reveal?: number;
+  /** What the winner gets, shown on the winner card. */
+  winnerPrize?: string;
+}
+
+export function encodeZuipbeker(message: ZuipbekerMessage): string {
   return PREFIX + JSON.stringify(message);
 }
 
-export function parseZuipbeker(message: string | null | undefined): { title: string; rows: ZuipbekerRow[] } | null {
+export function parseZuipbeker(message: string | null | undefined): ZuipbekerMessage | null {
   if (!message || !message.startsWith(PREFIX)) return null;
   try {
-    const parsed = JSON.parse(message.slice(PREFIX.length)) as { title?: unknown; rows?: unknown };
+    const parsed = JSON.parse(message.slice(PREFIX.length)) as { title?: unknown; rows?: unknown; reveal?: unknown; winnerPrize?: unknown };
     if (!Array.isArray(parsed.rows)) return null;
     const rows = parsed.rows
       .filter((row): row is ZuipbekerRow => Boolean(row) && typeof row === 'object')
@@ -144,7 +153,13 @@ export function parseZuipbeker(message: string | null | undefined): { title: str
         largestOrder: Number(row.largestOrder) || 0,
         orders: Number(row.orders) || 0,
       }));
-    return { title: typeof parsed.title === 'string' ? parsed.title : 'Zuipbeker', rows };
+    const reveal = Number(parsed.reveal);
+    return {
+      title: typeof parsed.title === 'string' ? parsed.title : 'Zuipbeker',
+      rows,
+      ...(Number.isInteger(reveal) && reveal >= 0 ? { reveal } : {}),
+      ...(typeof parsed.winnerPrize === 'string' && parsed.winnerPrize.trim() ? { winnerPrize: parsed.winnerPrize.trim() } : {}),
+    };
   } catch {
     return null;
   }

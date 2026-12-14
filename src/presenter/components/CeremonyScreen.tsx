@@ -25,7 +25,7 @@ function CountUp({ value, format, delay = 0 }: { value: number; format: (n: numb
 
 const COLORS = ['#ffffff', '#1b1b1b', '#ffffff', '#7ac143', '#ffd0cd'];
 
-function Confetti() {
+export function Confetti() {
   const pieces = useMemo(() => Array.from({ length: 90 }, (_, i) => ({
     left: Math.random() * 100, delay: Math.random() * 1.8, dur: 3.2 + Math.random() * 2.8, size: 8 + Math.random() * 10,
     color: COLORS[i % 5], rot: Math.random() * 360, drift: (Math.random() - 0.5) * 240,
@@ -33,7 +33,7 @@ function Confetti() {
   return <div className="confetti" aria-hidden="true">{pieces.map((p, i) => <span key={i} style={{ left: `${p.left}%`, width: p.size, height: p.size * 0.45, background: p.color, animationDelay: `${p.delay}s`, animationDuration: `${p.dur}s`, transform: `rotate(${p.rot}deg)`, ['--drift' as string]: `${p.drift}px` }} />)}</div>;
 }
 
-function Fireworks() {
+export function Fireworks() {
   const bursts = useMemo(() => Array.from({ length: 7 }, (_, b) => ({
     x: 12 + Math.random() * 76, y: 15 + Math.random() * 45, delay: b * 0.45 + Math.random() * 0.3, color: COLORS[b % 5],
     sparks: Array.from({ length: 26 }, (_, i) => { const a = (i / 26) * Math.PI * 2; const d = 90 + Math.random() * 110; return { dx: Math.cos(a) * d, dy: Math.sin(a) * d }; }),
@@ -139,13 +139,13 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
           <h2>{tiebreak?.name ?? 'Nog geen winnaar'}</h2>
           <div className="cer2-tiebreak-sub">{tiebreak?.guess != null ? <>Gokte <b>{format(tiebreak.guess)}</b></> : 'Vul de antwoorden in bij de schiftingsvraag'}</div>
           <div className="cer2-tiebreak-answer"><small>Het juiste antwoord</small><b>{answer != null ? format(answer) : 'Nog niet ingevuld'}</b></div>
-          {prize?.hasPrize && <div className="cer2-prize"><Gift size={17} /> {prize.prize}</div>}
+          {prize?.hasPrize && <div className="cer2-prize">{prize.prize}</div>}
         </div> : focusTeam && <div key={`stage-${k}`} ref={cardRef} className={`cer2-card anim-${anim} ${focus === 1 ? 'is-winner' : ''}`}>
           <small>{caption}</small>
           <div className="cer2-bigplace">{focus}</div>
           <h2>{focusTeam.name}</h2>
           <div className="cer2-bigpoints"><CountUp value={focusTeam.points} format={format} delay={300} /> <small>pt</small></div>
-          {prize?.hasPrize && <div className="cer2-prize"><Gift size={17} /> {prize.prize}</div>}
+          {prize?.hasPrize && <div className="cer2-prize">{prize.prize}</div>}
         </div>}
       </div>
     </div>}

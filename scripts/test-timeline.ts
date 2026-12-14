@@ -8,7 +8,7 @@ import { isValidPointsInput, isValidPointsValue } from '../src/lib/pointsInput';
 import { rankTeams, tiebreakAnswer, tiebreakWinner, isTiebreakRound, tiebreakDescription } from '../src/lib/tiebreak';
 import { encodeSponsors, parseSponsors, sponsorPage, parseStandings, encodeStandings } from '../src/lib/sponsors';
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
-import { computeZuipbekerTables } from '../src/lib/zuipbeker';
+import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker } from '../src/lib/zuipbeker';
 import { animationFor, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
@@ -303,6 +303,58 @@ test('zuipbeker: niets aangevinkt betekent niets meetellen', () => {
   ];
   assert.equal(computeZuipbekerTables(orders, [])['3'], undefined);
   assert.equal(computeZuipbekerTables(orders)['3'].total, 6);
+});
+
+test('zuipbeker: enkel de top 3 krijgt onthullingsframes', () => {
+  const steps: TimelineStep[] = [
+    { id: 'zb', kind: 'standings', title: 'Zuipbeker', standingsMode: 'full', zuipbeker: true },
+    { id: 'st', kind: 'standings', title: 'Tussenstand', standingsMode: 'full' },
+  ];
+  const frames = buildFrames(steps, () => undefined, 10);
+  const zb = frames.filter((f) => f.stepIndex === 0);
+  assert.deepEqual(zb.map((f) => f.reveal), [0, 1, 2, 3]);
+  assert.equal(zb.length, 4);
+  // The normal standings step stays one frame, it must not grow reveal frames.
+  assert.equal(frames.filter((f) => f.stepIndex === 1).length, 1);
+  // current_slide_index = reveal + 1 maps back to the right frame.
+  assert.equal(findFrameIndex(frames, 0, 1), 0);
+  assert.equal(findFrameIndex(frames, 0, 4), 3);
+});
+
+test('zuipbeker: minder dan 3 teams geeft geen lege onthullingen', () => {
+  const steps: TimelineStep[] = [{ id: 'zb', kind: 'standings', title: 'Zuipbeker', zuipbeker: true }];
+  const frames = buildFrames(steps, () => undefined, 2);
+  assert.deepEqual(frames.map((f) => f.reveal), [0, 1, 2]);
+});
+
+test('zuipbeker: JSON-bericht bewaart onthulling en prijs, oud bericht blijft werken', () => {
+  const msg = encodeZuipbeker({ title: 'Zuipbeker', rows: [{ table: 1, name: 'A', total: 10, largestOrder: 4, orders: 2 }], reveal: 2, winnerPrize: 'Een beker' });
+  const parsed = parseZuipbeker(msg);
+  assert.equal(parsed?.reveal, 2);
+  assert.equal(parsed?.winnerPrize, 'Een beker');
+  const legacy = parseZuipbeker('zuipbeker:' + JSON.stringify({ title: 'Zuipbeker', rows: [] }));
+  assert.equal(legacy?.reveal, undefined);
+  assert.equal(legacy?.winnerPrize, undefined);
+});
+
+test('zuipbeker: segment komt als stap in het draaiboek en blijft bij heropbouwen bewaard', () => {
+  const steps = buildTimelineFromSegments([
+    { id: 'z', type: 'zuipbeker', title: 'Zuipbeker', assetId: '', startPage: 0, endPage: 0 },
+    { id: 'c', type: 'slides', title: 'Einde', assetId: 'A', startPage: 1, endPage: 1 },
+  ], { submissionText: 'NU INDIENEN AUB', ending: 'none', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] });
+  assert.ok(steps.some((s) => s.kind === 'standings' && s.zuipbeker === true));
+  // A zuipbeker before the ceremony is remembered as "before" for the planner.
+  const withCeremony = buildTimelineFromSegments([
+    { id: 'z', type: 'zuipbeker', title: 'Zuipbeker', assetId: '', startPage: 0, endPage: 0 },
+    { id: 'c', type: 'slides', title: 'Einde', assetId: 'A', startPage: 1, endPage: 1 },
+  ], { submissionText: 'NU INDIENEN AUB', ending: 'ceremony', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] });
+  assert.equal(segmentsFromTimeline(withCeremony, new Map()).ceremonyZuipbeker, 'before');
+  // A manually added zuipbeker row plus the ceremony placement must not create two steps.
+  const twice = buildTimelineFromSegments([
+    { id: 'z', type: 'zuipbeker', title: 'Zuipbeker', assetId: '', startPage: 0, endPage: 0 },
+    { id: 'c', type: 'slides', title: 'Einde', assetId: 'A', startPage: 1, endPage: 1 },
+  ], { submissionText: 'NU INDIENEN AUB', ending: 'ceremony', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [], ceremonyZuipbeker: 'before' });
+  assert.equal(twice.filter((s) => s.kind === 'standings' && s.zuipbeker === true).length, 1);
 });
 
 console.log(`\n${passed} tests geslaagd`);
