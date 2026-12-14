@@ -357,4 +357,15 @@ test('zuipbeker: segment komt als stap in het draaiboek en blijft bij heropbouwe
   assert.equal(twice.filter((s) => s.kind === 'standings' && s.zuipbeker === true).length, 1);
 });
 
+test('zuipbeker zonder prijsuitreiking overleeft de indeling opnieuw opslaan', () => {
+  const steps: TimelineStep[] = [
+    { id: 'z', kind: 'standings', title: 'Zuipbeker', standingsMode: 'full', zuipbeker: true },
+  ];
+  const back = segmentsFromTimeline(steps, new Map());
+  assert.ok(back.segments.some((s) => s.type === 'zuipbeker'));
+  assert.equal(back.ceremonyZuipbeker, 'none');
+  const again = buildTimelineFromSegments(back.segments, { submissionText: 'NU INDIENEN AUB', ending: 'none', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [], ceremonyZuipbeker: back.ceremonyZuipbeker });
+  assert.deepEqual(again.filter((s) => s.zuipbeker).map((s) => s.title), ['Zuipbeker']);
+});
+
 console.log(`\n${passed} tests geslaagd`);

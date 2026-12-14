@@ -137,7 +137,7 @@ export function PlanView(props: Props) {
         <button className="btn btn-secondary btn-small" onClick={() => add('submission')}><Plus size={13} /> Indienmoment</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('music')} disabled={!audios.length} title={audios.length ? '' : 'Upload eerst muziek'}><Plus size={13} /> Muziek</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('standings')}><Plus size={13} /> Tussenstand</button>
-        <button className="btn btn-secondary btn-small" onClick={addZuipbeker}><Plus size={13} /> Zuipbeker</button>
+        <button className="btn btn-secondary btn-small" onClick={addZuipbeker} disabled={timeline.some((s) => s.kind === 'standings' && s.zuipbeker)} title={timeline.some((s) => s.kind === 'standings' && s.zuipbeker) ? 'Er staat al een zuipbeker-stap in het draaiboek' : ''}><Plus size={13} /> Zuipbeker</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('ceremony')}><Plus size={13} /> Prijsuitreiking</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('pause')}><Plus size={13} /> Pauze</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('black')}><Plus size={13} /> Zwart scherm</button>

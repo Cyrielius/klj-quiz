@@ -230,7 +230,13 @@ export function segmentsFromTimeline(timeline: TimelineStep[], roundNames: Map<s
     const s = timeline[i];
     // A zuipbeker step is generated from the ceremony placement, but keep a manually placed one.
     if (isZuipbekerStep(s)) {
-      if (ceremonyZuipbeker === 'none') ceremonyZuipbeker = timeline.slice(0, i).some((x) => x.kind === 'ceremony') ? 'after' : 'before';
+      if (timeline.some((x) => x.kind === 'ceremony')) {
+        // With a ceremony the placement select owns it; do not show it twice.
+        if (ceremonyZuipbeker === 'none') ceremonyZuipbeker = timeline.slice(0, i).some((x) => x.kind === 'ceremony') ? 'after' : 'before';
+      } else {
+        // No ceremony to hang it on: keep the step as a real row so saving keeps it.
+        segments.push({ id: newStepId(), type: 'zuipbeker', title: s.title, assetId: '', startPage: 0, endPage: 0, ...(s.notes?.step ? { note: s.notes.step } : {}) });
+      }
       continue;
     }
     const last = segments[segments.length - 1];
