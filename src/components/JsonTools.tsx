@@ -1,13 +1,21 @@
 import { useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Check, Download, FileJson, FileUp, MessageSquareText, Search, Upload } from 'lucide-react';
-import type { Bundle, TimelineStep } from '../types';
-import { NOTES_EXAMPLE, PAGES_EXAMPLE, PAGE_TYPES, PAGE_TYPE_HELP, applyNotes, exportNotes, exportPages, parseJsonText, parseNotesJson, parsePagesJson } from '../lib/importExport';
-import type { Issues, NoteEntry, PdfRef } from '../lib/importExport';
-import { applyCollectedNotes, buildFrames, buildTimelineFromSegments, collectNotes, inheritCeremonyState, noteKey, stepPageRange, withNote } from '../lib/timeline';
+import type { Bundle, Round, TimelineStep } from '../types';
+import { NOTES_EXAMPLE, PAGES_EXAMPLE, PAGE_TYPES, PAGE_TYPE_HELP, applyNotes, bindRoundIds, exportNotes, exportPages, parseJsonText, parseNotesJson, parsePagesJson } from '../lib/importExport';
+import type { Issues, ParsedRoundSpec, PdfRef } from '../lib/importExport';
+import { applyCollectedNotes, buildFrames, buildTimelineFromSegments, collectNotes, inheritCeremonyState, noteKey, withNote } from '../lib/timeline';
 import { isPdfAsset } from '../lib/helpers';
 import { useConfirm } from './ConfirmDialog';
 
-interface Props { bundle: Bundle; pageCounts: Record<string, number>; timeline: TimelineStep[]; currentStepIndex: number; busy: boolean; onChange: (timeline: TimelineStep[], cursor: number) => void }
+interface Props {
+  bundle: Bundle;
+  pageCounts: Record<string, number>;
+  timeline: TimelineStep[];
+  currentStepIndex: number;
+  busy: boolean;
+  onChange: (timeline: TimelineStep[], cursor: number) => void;
+  onEnsureRounds?: (rounds: ParsedRoundSpec[]) => Promise<Round[]>;
+}
 
 function download(name: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: 'application/json;charset=utf-8' }));
@@ -53,10 +61,19 @@ export function JsonTools(p: Props) {
       return;
     }
     const r = parsePagesJson(parsed.value, pdfs, defaultId, rounds);
-    if (r.errors.length || !apply) { setIssues({ ...r, summary: r.errors.length ? undefined : `${r.segments.length} blokken gevonden. Klaar om het draaiboek op te bouwen.` }); return; }
+    if (r.errors.length || !apply) {
+      const roundPart = r.rounds.length ? ` en ${r.rounds.length} ronde(s)` : '';
+      setIssues({ ...r, summary: r.errors.length ? undefined : `${r.segments.length} blokken${roundPart} gevonden. Klaar om het draaiboek op te bouwen.` });
+      return;
+    }
     if (hasPlan && !await confirm({ title: 'Draaiboek vervangen?', body: 'Je huidige draaiboek wordt vervangen door deze indeling. Prijzen, sponsors en spreekteksten blijven bewaard.', confirmLabel: 'Doorgaan' })) return;
+    let segments = r.segments;
+    if (r.rounds.length && p.onEnsureRounds) {
+      const ensured = await p.onEnsureRounds(r.rounds);
+      segments = bindRoundIds(segments, ensured);
+    }
     const saved = collectNotes(p.timeline);
-    let steps = buildTimelineFromSegments(r.segments, { submissionText: r.settings.submissionText, ending: r.settings.ending });
+    let steps = buildTimelineFromSegments(segments, { submissionText: r.settings.submissionText, ending: r.settings.ending });
     steps = inheritCeremonyState(steps, p.timeline);
     steps = applyCollectedNotes(steps, saved, pc);
     if (r.notes.length) steps = applyNotes(steps, r.notes, pc, 'merge').timeline;
@@ -64,7 +81,7 @@ export function JsonTools(p: Props) {
     if (!steps.some((x) => x.kind !== 'sponsors')) { setIssues({ errors: ['Er is niets om op te bouwen.'], warnings: [] }); return; }
     p.onChange(steps, -1);
     setIssues({ errors: [], warnings: r.warnings });
-    setDone(`Draaiboek opgebouwd: ${steps.filter((x) => x.kind !== 'sponsors').length} stappen.`);
+    setDone(`Draaiboek opgebouwd: ${steps.filter((x) => x.kind !== 'sponsors').length} stappen${r.rounds.length ? ` (${r.rounds.length} ronde(s) verwerkt)` : ''}.`);
   }
 
   function onFile(file: File | undefined) {
@@ -77,7 +94,7 @@ export function JsonTools(p: Props) {
   return <section className="panel json-tools">
     <div className="panel-heading"><div><h2><FileJson size={19} /> Importeren en exporteren (JSON)</h2></div></div>
     <div className="score-filter-tabs json-tabs">
-      <button className={tab === 'pages' ? 'selected' : ''} onClick={() => switchTab('pages')}>Pagina-indeling van de PDF</button>
+      <button className={tab === 'pages' ? 'selected' : ''} onClick={() => switchTab('pages')}>PDF-indeling &amp; draaiboek (JSON)</button>
       <button className={tab === 'notes' ? 'selected' : ''} onClick={() => switchTab('notes')}>Spreekteksten per dia</button>
     </div>
     <div className="json-actions">
@@ -89,7 +106,7 @@ export function JsonTools(p: Props) {
       <button className="btn btn-secondary btn-small" onClick={() => download(tab === 'pages' ? 'voorbeeld-pagina-indeling.json' : 'voorbeeld-spreekteksten.json', tab === 'pages' ? PAGES_EXAMPLE : NOTES_EXAMPLE)}><Download size={14} /> Voorbeeldbestand</button>
     </div>
     <textarea className="input json-box" spellCheck={false} placeholder={tab === 'pages' ? '{\n  "pages": [ { "page": 1, "type": "intro", "title": "KLJ Quiz" } ]\n}' : '{\n  "slides": [ { "slide": 1, "text": "Welkom!" } ]\n}'} value={text} onChange={(e) => { setText(e.target.value); setIssues(null); setDone(''); }} />
-    {tab === 'pages' && <details className="json-types"><summary>Welke types kan ik in “pages” gebruiken?</summary><ul>{PAGE_TYPES.map((t) => <li key={t}><code>{t}</code> — {PAGE_TYPE_HELP[t]}</li>)}</ul><p>Een <code>zuipbeker</code>, <code>standings</code>, <code>black</code> of <code>submission</code> heeft geen <code>page</code> nodig: die staat op haar plaats in de lijst.</p></details>}
+    {tab === 'pages' && <details className="json-types"><summary>Welke velden en types kan ik in deze gecombineerde JSON gebruiken?</summary><ul>{PAGE_TYPES.filter((t) => t !== 'pauze').map((t) => <li key={t}><code>{t}</code> — {PAGE_TYPE_HELP[t]}</li>)}</ul><p>Je kan optioneel <code>"rounds"</code> meegeven (<code>round</code>, <code>name</code>, <code>max_points</code>, of <code>tiebreak: true</code> + <code>answer</code>) om rondes automatisch aan te maken. Dynamische stappen zoals <code>indienmoment</code>, <code>tussenstand</code>, <code>prijsuitreiking</code>, <code>schiftingsvraag</code>, <code>zuipbeker</code> en <code>zwart</code> hebben geen <code>page</code> nodig.</p></details>}
     {tab === 'notes' && <label className="plan-check json-merge"><input type="checkbox" checked={mergeNotes} onChange={(e) => setMergeNotes(e.target.checked)} /> Alleen deze dia's wijzigen</label>}
     <div className="json-actions">
       <button className="btn btn-secondary" onClick={() => run(false)} disabled={!text.trim()}><Check size={15} /> Controleren</button>

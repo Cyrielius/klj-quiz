@@ -7,6 +7,7 @@ import { isValidPointsInput, isValidPointsValue, parsePointsInput } from './lib/
 import { buildFrames, checkTimeline, withNote, cursorAfterRemoval, findFrameIndex, newStepId, nextFrame, previousFrame, remapTimeline, stepPageRange, isZuipbekerStep } from './lib/timeline';
 import type { Frame } from './lib/timeline';
 import { getPdfPageCount, forgetPdf } from './lib/pdf';
+import type { ParsedRoundSpec } from './lib/importExport';
 import { frameKey } from './lib/drawing';
 import { encodeSponsors, encodeStandings, parseSponsors } from './lib/sponsors';
 import type { StandingsMode } from './lib/sponsors';
@@ -690,6 +691,38 @@ export default function App() {
       setLocalBundle((old) => ({ ...old, rounds: [...old.rounds, row] })); setSelectedRoundId(row.id);
       setRoundNameInput(''); setRoundDescriptionInput(''); setRoundMaxInput('10'); noticeFn('Ronde toegevoegd.');
     } catch (e) { noticeFn(`Ronde toevoegen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
+  }
+
+  async function ensureRoundsFromImport(specs: ParsedRoundSpec[]): Promise<Round[]> {
+    const ev = bundleRef.current.event;
+    if (!ev || !specs.length) return bundleRef.current.rounds;
+    let current = [...bundleRef.current.rounds];
+    for (const spec of specs) {
+      const existing = current.find((r) => r.round_order === spec.round_order);
+      if (existing) {
+        if (existing.name !== spec.name || existing.description !== spec.description || Number(existing.max_points) !== spec.max_points) {
+          if (supabase && authSession) {
+            const { error } = await supabase.from('quiz_rounds').update({ name: spec.name, description: spec.description, max_points: spec.max_points }).eq('id', existing.id);
+            if (error) throw error;
+          }
+          current = current.map((r) => (r.id === existing.id ? { ...r, name: spec.name, description: spec.description, max_points: spec.max_points } : r));
+        }
+        continue;
+      }
+      const payload = { event_id: ev.id, name: spec.name, description: spec.description, max_points: spec.max_points, round_order: spec.round_order };
+      let created: Round;
+      if (supabase && authSession) {
+        const { data, error } = await supabase.from('quiz_rounds').insert(payload).select('*').single();
+        if (error) throw error;
+        created = data as Round;
+      } else {
+        created = { ...payload, id: `local-round-${Date.now()}-${spec.round_order}` };
+      }
+      current = [...current, created];
+    }
+    current.sort((a, b) => a.round_order - b.round_order);
+    setLocalBundle((old) => ({ ...old, rounds: current }));
+    return current;
   }
 
   async function saveRoundPatch(round: Round, patch: Partial<Round>) {
@@ -1840,7 +1873,7 @@ export default function App() {
           {tab === 'teams' && <TeamsView bundle={bundle} mode={teamMode} setMode={setTeamMode} teamName={teamName} setTeamName={setTeamName} teamContact={teamContact} setTeamContact={setTeamContact} addTeam={addTeam} bulkTeamsOpen={bulkTeamsOpen} setBulkTeamsOpen={setBulkTeamsOpen} bulkTeamsText={bulkTeamsText} setBulkTeamsText={setBulkTeamsText} addBulkTeams={addBulkTeams} teamEditId={teamEditId} setTeamEditId={setTeamEditId} teamEditName={teamEditName} setTeamEditName={setTeamEditName} renameTeam={renameTeam} deleteTeam={deleteTeam} toggleAttendance={toggleTeamAttendance} setTable={(team, table) => void saveAttendance(team, team.is_present === true, table)} markAllPresent={markAllTeamsPresent} confirmAttendance={confirmAttendance} reopenAttendance={() => void reopenAttendance()} standing={sortedStanding} rounds={bundle.rounds} />}
           {tab === 'rounds' && <RoundsView bundle={bundle} selectedRoundId={selectedRoundId} setSelectedRoundId={setSelectedRoundId} addRound={addRound} roundNameInput={roundNameInput} setRoundNameInput={setRoundNameInput} roundDescriptionInput={roundDescriptionInput} setRoundDescriptionInput={setRoundDescriptionInput} roundMaxInput={roundMaxInput} setRoundMaxInput={setRoundMaxInput} roundEditDrafts={roundEditDrafts} setRoundEditDrafts={setRoundEditDrafts} saveRoundPatch={saveRoundPatch} moveRound={moveRound} deleteRound={deleteRound} onGoScores={() => setTab('files')} addTiebreak={(ans) => void addTiebreakRound(ans)} saveTiebreakAnswer={(r, ans) => void saveTiebreakAnswer(r, ans)} />}
           {tab === 'files' && <FilesView bundle={bundle} pageCounts={pageCounts} uploading={uploading} pdfInputRef={pdfInputRef} audioInputRef={audioInputRef} onUploadPdf={(f) => void uploadFile(f, 'pdf')} onUploadAudio={(f) => void uploadFile(f, 'audio')} onDelete={(a) => void deleteAsset(a)} usedAssetIds={usedAssetIds} />}
-          {tab === 'plan' && <PlanView bundle={bundle} pageCounts={pageCounts} timeline={timeline} currentStepIndex={currentStepIndex} problems={problems} busy={busy} onChange={(t, c) => void savePlan(t, c)} />}
+          {tab === 'plan' && <PlanView bundle={bundle} pageCounts={pageCounts} timeline={timeline} currentStepIndex={currentStepIndex} problems={problems} busy={busy} onChange={(t, c) => void savePlan(t, c)} onEnsureRounds={ensureRoundsFromImport} />}
           {tab === 'sponsors' && <SponsorsView bundle={bundle} step={sponsorStepAny} pageCounts={pageCounts} uploading={uploading} onUploadPdf={(f) => void uploadSponsorPdf(f)} onChange={changeSponsors} onShowNow={() => { setTab('live'); showOverlay('sponsors'); }} />}
           {(tab === 'prizes' || tab === 'zuipbeker' || tab === 'tiebreak') && <div className="score-filter-tabs prizes-tabs">
             <button className={tab === 'prizes' ? 'selected' : ''} onClick={() => setTab('prizes')}>Prijsuitreiking</button>

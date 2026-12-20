@@ -645,7 +645,8 @@ html,body,#root{background:var(--paper);color:var(--ink)}
 .sidebar .brand-lockup{padding-bottom:16px}
 .sidebar .event-mini-card{margin-bottom:16px;background:#2b2e28;border-color:var(--sidebar-line)}
 .sidebar .event-mini-card>strong{color:var(--sidebar-ink)}
-.sidebar .event-mini-top .mini-state{color:var(--sidebar-mute);border-color:var(--sidebar-line)}
+.sidebar .event-mini-top .mini-state{color:#ece9df;background:#3a3e35;border-color:#686d61}
+.sidebar .event-mini-top .mini-state.mini-state-live{background:var(--yellow);border-color:var(--yellow);color:var(--ink)}
 .side-nav{flex:1 1 auto;min-height:0;overflow-y:auto;overflow-x:hidden;padding:0 2px 10px 0;scrollbar-width:thin;scrollbar-color:var(--sidebar-line) transparent;overscroll-behavior:contain}
 .side-nav::-webkit-scrollbar{width:6px}
 .side-nav::-webkit-scrollbar-thumb{background:var(--sidebar-line)}

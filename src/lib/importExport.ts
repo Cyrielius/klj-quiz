@@ -161,7 +161,16 @@ const normPageType = (raw: unknown): PageType | null => {
   return PAGE_ALIASES[key] ?? null;
 };
 export interface PagesSettings { submission: boolean; submissionText: string; standingsAfterRounds: number[]; standingsMode: StandingsMode; ending: EndingKind }
-export interface PagesParse extends Issues { segments: Segment[]; settings: PagesSettings; notes: NoteEntry[]; pageTypes: Map<string, PageType> }
+export interface ParsedRoundSpec { round_order: number; name: string; description: string; max_points: number }
+export interface PagesParse extends Issues { segments: Segment[]; settings: PagesSettings; notes: NoteEntry[]; pageTypes: Map<string, PageType>; rounds: ParsedRoundSpec[] }
+
+/** Replace temporary/missing roundId on segments using roundOrder once rounds exist in the DB. */
+export function bindRoundIds(segments: Segment[], rounds: Round[]): Segment[] {
+  const byOrder = new Map(rounds.map((r) => [r.round_order, r.id]));
+  return segments.map((s) => (s.roundId && byOrder.has(Number(s.roundId.replace(/^__order_/, '')))
+    ? { ...s, roundId: byOrder.get(Number(s.roundId.replace(/^__order_/, ''))) }
+    : s));
+}
 
 const STANDINGS_IDS: StandingsMode[] = ['order', 'top3', 'hidden', 'full'];
 const PDF_PAGE_TYPES = new Set<PageType>(['dia', 'vraag', 'antwoord']);
@@ -188,9 +197,50 @@ function parsePrizeList(raw: unknown, label: string, errors: string[]): Prize[] 
 export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string | undefined, rounds: Round[]): PagesParse {
   const errors: string[] = []; const warnings: string[] = [];
   const settings: PagesSettings = { submission: true, submissionText: 'NU INDIENEN AUB', standingsAfterRounds: [], standingsMode: 'order', ending: 'ceremony' };
-  const empty = (): PagesParse => ({ errors: cap(errors), warnings: cap(warnings), segments: [], settings, notes: [], pageTypes: new Map() });
+  const parsedRounds: ParsedRoundSpec[] = [];
+  const empty = (): PagesParse => ({ errors: cap(errors), warnings: cap(warnings), segments: [], settings, notes: [], pageTypes: new Map(), rounds: [] });
   const list = Array.isArray(value) ? value : isObj(value) ? value.pages : undefined;
   if (!Array.isArray(list)) { errors.push('Verwacht {"pages": [ {"page": 1, "type": "dia"} ]}. Het veld "pages" ontbreekt of is geen lijst.'); return empty(); }
+
+  const rawRounds = isObj(value) ? (value.rounds ?? value.rondes) : undefined;
+  if (rawRounds !== undefined) {
+    if (!Array.isArray(rawRounds)) { errors.push('"rounds" moet een lijst zijn.'); return empty(); }
+    const seenOrder = new Set<number>();
+    rawRounds.forEach((item, idx) => {
+      const label = `Ronde ${idx + 1}`;
+      if (!isObj(item)) { errors.push(`${label}: moet een object zijn met minstens "name".`); return; }
+      const rawOrder = item.round ?? item.nummer ?? item.order ?? item.round_order;
+      const order = rawOrder == null ? idx + 1 : asInt(rawOrder);
+      if (order === null || order < 1) { errors.push(`${label}: "round" moet een heel getal van 1 of hoger zijn.`); return; }
+      if (seenOrder.has(order)) { errors.push(`${label}: rondenummer ${order} komt dubbel voor.`); return; }
+      seenOrder.add(order);
+      const rawName = item.name ?? item.naam ?? item.title;
+      if (typeof rawName !== 'string' || !rawName.trim()) { errors.push(`${label}: "name" moet een niet-lege tekst zijn.`); return; }
+      const rawDesc = item.description ?? item.beschrijving;
+      if (rawDesc != null && typeof rawDesc !== 'string') { errors.push(`${label}: "description" moet tekst zijn.`); return; }
+      const rawMax = item.max_points ?? item.maxPoints ?? item.punten;
+      let maxPoints = 10;
+      if (rawMax != null) {
+        const n = typeof rawMax === 'number' ? rawMax : Number(String(rawMax).replace(',', '.'));
+        if (!Number.isFinite(n) || n < 0 || n > 999999.99) { errors.push(`${label}: "max_points" moet een getal tussen 0 en 999999,99 zijn.`); return; }
+        maxPoints = Math.round(n * 100) / 100;
+      }
+      const isTb = item.tiebreak === true || item.schifting === true;
+      const rawAns = item.answer ?? item.antwoord;
+      let description = typeof rawDesc === 'string' ? rawDesc.trim() : '';
+      if (isTb || rawAns != null) {
+        const ansStr = rawAns != null ? String(rawAns).trim().replace(',', '.') : '';
+        if (rawAns != null && (!/^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(ansStr) || Number(ansStr) > 999999.99)) {
+          errors.push(`${label}: "answer" van de schiftingsvraag moet een geldig getal zijn (0 tot 999999,99).`); return;
+        }
+        description = `schifting:${ansStr}`;
+        maxPoints = 999999.99;
+      }
+      parsedRounds.push({ round_order: order, name: rawName.trim(), description, max_points: maxPoints });
+    });
+    if (errors.length) return empty();
+  }
+
   if (isObj(value) && isObj(value.settings)) {
     const st = value.settings;
     if (typeof st.submission === 'boolean') settings.submission = st.submission;
@@ -200,7 +250,13 @@ export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string
     if (typeof st.ending === 'string') { if (['ceremony', 'standings', 'none'].includes(st.ending)) settings.ending = st.ending as EndingKind; else errors.push('settings.ending moet "ceremony", "standings" of "none" zijn.'); }
   }
   const topFile = isObj(value) ? value.file : undefined;
-  const roundByNumber = new Map(rounds.map((r) => [r.round_order, r]));
+  const roundByNumber = new Map<number, Round>(rounds.map((r) => [r.round_order, r]));
+  for (const pr of parsedRounds) {
+    if (!roundByNumber.has(pr.round_order)) {
+      roundByNumber.set(pr.round_order, { id: `__order_${pr.round_order}`, event_id: '', name: pr.name, description: pr.description, max_points: pr.max_points, round_order: pr.round_order });
+    }
+  }
+  const effectiveRounds = [...roundByNumber.values()];
   const seen = new Map<string, number>();
   type P = { asset: string; page: number; type: PageType; title?: string; round?: number; question?: number; note?: string; message?: string; afterPage?: number; mode?: StandingsMode; prizes?: Prize[]; ceremonyStart?: number; ceremonyOrder?: CeremonyOrder };
   const pages: P[] = [];
@@ -272,7 +328,7 @@ export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string
     let round: number | undefined; let question: number | undefined;
     if (item.round != null) { const r = asInt(item.round); if (r === null) { errors.push(`Pagina ${n}: "round" moet een getal zijn.`); return; } round = r; }
     if (item.question != null) { const q = asInt(item.question); if (q === null) { errors.push(`Pagina ${n}: "question" moet een getal zijn.`); return; } question = q; }
-    if (round !== undefined && !roundByNumber.has(round)) { errors.push(`Pagina ${n}: ronde ${round} bestaat niet. Je hebt ${rounds.length} ronde(s) (nummer ${rounds.map((r) => r.round_order).join(', ') || '—'}). Maak ze eerst aan bij Rondes.`); return; }
+    if (round !== undefined && !roundByNumber.has(round)) { errors.push(`Pagina ${n}: ronde ${round} bestaat niet. Je hebt ${effectiveRounds.length} ronde(s) (nummer ${effectiveRounds.map((r) => r.round_order).join(', ') || '—'}). Voeg ze toe in "rounds" of bij Rondes.`); return; }
     if (item.note != null && typeof item.note !== 'string') { errors.push(`Pagina ${n}: "note" moet tekst zijn.`); return; }
     const title = typeof item.title === 'string' && item.title.trim() ? item.title.trim() : undefined;
     pages.push({ asset: ref.id, page: n, type, title, round, question, note: typeof item.note === 'string' ? item.note : typeof item.text === 'string' ? item.text : undefined });
@@ -331,7 +387,7 @@ export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string
   const lastOfRound = new Map<string, Segment>();
   for (const sg of segments) if (sg.type === 'question' && sg.roundId) lastOfRound.set(sg.roundId, sg);
   for (const [rid, sg] of lastOfRound) {
-    const r = rounds.find((x) => x.id === rid);
+    const r = effectiveRounds.find((x) => x.id === rid);
     if (r?.description?.startsWith('schifting:')) continue; // the schiftingsvraag never counts as a round
     sg.submission = settings.submission;
     sg.standings = Boolean(r && settings.standingsAfterRounds.includes(r.round_order));
@@ -349,7 +405,7 @@ export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string
     const missing: number[] = []; for (let x = 1; x <= total; x++) if (!seen.has(`${a.id}|${x}`)) missing.push(x);
     if (missing.length) warnings.push(`${a.name}: ${missing.length} pagina’s staan niet in de indeling en worden niet getoond (${missing.slice(0, 12).join(', ')}${missing.length > 12 ? ', …' : ''}).`);
   }
-  return { errors: [], warnings: cap(warnings), segments, settings, notes, pageTypes };
+  return { errors: [], warnings: cap(warnings), segments, settings, notes, pageTypes, rounds: parsedRounds };
 }
 
 /** Describe the current plan as a pages file, ready to edit and import again (titles and break pages included). */
@@ -399,14 +455,24 @@ export function exportPages(timeline: TimelineStep[], pdfs: PdfRef[], rounds: Ro
       rows.push(row);
     }
   }
-  const sub = timeline.find((s) => s.kind === 'submission');
+  const sub = timeline.find((s) => s.kind === 'submission' && s.roundId);
   const lastContent = [...timeline].reverse().find((s) => s.kind !== 'sponsors');
   const ending: EndingKind = timeline.some((s) => s.kind === 'ceremony') ? 'ceremony'
     : lastContent?.kind === 'standings' && !lastContent.roundId && !lastContent.zuipbeker ? 'standings' : 'none';
   const standingsAfterRounds = [...new Set(timeline.filter((s) => s.kind === 'standings' && s.roundId && !s.zuipbeker).map((s) => roundNo(s.roundId)).filter((n): n is number => n !== undefined))];
   const standingsMode = timeline.find((s) => s.kind === 'standings' && s.roundId)?.standingsMode ?? 'order';
+  const exportedRounds = [...rounds].sort((a, b) => a.round_order - b.round_order).map((r) => {
+    const isTb = r.description?.startsWith('schifting:');
+    const ans = isTb ? r.description.slice('schifting:'.length).trim() : '';
+    return {
+      round: r.round_order,
+      name: r.name,
+      ...(isTb ? { tiebreak: true, ...(ans ? { answer: Number(ans.replace(',', '.')) || ans } : {}) } : { max_points: r.max_points, ...(r.description ? { description: r.description } : {}) }),
+    };
+  });
   return JSON.stringify({
     ...(single && files.size ? { file: name([...files][0]) } : {}),
+    ...(exportedRounds.length ? { rounds: exportedRounds } : {}),
     settings: { submission: Boolean(sub), submissionText: sub?.message ?? 'NU INDIENEN AUB', standingsAfterRounds, standingsMode, ending },
     pages: rows,
   }, null, 2);
@@ -414,16 +480,22 @@ export function exportPages(timeline: TimelineStep[], pdfs: PdfRef[], rounds: Ro
 
 export const PAGES_EXAMPLE = JSON.stringify({
   file: 'hoofdquiz.pdf',
-  settings: { submission: true, submissionText: 'NU INDIENEN AUB', standingsAfterRounds: [1], standingsMode: 'order', ending: 'none' },
+  rounds: [
+    { round: 1, name: 'Ronde 1: Actualiteit', max_points: 10, description: 'Vragen over het afgelopen jaar' },
+    { round: 2, name: 'Schiftingsvraag', tiebreak: true, answer: 250 },
+  ],
+  settings: { submission: false, submissionText: 'NU INDIENEN AUB', ending: 'none' },
   pages: [
-    { page: 1, type: 'dia', title: 'KLJ Quiz Ouwegem' },
+    { page: 1, type: 'dia', title: 'KLJ Quiz Ouwegem', note: 'Welkom allemaal!' },
     { page: 2, type: 'vraag', round: 1, title: 'Ronde 1: Actualiteit' },
     { page: 3, type: 'vraag', round: 1, title: 'Ronde 1: Actualiteit' },
     { page: 4, type: 'vraag', round: 1, title: 'Ronde 1: Actualiteit' },
-    { type: 'pauze', title: 'Pauze', message: 'PAUZE', note: 'Tijd voor een drankje!' },
-    { page: 5, type: 'antwoord', round: 1, title: 'Antwoorden ronde 1' },
-    { page: 6, type: 'vraag', title: 'Schiftingsvraag' },
-    { page: 7, type: 'antwoord', title: 'Antwoord op de schiftingsvraag' },
+    { type: 'indienmoment', title: 'Indienen ronde 1', message: 'NU INDIENEN AUB' },
+    { page: 5, type: 'dia', title: 'Pauze (dia in PDF)' },
+    { type: 'tussenstand', title: 'Tussenstand na ronde 1', mode: 'order' },
+    { page: 6, type: 'antwoord', round: 1, title: 'Antwoorden ronde 1' },
+    { page: 7, type: 'vraag', title: 'Schiftingsvraag' },
+    { page: 8, type: 'antwoord', title: 'Antwoord op de schiftingsvraag' },
     { type: 'prijsuitreiking', title: 'Prijsuitreiking rondes' },
     { type: 'schiftingsvraag', title: 'Prijsuitreiking schiftingsvraag', prijs: 'Extra consumptie' },
     { type: 'zuipbeker', title: 'Prijsuitreiking zuipbeker' },

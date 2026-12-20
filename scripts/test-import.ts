@@ -1,4 +1,4 @@
-import { parseJsonText, parseNotesJson, applyNotes, exportNotes, parsePagesJson, exportPages, NOTES_EXAMPLE, PAGES_EXAMPLE } from '../src/lib/importExport';
+import { parseJsonText, parseNotesJson, applyNotes, exportNotes, parsePagesJson, exportPages, bindRoundIds, NOTES_EXAMPLE, PAGES_EXAMPLE } from '../src/lib/importExport';
 import { buildTimelineFromSegments, buildFrames, collectNotes, applyCollectedNotes, segmentsFromTimeline, checkTimeline, isZuipbekerStep } from '../src/lib/timeline';
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
 import { TIEBREAK_PLACE } from '../src/lib/ceremony';
@@ -302,6 +302,26 @@ for (const spec of [
   const again = buildTimelineFromSegments(back.segments, { submissionText: back.settings.submissionText, ending: back.settings.ending });
   const sig = (x: TimelineStep[]) => x.map((s) => [s.kind, s.segment ?? '', s.pdfKind ?? '', s.title, s.page ?? '', s.endPage ?? '', s.roundId ?? '', s.standingsMode ?? '', s.zuipbeker ? 'z' : '', s.ceremonyStart ?? '', s.ceremonyOrder ?? '', JSON.stringify(s.ceremonyPrizes ?? []), s.message ?? '', JSON.stringify(s.notes ?? {})].join('~')).join('\n');
   ok(sig(again) === sig(st), 'voorbeeld: export → import geeft exact hetzelfde draaiboek'); if (sig(again) !== sig(st)) { console.log(sig(st)); console.log('---'); console.log(sig(again)); }
+}
+// rounds defined in JSON create/link without pre-existing rounds
+{ const pdfs = [{ id: 'A', name: 'hoofdquiz.pdf', pages: 12 }];
+  const res = parsePagesJson({
+    rounds: [
+      { round: 1, name: 'Sport', max_points: 15, description: 'Sportvragen' },
+      { round: 2, name: 'Schiftingsvraag', tiebreak: true, answer: 123.5 },
+    ],
+    settings: { submission: false, ending: 'none' },
+    pages: [
+      { page: 1, type: 'vraag', round: 1 },
+      { type: 'indienmoment', title: 'Indienen ronde 1' },
+      { page: 2, type: 'antwoord', round: 1 },
+    ],
+  }, pdfs, 'A', []);
+  ok(res.errors.length === 0, 'JSON met "rounds" zonder bestaande rondes is geldig: ' + res.errors.join('|'));
+  ok(res.rounds.length === 2 && res.rounds[0].max_points === 15 && res.rounds[1].description === 'schifting:123.5', 'rondes worden correct geparseerd (inclusief schiftingsvraag)');
+  const createdRounds: Round[] = res.rounds.map((r, i) => ({ ...r, id: `db-${i + 1}`, event_id: 'e' }));
+  const bound = bindRoundIds(res.segments, createdRounds);
+  ok(bound[0].roundId === 'db-1' && bound[2].roundId === 'db-1', 'bindRoundIds koppelt nieuwe ronde-ID’s op alle stappen');
 }
 
 console.log(fails ? `\n${fails} test(s) mislukt` : '\nAlle tests geslaagd'); process.exit(fails ? 1 : 0);
