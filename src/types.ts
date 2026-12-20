@@ -4,7 +4,9 @@ import type { StandingsMode } from './lib/sponsors';
 export type Tab = 'dashboard' | 'teams' | 'rounds' | 'files' | 'plan' | 'sponsors' | 'prizes' | 'tiebreak' | 'live' | 'scores' | 'zuipbeker' | 'settings';
 export type EventStatus = 'setup' | 'live' | 'finished';
 export type PresentationMode = 'slides' | 'black' | 'standings' | 'waiting' | 'message';
-export type TimelineKind = 'pdf' | 'submission' | 'black' | 'pause' | 'standings' | 'music' | 'ceremony' | 'sponsors';
+export type TimelineKind = 'pdf' | 'submission' | 'black' | 'pause' | 'standings' | 'music' | 'ceremony' | 'tiebreakCeremony' | 'sponsors';
+/** The three kinds of PDF rows: a question, an answer, or a normal slide. */
+export type PdfKind = 'question' | 'answer' | 'slide';
 
 export interface TimelineStep {
   id: string;
@@ -13,20 +15,20 @@ export interface TimelineStep {
   assetId?: string;
   page?: number;
   endPage?: number;
+  /** PDF steps: vraag, antwoord of gewone dia. */
+  pdfKind?: PdfKind;
   message?: string;
   audioAssetId?: string;
   autoPlayMusic?: boolean;
   roundId?: string;
   completed?: boolean;
   receivedTeamIds?: string[];
-  /** What kind of slides this is, used by the planner only. */
-  segment?: 'round' | 'sponsor' | 'slides' | 'answers' | 'tiebreakAnswer' | 'break' | 'black' | 'standings' | 'zuipbeker' | 'submission';
-  /** The page type from the JSON layout (intro, interlude, outro, …), kept so an export gives the same file back. */
+  /** What kind of block this is, used by the planner only. */
+  segment?: 'question' | 'answer' | 'slide' | 'break' | 'black' | 'standings' | 'zuipbeker' | 'submission' | 'ceremony' | 'tiebreakCeremony';
+  /** Legacy: old plans stored the page type from the JSON layout. Kept so older data still loads. */
   pageType?: string;
   /** What the quizmaster has to say, per page (key = page number) or per reveal in a ceremony (key = r0, r1, …); 'step' for steps without pages. Only the host sees this. */
   notes?: Record<string, string>;
-  /** Marks the two pages that re-show the tiebreak question and reveal its answer at the ceremony. The answer page may appear nowhere else. */
-  tiebreakReveal?: 'question' | 'answer';
   /** Sponsors step: seconds per page while the pages rotate by themselves. */
   intervalSeconds?: number;
   /** Standings step: show points or not. */
@@ -40,12 +42,8 @@ export interface TimelineStep {
   ceremonySecondApart?: boolean;
   /** winnerFirst: 5, 4, 3, winner, 2. classic: 5, 4, 3, 2, 1. */
   ceremonyOrder?: CeremonyOrder;
-  /** Prize text + animation per place (place 0 = last place). */
+  /** Prize text + animation per place (place 0 = last place; -1 = tiebreak prize on the tiebreakCeremony step). */
   ceremonyPrizes?: Prize[];
-  /** Where the tiebreak question + answer go: before the prizes, after them, or not at all. */
-  ceremonyTiebreak?: 'before' | 'after' | 'none';
-  /** Where the zuipbeker screen goes around the prize ceremony. */
-  ceremonyZuipbeker?: 'before' | 'after' | 'none';
   /** This standings step is the zuipbeker ranking, not the normal points table. */
   zuipbeker?: boolean;
 }

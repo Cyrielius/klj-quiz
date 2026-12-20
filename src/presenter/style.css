@@ -137,6 +137,7 @@ body{overflow:auto}
 
 /* ceremony v2: table on the left, big card on the right */
 .cer2-body{position:relative;display:grid;grid-template-columns:minmax(300px,36%) 1fr;gap:3vw;flex:1;min-height:0;width:100%;overflow:hidden}
+.cer2-body.cer2-solo{grid-template-columns:1fr}
 .cer2-table{display:flex;flex-direction:column;gap:.7vh;min-height:0;justify-content:center;overflow:hidden}
 .cer2-row{display:flex;align-items:center;gap:1.2vw;padding:.28em 1.2vw;flex:0 0 auto;border:2px solid #ffffff22;background:#ffffff0d;border-radius:10px;font-size:inherit;overflow:hidden}
 .cer2-table.medium .cer2-row{border-width:1.5px;border-radius:8px}.cer2-table.dense .cer2-row{border-width:1px;border-radius:6px}

@@ -5,8 +5,8 @@
  * shows pages 3–7 is expanded into five "frames". The host only ever moves one
  * frame forward or back, so there is exactly ONE "Volgende" and ONE "Vorige".
  */
-import type { TimelineKind, TimelineStep } from '../types';
-import { ceremonyConfigOf, ceremonyEvents, hasTiebreakPrize } from './ceremony';
+import type { PdfKind, TimelineKind, TimelineStep } from '../types';
+import { ceremonyConfigOf, ceremonyEvents } from './ceremony';
 import type { CeremonyOrder, Prize } from './ceremony';
 import type { StandingsMode } from './sponsors';
 
@@ -38,8 +38,14 @@ export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup
   timeline.forEach((step, stepIndex) => {
     if (step.kind === 'sponsors') return; // the sponsor screen is shown on request (before the start / "Direct op de beamer"), not as a step in the flow
     if (step.kind === 'ceremony') {
-      const events = ceremonyEvents(teamCount, ceremonyConfigOf(step), hasTiebreakPrize(step.ceremonyPrizes));
+      // Only the normal places (1, 2, 3, …); the schiftingsvraag is its own step.
+      const events = ceremonyEvents(teamCount, ceremonyConfigOf(step));
       for (let r = 0; r <= events.length; r++) frames.push({ stepIndex, page: null, reveal: r });
+      return;
+    }
+    if (step.kind === 'tiebreakCeremony') {
+      // One screen: who guessed closest, their guess, and the correct answer underneath.
+      frames.push({ stepIndex, page: null });
       return;
     }
     // The zuipbeker reveal is deliberately shorter than the normal ceremony:
@@ -66,7 +72,7 @@ export function findFrameIndex(frames: Frame[], stepIndex: number, page: number)
   if (!inStep.length) return -1;
   const exact = inStep.find(({ f }) => (f.reveal !== undefined ? f.reveal + 1 === page : f.page === null || f.page === page));
   if (exact) return exact.i;
-  if (inStep[0].f.reveal !== undefined) return inStep[0].i;
+  if (inStep[0].f.reveal !== undefined || inStep[0].f.page === null) return inStep[0].i;
   // The live page is outside the step's range: snap to the nearest page of that step.
   let best = inStep[0];
   for (const candidate of inStep) {
@@ -81,42 +87,6 @@ export const nextFrame = (frames: Frame[], index: number): Frame | null =>
 export const previousFrame = (frames: Frame[], index: number): Frame | null =>
   index > 0 ? frames[index - 1] : null;
 
-// ---------- Placing the tiebreak reveal and the zuipbeker around the ceremony ----------
-
-export type CeremonyPlacement = 'before' | 'after' | 'none';
-
-export const isTiebreakRevealStep = (step: TimelineStep): boolean =>
-  step.kind === 'pdf' && Boolean(step.tiebreakReveal);
-
-export const isZuipbekerStep = (step: TimelineStep): boolean =>
-  step.kind === 'standings' && step.zuipbeker === true;
-
-/** Move the tiebreak question/answer steps to before or after the ceremony, or take them out of the flow. */
-export function placeTiebreakSteps(timeline: TimelineStep[], placement: CeremonyPlacement): TimelineStep[] {
-  const extras = timeline.filter(isTiebreakRevealStep);
-  if (!extras.length) return timeline;
-  const rest = timeline.filter((s) => !isTiebreakRevealStep(s));
-  if (placement === 'none') return rest;
-  const ceremonyIndex = rest.findIndex((s) => s.kind === 'ceremony');
-  if (ceremonyIndex < 0) return timeline;
-  const at = placement === 'after' ? ceremonyIndex + 1 : ceremonyIndex;
-  return [...rest.slice(0, at), ...extras, ...rest.slice(at)];
-}
-
-/** Put exactly one zuipbeker-standings step before or after the ceremony (or remove it). */
-export function placeZuipbekerStep(timeline: TimelineStep[], placement: CeremonyPlacement, makeStep: () => TimelineStep): TimelineStep[] {
-  const ceremony = timeline.find((s) => s.kind === 'ceremony');
-  if (!ceremony) return timeline;
-  const existing = timeline.find(isZuipbekerStep);
-  const rest = timeline.filter((s) => !isZuipbekerStep(s));
-  if (placement === 'none') return rest;
-  const step = existing ?? makeStep();
-  const ceremonyIndex = rest.indexOf(ceremony);
-  const at = placement === 'after' ? ceremonyIndex + 1 : ceremonyIndex;
-  return [...rest.slice(0, at), step, ...rest.slice(at)];
-}
-
-
 /** Cursor after removing a step. Keeps pointing at the same logical step. */
 export function cursorAfterRemoval(current: number, removed: number, remainingLength: number): number {
   if (!Number.isInteger(current) || current < 0) return -1;
@@ -126,14 +96,26 @@ export function cursorAfterRemoval(current: number, removed: number, remainingLe
 }
 
 export const STEP_LABEL: Record<TimelineKind, string> = {
-  pdf: 'Vragen / dia’s', submission: 'Indienmoment', black: 'Zwart scherm', pause: 'Pauze', standings: 'Tussenstand', music: 'Muziek', ceremony: 'Prijsuitreiking', sponsors: 'Sponsorscherm',
+  pdf: 'PDF', submission: 'Indienmoment', black: 'Zwart scherm', pause: 'Pauze', standings: 'Tussenstand', music: 'Muziek',
+  ceremony: 'Prijsuitreiking rondes', tiebreakCeremony: 'Prijsuitreiking schiftingsvraag', sponsors: 'Sponsorscherm',
 };
+
+export const pdfKindLabel = (kind?: PdfKind): string => (kind === 'question' ? 'Vraag' : kind === 'answer' ? 'Antwoord' : 'Dia');
+/** Human label for one step in lists (a PDF step shows whether it is a question, answer or slide). */
+export const stepLabel = (step: Pick<TimelineStep, 'kind' | 'pdfKind' | 'zuipbeker'>): string => {
+  if (step.kind === 'pdf') return pdfKindLabel(step.pdfKind);
+  if (step.kind === 'standings' && step.zuipbeker) return 'Prijsuitreiking zuipbeker';
+  if (step.kind === 'ceremony') return 'Prijsuitreiking rondes';
+  return STEP_LABEL[step.kind];
+};
+
+export const isZuipbekerStep = (step: TimelineStep): boolean => step.kind === 'standings' && step.zuipbeker === true;
 
 let counter = 0;
 export const newStepId = () => `step-${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
-export type SegmentType = 'round' | 'sponsor' | 'slides' | 'answers' | 'tiebreakAnswer' | 'break' | 'black' | 'standings' | 'zuipbeker' | 'submission';
-/** One block of pages in a PDF: "pages 3–12 are round 1", "page 13 is a sponsor", … */
+export type SegmentType = 'question' | 'answer' | 'slide' | 'break' | 'black' | 'standings' | 'zuipbeker' | 'submission' | 'ceremony' | 'tiebreakCeremony';
+/** One block of pages in a PDF ("pages 3–12 are a question row") or one screen without pages. */
 export interface Segment {
   id: string;
   type: SegmentType;
@@ -146,125 +128,143 @@ export interface Segment {
   standings?: boolean;
   standingsMode?: StandingsMode;
   audioAssetId?: string;
-  /** Page type from the JSON layout, passed on to the step (for export). */
-  pageType?: string;
   /** break/black/submission only: text on the beamer, and what the quizmaster has to say. */
   message?: string;
   note?: string;
-  /** tiebreakAnswer only: the page that re-shows the tiebreak question right before its answer. */
-  tiebreakQuestionPage?: number;
-  /** tiebreakAnswer only: own names for the two ceremony pages. */
-  pageTitles?: { question?: string; answer?: string };
+  /** Ceremony blocks: prize/start/order settings; tiebreakCeremony uses only the tiebreak prize (-1). */
+  prizes?: Prize[];
+  ceremonyStart?: number;
+  ceremonyOrder?: CeremonyOrder;
 }
 export type EndingKind = 'ceremony' | 'standings' | 'none';
-export interface LayoutOptions { submissionText: string; ending: EndingKind; ceremonyStart: number; ceremonyOrder: CeremonyOrder; ceremonyPrizes: Prize[]; ceremonyTiebreak?: 'before' | 'after' | 'none'; ceremonyZuipbeker?: 'before' | 'after' | 'none' }
+export interface LayoutOptions { submissionText: string; ending: EndingKind }
+
+const pdfKindOfSegment = (type: SegmentType): PdfKind | null =>
+  type === 'question' ? 'question' : type === 'answer' ? 'answer' : type === 'slide' ? 'slide' : null;
+
+const noteOf = (seg: Segment) => (seg.note?.trim() ? { notes: { step: seg.note } } : {});
 
 /** Turn the page layout into a complete plan. */
 export function buildTimelineFromSegments(segments: Segment[], options: LayoutOptions): TimelineStep[] {
   const steps: TimelineStep[] = [];
-  const reveals: Segment[] = [];
-  // Exactly one hand-in per round: after the LAST block of that round (a break in the middle of a round splits it in blocks).
+  // Exactly one hand-in per round: after the LAST question block of that round (a break in the middle of a round splits it in blocks).
   const submitAfter = new Map<string, Segment>();
-  for (const sg of segments) if (sg.type === 'round' && sg.roundId && sg.submission) submitAfter.set(sg.roundId, sg);
+  for (const sg of segments) if (sg.type === 'question' && sg.roundId && sg.submission) submitAfter.set(sg.roundId, sg);
   for (const seg of segments) {
     // Screens that need no PDF page stand exactly where they are in the list.
-    if (seg.type === 'break') { steps.push({ id: newStepId(), kind: 'pause', title: seg.title || 'Pauze', segment: 'break', pageType: 'break', ...(seg.message ? { message: seg.message } : {}), ...(seg.note?.trim() ? { notes: { step: seg.note } } : {}) }); continue; }
-    if (seg.type === 'black') { steps.push({ id: newStepId(), kind: 'black', title: seg.title || 'Zwart scherm', segment: 'black', pageType: 'black', ...(seg.note?.trim() ? { notes: { step: seg.note } } : {}) }); continue; }
-    if (seg.type === 'submission') { steps.push({ id: newStepId(), kind: 'submission', title: seg.title || 'Indienmoment', segment: 'submission', pageType: 'submission', message: seg.message?.trim() || options.submissionText || 'NU INDIENEN AUB', ...(seg.note?.trim() ? { notes: { step: seg.note } } : {}) }); continue; }
-    if (seg.type === 'standings') { steps.push({ id: newStepId(), kind: 'standings', title: seg.title || 'Tussenstand', segment: 'standings', pageType: 'standings', standingsMode: seg.standingsMode ?? 'full', ...(seg.note?.trim() ? { notes: { step: seg.note } } : {}) }); continue; }
-    if (seg.type === 'zuipbeker') { steps.push({ id: newStepId(), kind: 'standings', title: seg.title || 'Zuipbeker', segment: 'zuipbeker', pageType: 'zuipbeker', standingsMode: 'full', zuipbeker: true, ...(seg.note?.trim() ? { notes: { step: seg.note } } : {}) }); continue; }
-    if (!seg.assetId) continue;
-    if (seg.type === 'tiebreakAnswer') { reveals.push(seg); continue; } // never part of the normal flow: shown at the ceremony only
+    if (seg.type === 'break') { steps.push({ id: newStepId(), kind: 'pause', title: seg.title || 'Pauze', segment: 'break', ...(seg.message ? { message: seg.message } : {}), ...noteOf(seg) }); continue; }
+    if (seg.type === 'black') { steps.push({ id: newStepId(), kind: 'black', title: seg.title || 'Zwart scherm', segment: 'black', ...noteOf(seg) }); continue; }
+    if (seg.type === 'submission') { steps.push({ id: newStepId(), kind: 'submission', title: seg.title || 'Indienmoment', segment: 'submission', message: seg.message?.trim() || options.submissionText || 'NU INDIENEN AUB', ...noteOf(seg) }); continue; }
+    if (seg.type === 'standings') { steps.push({ id: newStepId(), kind: 'standings', title: seg.title || 'Tussenstand', segment: 'standings', standingsMode: seg.standingsMode ?? 'full', ...noteOf(seg) }); continue; }
+    if (seg.type === 'zuipbeker') { steps.push({ id: newStepId(), kind: 'standings', title: seg.title || 'Prijsuitreiking zuipbeker', segment: 'zuipbeker', standingsMode: 'full', zuipbeker: true, ...noteOf(seg) }); continue; }
+    if (seg.type === 'ceremony') {
+      steps.push({
+        id: newStepId(), kind: 'ceremony', title: seg.title || 'Prijsuitreiking rondes', segment: 'ceremony',
+        ceremonyStart: Math.max(0, Math.floor(seg.ceremonyStart ?? 0) || 0),
+        ceremonyOrder: seg.ceremonyOrder ?? 'winnerFirst',
+        ceremonyPrizes: seg.prizes ?? [], ...noteOf(seg),
+      });
+      continue;
+    }
+    if (seg.type === 'tiebreakCeremony') {
+      steps.push({ id: newStepId(), kind: 'tiebreakCeremony', title: seg.title || 'Prijsuitreiking schiftingsvraag', segment: 'tiebreakCeremony', ceremonyPrizes: seg.prizes ?? [], ...noteOf(seg) });
+      continue;
+    }
+    const pdfKind = pdfKindOfSegment(seg.type);
+    if (!pdfKind || !seg.assetId) continue;
     const start = clampPage(seg.startPage);
     const end = Math.max(start, clampPage(seg.endPage, start));
-    const base = { segment: seg.type, ...(seg.pageType ? { pageType: seg.pageType } : {}), ...(seg.roundId ? { roundId: seg.roundId } : {}) };
-    if (seg.type === 'round' && seg.audioAssetId) {
+    const base = { segment: seg.type, pdfKind, ...(seg.roundId ? { roundId: seg.roundId } : {}) };
+    if (seg.type === 'question' && seg.audioAssetId) {
       steps.push({ id: newStepId(), kind: 'music', title: `${seg.title} · muziek`, ...base, assetId: seg.assetId, page: start, endPage: start, audioAssetId: seg.audioAssetId, autoPlayMusic: true });
       if (end > start) steps.push({ id: newStepId(), kind: 'pdf', title: seg.title, ...base, assetId: seg.assetId, page: start + 1, endPage: end });
     } else {
       steps.push({ id: newStepId(), kind: 'pdf', title: seg.title, ...base, assetId: seg.assetId, page: start, endPage: end });
     }
-    if (seg.type === 'round' && seg.roundId && submitAfter.get(seg.roundId) === seg) steps.push({ id: newStepId(), kind: 'submission', title: `${seg.title} · indienen`, roundId: seg.roundId, message: options.submissionText || 'NU INDIENEN AUB' });
-    if (seg.type === 'round' && seg.standings) steps.push({ id: newStepId(), kind: 'standings', title: `Tussenstand na ${seg.title}`, roundId: seg.roundId, standingsMode: seg.standingsMode ?? 'order' });
+    if (seg.type === 'question' && seg.roundId && submitAfter.get(seg.roundId) === seg) steps.push({ id: newStepId(), kind: 'submission', title: `${seg.title} · indienen`, roundId: seg.roundId, message: options.submissionText || 'NU INDIENEN AUB' });
+    if (seg.type === 'question' && seg.standings) steps.push({ id: newStepId(), kind: 'standings', title: `Tussenstand na ${seg.title}`, roundId: seg.roundId, standingsMode: seg.standingsMode ?? 'order' });
   }
-  // Ceremony prelude: the tiebreak question comes back, then (one click later) its answer.
-  const revealSteps: TimelineStep[] = [];
-  for (const seg of reveals) {
-    if (seg.tiebreakQuestionPage) revealSteps.push({ id: newStepId(), kind: 'pdf', title: seg.pageTitles?.question || 'Schiftingsvraag', segment: 'tiebreakAnswer', tiebreakReveal: 'question', assetId: seg.assetId, page: clampPage(seg.tiebreakQuestionPage), endPage: clampPage(seg.tiebreakQuestionPage) });
-    if (seg.startPage > 0) revealSteps.push({ id: newStepId(), kind: 'pdf', title: seg.pageTitles?.answer || 'Schiftingsvraag: het antwoord', segment: 'tiebreakAnswer', tiebreakReveal: 'answer', assetId: seg.assetId, page: clampPage(seg.startPage), endPage: clampPage(seg.startPage) });
+  if (options.ending === 'ceremony' && !steps.some((s) => s.kind === 'ceremony')) {
+    steps.push({ id: newStepId(), kind: 'ceremony', title: 'Prijsuitreiking rondes', segment: 'ceremony', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] });
   }
-  const tiebreakPlacement = options.ceremonyTiebreak ?? 'before';
-  const zuipbekerPlacement = options.ceremonyZuipbeker ?? 'none';
-  const zuipbekerStep = (): TimelineStep => ({ id: newStepId(), kind: 'standings', title: 'Zuipbeker', standingsMode: 'full', zuipbeker: true });
-  if (options.ending === 'ceremony') {
-    const ceremonyStep: TimelineStep = {
-      id: newStepId(), kind: 'ceremony', title: 'Prijsuitreiking',
-      ceremonyStart: Math.max(0, Math.floor(options.ceremonyStart) || 0),
-      ceremonyOrder: options.ceremonyOrder, ceremonyPrizes: options.ceremonyPrizes,
-      ...(tiebreakPlacement !== 'before' ? { ceremonyTiebreak: tiebreakPlacement } : {}),
-      ...(zuipbekerPlacement !== 'none' ? { ceremonyZuipbeker: zuipbekerPlacement } : {}),
-    };
-    const before: TimelineStep[] = [];
-    const after: TimelineStep[] = [];
-    // A zuipbeker row already in the layout keeps its own place; do not add a second one.
-    const hasZuipbekerSegment = segments.some((s) => s.type === 'zuipbeker');
-    if (tiebreakPlacement === 'before') before.push(...revealSteps);
-    if (tiebreakPlacement === 'after') after.push(...revealSteps);
-    if (zuipbekerPlacement === 'before' && !hasZuipbekerSegment) before.push(zuipbekerStep());
-    if (zuipbekerPlacement === 'after' && !hasZuipbekerSegment) after.push(zuipbekerStep());
-    steps.push(...before, ceremonyStep, ...after);
-  } else if (tiebreakPlacement === 'before') {
-    steps.push(...revealSteps);
+  if (options.ending === 'standings') {
+    const last = steps[steps.length - 1];
+    if (!(last && last.kind === 'standings' && !last.roundId && !last.zuipbeker)) {
+      steps.push({ id: newStepId(), kind: 'standings', title: 'Eindstand', standingsMode: 'full' });
+    }
   }
-  if (options.ending === 'standings') steps.push({ id: newStepId(), kind: 'standings', title: 'Eindstand', standingsMode: 'full' });
   return steps;
 }
 
-/** Read an existing plan back as a page layout, so the planner shows what you built earlier. */
-export function segmentsFromTimeline(timeline: TimelineStep[], roundNames: Map<string, string>): { segments: Segment[]; ending: EndingKind; ceremonyStart: number; ceremonyOrder: CeremonyOrder; ceremonyPrizes: Prize[]; ceremonyTiebreak: 'before' | 'after' | 'none'; ceremonyZuipbeker: 'before' | 'after' | 'none'; submissionText: string } {
-  const segments: Segment[] = [];
-  let ending: EndingKind = 'none'; let ceremonyStart = 0; let ceremonyOrder: CeremonyOrder = 'winnerFirst'; let ceremonyPrizes: Prize[] = []; let submissionText = 'NU INDIENEN AUB';
-  let ceremonyTiebreak: 'before' | 'after' | 'none' = 'before';
-  let ceremonyZuipbeker: 'before' | 'after' | 'none' = 'none';
-  for (let i = 0; i < timeline.length; i++) {
-    const s = timeline[i];
-    // A zuipbeker step is generated from the ceremony placement, but keep a manually placed one.
-    if (isZuipbekerStep(s)) {
-      if (timeline.some((x) => x.kind === 'ceremony')) {
-        // With a ceremony the placement select owns it; do not show it twice.
-        if (ceremonyZuipbeker === 'none') ceremonyZuipbeker = timeline.slice(0, i).some((x) => x.kind === 'ceremony') ? 'after' : 'before';
-      } else {
-        // No ceremony to hang it on: keep the step as a real row so saving keeps it.
-        segments.push({ id: newStepId(), type: 'zuipbeker', title: s.title, assetId: '', startPage: 0, endPage: 0, ...(s.notes?.step ? { note: s.notes.step } : {}) });
-      }
-      continue;
+/** Keep prizes/config that were already set when a plan is rebuilt from a layout or JSON. */
+export function inheritCeremonyState(steps: TimelineStep[], oldTimeline: TimelineStep[]): TimelineStep[] {
+  const oldCeremony = oldTimeline.find((s) => s.kind === 'ceremony');
+  const oldTiebreak = oldTimeline.find((s) => s.kind === 'tiebreakCeremony');
+  return steps.map((s) => {
+    if (s.kind === 'ceremony' && oldCeremony && !(s.ceremonyPrizes ?? []).some((p) => p.place >= 0)) {
+      return {
+        ...s,
+        ceremonyStart: oldCeremony.ceremonyStart ?? s.ceremonyStart,
+        ceremonyOrder: oldCeremony.ceremonyOrder ?? s.ceremonyOrder,
+        ceremonyPrizes: oldCeremony.ceremonyPrizes ?? s.ceremonyPrizes,
+      };
     }
+    if (s.kind === 'tiebreakCeremony' && oldTiebreak && !(s.ceremonyPrizes ?? []).some((p) => p.place < 0)) {
+      return { ...s, ceremonyPrizes: oldTiebreak.ceremonyPrizes ?? s.ceremonyPrizes };
+    }
+    return s;
+  });
+}
+
+/** Read an existing plan back as a layout of rows, so the planner shows what you built earlier. */
+export function segmentsFromTimeline(timeline: TimelineStep[], roundNames: Map<string, string>): { segments: Segment[]; ending: EndingKind; submissionText: string } {
+  const segments: Segment[] = [];
+  let submissionText = 'NU INDIENEN AUB';
+  for (const s of timeline) {
+    if (s.kind === 'sponsors') continue;
     const last = segments[segments.length - 1];
     if (s.kind === 'pause') { segments.push({ id: newStepId(), type: 'break', title: s.title, assetId: '', startPage: 0, endPage: 0, ...(s.message ? { message: s.message } : {}), ...(s.notes?.step ? { note: s.notes.step } : {}) }); continue; }
     if (s.kind === 'black') { segments.push({ id: newStepId(), type: 'black', title: s.title, assetId: '', startPage: 0, endPage: 0, ...(s.notes?.step ? { note: s.notes.step } : {}) }); continue; }
-    if (s.kind === 'submission' && !s.roundId) { segments.push({ id: newStepId(), type: 'submission', title: s.title, assetId: '', startPage: 0, endPage: 0, message: s.message, ...(s.notes?.step ? { note: s.notes.step } : {}) }); continue; }
-    if (s.kind === 'standings' && !s.roundId && !isZuipbekerStep(s) && i === timeline.length - 1) { ending = 'standings'; continue; }
-    if (s.kind === 'standings' && !s.roundId && !isZuipbekerStep(s)) { segments.push({ id: newStepId(), type: 'standings', title: s.title, assetId: '', startPage: 0, endPage: 0, standingsMode: s.standingsMode ?? 'full', ...(s.notes?.step ? { note: s.notes.step } : {}) }); continue; }
-    if (s.kind === 'pdf' && s.tiebreakReveal && s.assetId) {
-      const next = timeline[i + 1];
-      if (s.tiebreakReveal === 'question') {
-        if (next?.tiebreakReveal === 'answer' && next.assetId) { segments.push({ id: newStepId(), type: 'tiebreakAnswer', title: 'Schiftingsvraag', assetId: s.assetId, startPage: clampPage(next.page), endPage: clampPage(next.page), tiebreakQuestionPage: clampPage(s.page), pageTitles: { question: s.title, answer: next.title } }); i++; }
-        else segments.push({ id: newStepId(), type: 'tiebreakAnswer', title: 'Schiftingsvraag', assetId: s.assetId, startPage: 0, endPage: 0, tiebreakQuestionPage: clampPage(s.page), pageTitles: { question: s.title } });
-      } else segments.push({ id: newStepId(), type: 'tiebreakAnswer', title: 'Schiftingsvraag: antwoord', assetId: s.assetId, startPage: clampPage(s.page), endPage: clampPage(s.page), pageTitles: { answer: s.title } });
+    if (s.kind === 'submission') {
+      if (s.roundId && last?.type === 'question' && last.roundId === s.roundId) { last.submission = true; if (s.message) submissionText = s.message; }
+      else segments.push({ id: newStepId(), type: 'submission', title: s.title, assetId: '', startPage: 0, endPage: 0, message: s.message, ...(s.notes?.step ? { note: s.notes.step } : {}) });
+      continue;
+    }
+    if (s.kind === 'standings') {
+      if (!s.zuipbeker && s.roundId && last?.type === 'question' && last.roundId === s.roundId) { last.standings = true; last.standingsMode = s.standingsMode ?? 'full'; continue; }
+      if (s.zuipbeker) segments.push({ id: newStepId(), type: 'zuipbeker', title: s.title, assetId: '', startPage: 0, endPage: 0, ...(s.notes?.step ? { note: s.notes.step } : {}) });
+      else segments.push({ id: newStepId(), type: 'standings', title: s.title, assetId: '', startPage: 0, endPage: 0, standingsMode: s.standingsMode ?? 'full', ...(s.notes?.step ? { note: s.notes.step } : {}) });
+      continue;
+    }
+    if (s.kind === 'ceremony') {
+      segments.push({ id: newStepId(), type: 'ceremony', title: s.title, assetId: '', startPage: 0, endPage: 0, prizes: s.ceremonyPrizes ?? [], ceremonyStart: s.ceremonyStart ?? 0, ceremonyOrder: s.ceremonyOrder ?? 'winnerFirst', ...(s.notes?.step ? { note: s.notes.step } : {}) });
+      continue;
+    }
+    if (s.kind === 'tiebreakCeremony') {
+      segments.push({ id: newStepId(), type: 'tiebreakCeremony', title: s.title, assetId: '', startPage: 0, endPage: 0, prizes: s.ceremonyPrizes ?? [], ...(s.notes?.step ? { note: s.notes.step } : {}) });
       continue;
     }
     if ((s.kind === 'pdf' || (s.kind === 'music' && s.assetId)) && s.assetId) {
       const start = clampPage(s.page); const end = Math.max(start, clampPage(s.endPage, start));
-      const continuesRound = s.kind === 'pdf' && last && last.type === 'round' && s.roundId && last.roundId === s.roundId && last.audioAssetId && last.endPage === last.startPage && last.assetId === s.assetId;
-      if (continuesRound) { last.endPage = end; continue; }
-      const type: SegmentType = s.segment ?? (s.roundId ? 'round' : 'slides');
-      segments.push({ id: newStepId(), type, ...(s.pageType ? { pageType: s.pageType } : {}), title: (s.kind === 'music' ? s.title.replace(/ · muziek$/, '') : s.title) || (s.roundId ? roundNames.get(s.roundId) ?? 'Ronde' : 'Dia’s'), assetId: s.assetId, startPage: start, endPage: end, roundId: s.roundId, audioAssetId: s.kind === 'music' ? s.audioAssetId : undefined, submission: false, standings: false });
-    } else if (s.kind === 'submission' && last?.type === 'round') { last.submission = true; if (s.message) submissionText = s.message; }
-    else if (s.kind === 'standings' && s.roundId && last?.type === 'round') { last.standings = true; last.standingsMode = s.standingsMode ?? 'full'; }
-    else if (s.kind === 'ceremony') { ending = 'ceremony'; const c = ceremonyConfigOf(s); ceremonyStart = c.start; ceremonyOrder = c.order; ceremonyPrizes = s.ceremonyPrizes ?? []; ceremonyTiebreak = s.ceremonyTiebreak ?? 'before'; if (s.ceremonyZuipbeker) ceremonyZuipbeker = s.ceremonyZuipbeker; }
-    else if (s.kind === 'standings' && !s.roundId && i === timeline.length - 1) ending = 'standings';
+      const pdfKind: PdfKind = s.pdfKind ?? (s.kind === 'music' ? 'question' : 'slide');
+      // A music step that plays the first page of a question row is folded back into that row.
+      if (s.kind === 'music') {
+        segments.push({ id: newStepId(), type: pdfKind, title: s.title.replace(/ · muziek$/, '') || (pdfKind === 'question' ? 'Vraag' : pdfKind === 'answer' ? 'Antwoord' : 'Dia’s'), assetId: s.assetId, startPage: start, endPage: end, roundId: s.roundId, audioAssetId: s.audioAssetId, submission: false, standings: false });
+        continue;
+      }
+      if (last && last.audioAssetId && last.assetId === s.assetId && last.endPage === last.startPage && start === last.startPage + 1 && last.roundId === s.roundId) {
+        last.endPage = end;
+        continue;
+      }
+      const roundName = s.roundId ? roundNames.get(s.roundId) : undefined;
+      const fallbackTitle = pdfKind === 'question' ? roundName ?? 'Vraag' : pdfKind === 'answer' ? (roundName ? `Antwoorden ${roundName}` : 'Antwoord') : 'Dia’s';
+      segments.push({ id: newStepId(), type: pdfKind, title: s.title || fallbackTitle, assetId: s.assetId, startPage: start, endPage: end, roundId: s.roundId, submission: false, standings: false });
+    }
   }
-  return { segments, ending, ceremonyStart, ceremonyOrder, ceremonyPrizes, ceremonyTiebreak, ceremonyZuipbeker, submissionText };
+  const lastStep = [...timeline].reverse().find((s) => s.kind !== 'sponsors');
+  const ending: EndingKind = timeline.some((s) => s.kind === 'ceremony') ? 'ceremony'
+    : lastStep?.kind === 'standings' && !lastStep.roundId && !lastStep.zuipbeker ? 'standings' : 'none';
+  return { segments, ending, submissionText };
 }
 
 /** When a quiz is copied, every file and round gets a new id. Point the plan at the new ones (and forget live-state like ticked sheets). */
@@ -328,7 +328,6 @@ export function checkTimeline(
   return problems;
 }
 
-
 // ---------- Speaker notes (what the quizmaster has to say) ----------
 
 /** Key under which a frame's note is stored on its step. */
@@ -363,19 +362,4 @@ export function applyCollectedNotes(timeline: TimelineStep[], saved: Map<string,
     else { const v = saved.get(noteSlot(s, 'step')); if (v) notes.step = v; if (s.kind === 'ceremony') for (let r = 0; r < 60; r++) { const t = saved.get(noteSlot(s, `r${r}`)); if (t) notes[`r${r}`] = t; } }
     return Object.keys(notes).length ? { ...s, notes } : s;
   });
-}
-
-/** Pages of the tiebreak answer must not be reachable from any other step (the answer may only appear at the ceremony). */
-export function tiebreakLeakProblems(timeline: TimelineStep[], pageCount: PageCountLookup): PlanProblem[] {
-  const guarded = new Set<string>();
-  timeline.forEach((s) => { if (s.tiebreakReveal === 'answer' && s.assetId) guarded.add(`${s.assetId}|${clampPage(s.page)}`); });
-  if (!guarded.size) return [];
-  const out: PlanProblem[] = [];
-  timeline.forEach((s, stepIndex) => {
-    if (s.tiebreakReveal === 'answer') return;
-    const r = stepPageRange(s, pageCount);
-    if (!r || !s.assetId) return;
-    for (let p = r.start; p <= r.end; p++) if (guarded.has(`${s.assetId}|${p}`)) out.push({ stepIndex, text: `“${s.title}” toont pagina ${p}, en dat is het antwoord op de schiftingsvraag. Dat mag pas bij de prijsuitreiking verschijnen.` });
-  });
-  return out;
 }

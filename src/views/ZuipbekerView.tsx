@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, Link2, LoaderCircle, MonitorPlay, RefreshCw, Trophy, Users, Wine } from 'lucide-react';
-import type { Bundle, Team, TimelineStep, ZuipbekerData } from '../types';
+import type { Bundle, Team, ZuipbekerData } from '../types';
 import { isOrderConfigured, findOrderSession, fetchOrderProducts, fetchOrderRows } from '../lib/orderClient';
 import type { OrderProductInfo, OrderSessionInfo } from '../lib/orderClient';
 import { buildZuipbekerData, computeZuipbekerTables, formatEuro, zuipbekerRanking } from '../lib/zuipbeker';
@@ -13,12 +13,9 @@ interface Props {
   onSaveTable: (team: Team, table: number | null) => Promise<string | null>;
   onShow: (rows: ZuipbekerRow[], title: string) => void;
   onSetMode: (zuipbeker: boolean) => void;
-  /** The ceremony step, so the host can choose where the zuipbeker screen appears. */
-  step: TimelineStep | undefined;
-  onPlacementChange: (placement: 'before' | 'after' | 'none') => void;
 }
 
-export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSetMode, step, onPlacementChange }: Props) {
+export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSetMode }: Props) {
   const stored = bundle.event?.zuipbeker ?? {};
   const isZuipbeker = bundle.event?.mode === 'zuipbeker';
   const [code, setCode] = useState(stored.orderSessionCode ?? '');
@@ -196,16 +193,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
         <input type="checkbox" checked={isZuipbeker} disabled={busy} onChange={(e) => onSetMode(e.target.checked)} />
         <span><b>Zuipbeker</b></span>
       </label>
-      {step ? <label className="plan-wide zuipbeker-placement">Wanneer in de prijsuitreiking
-        <select className="input select-input" value={step.ceremonyZuipbeker ?? 'none'} onChange={(e) => onPlacementChange(e.target.value as 'before' | 'after' | 'none')}>
-          <option value="none">Niet automatisch tonen</option>
-          <option value="before">Voor de prijsuitreiking</option>
-          <option value="after">Na de prijsuitreiking</option>
-        </select>
-        <small className="subtle-label">{step.ceremonyZuipbeker === 'before' || step.ceremonyZuipbeker === 'after'
-          ? 'De zuipbekerstand komt als aparte stap in het draaiboek te staan.'
-          : 'Je kan de zuipbeker ook altijd manueel tonen met “Toon op beamer”.'}</small>
-      </label> : <p className="subtle-label zuipbeker-placement-hint">Voeg eerst een prijsuitreiking toe om de zuipbeker automatisch in het draaiboek te zetten.</p>}
+      <p className="subtle-label zuipbeker-placement-hint">De prijsuitreiking van de zuipbeker (top 3) is een eigen stap in het draaiboek. Zet ze aan of uit en sleep ze waar je wil bij Draaiboek → Stappen in volgorde. Je kan ze ook altijd manueel tonen met “Toon op beamer”.</p>
     </section>
     <section className="panel zuipbeker-prize">
       <div className="panel-heading"><div><h2><Trophy size={19} /> Prijs voor de winnaar</h2></div></div>

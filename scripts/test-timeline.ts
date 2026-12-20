@@ -1,6 +1,6 @@
 // Run: npm run test:logic   (uses tsx)
 import assert from 'node:assert/strict';
-import { buildFrames, findFrameIndex, nextFrame, previousFrame, cursorAfterRemoval, buildTimelineFromSegments, segmentsFromTimeline, remapTimeline, checkTimeline, stepPageRange, placeTiebreakSteps, placeZuipbekerStep } from '../src/lib/timeline';
+import { buildFrames, findFrameIndex, nextFrame, previousFrame, cursorAfterRemoval, buildTimelineFromSegments, segmentsFromTimeline, remapTimeline, checkTimeline, stepPageRange, stepLabel, pdfKindLabel, inheritCeremonyState, isZuipbekerStep, STEP_LABEL } from '../src/lib/timeline';
 import type { TimelineStep } from '../src/types';
 import { applyDrawMsg, frameKey } from '../src/lib/drawing';
 import type { DrawState } from '../src/lib/drawing';
@@ -9,7 +9,7 @@ import { rankTeams, tiebreakAnswer, tiebreakWinner, isTiebreakRound, tiebreakDes
 import { encodeSponsors, parseSponsors, sponsorPage, parseStandings, encodeStandings } from '../src/lib/sponsors';
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
 import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker } from '../src/lib/zuipbeker';
-import { animationFor, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE } from '../src/lib/ceremony';
+import { animationFor, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
 const pc = (id?: string) => (id ? counts[id] : undefined);
@@ -70,36 +70,93 @@ test('cursor after removal', () => {
   assert.equal(cursorAfterRemoval(0, 0, 0), -1);
   assert.equal(cursorAfterRemoval(-1, 0, 3), -1);
 });
-test('layout: rounds, sponsor pages, timer and ceremony become a full plan', () => {
-  const opts = { submissionText: 'NU INDIENEN AUB', ending: 'ceremony' as const, ceremonyStart: 0, ceremonyOrder: 'winnerFirst' as const, ceremonyPrizes: [] };
+test('stepLabel: Vraag, Antwoord, Dia en de drie prijsuitreiking-stappen', () => {
+  assert.equal(pdfKindLabel('question'), 'Vraag');
+  assert.equal(pdfKindLabel('answer'), 'Antwoord');
+  assert.equal(pdfKindLabel('slide'), 'Dia');
+  assert.equal(pdfKindLabel(undefined), 'Dia');
+  assert.equal(stepLabel({ kind: 'pdf', pdfKind: 'question' }), 'Vraag');
+  assert.equal(stepLabel({ kind: 'pdf', pdfKind: 'answer' }), 'Antwoord');
+  assert.equal(stepLabel({ kind: 'pdf', pdfKind: 'slide' }), 'Dia');
+  assert.equal(stepLabel({ kind: 'pdf' }), 'Dia');
+  assert.equal(stepLabel({ kind: 'ceremony' }), 'Prijsuitreiking rondes');
+  assert.equal(stepLabel({ kind: 'tiebreakCeremony' }), 'Prijsuitreiking schiftingsvraag');
+  assert.equal(stepLabel({ kind: 'standings', zuipbeker: true }), 'Prijsuitreiking zuipbeker');
+  assert.equal(stepLabel({ kind: 'standings' }), 'Tussenstand');
+  assert.equal(stepLabel({ kind: 'submission' }), 'Indienmoment');
+  assert.equal(isZuipbekerStep({ id: 'z', kind: 'standings', title: 'z', zuipbeker: true }), true);
+  assert.equal(isZuipbekerStep({ id: 'z', kind: 'standings', title: 'z' }), false);
+  assert.equal(STEP_LABEL.ceremony, 'Prijsuitreiking rondes');
+  assert.equal(STEP_LABEL.tiebreakCeremony, 'Prijsuitreiking schiftingsvraag');
+});
+test('layout: rounds, slides, music and the ceremony become a full plan', () => {
+  const opts = { submissionText: 'NU INDIENEN AUB', ending: 'ceremony' as const };
   const t = buildTimelineFromSegments([
-    { id: 'a', type: 'slides', title: 'Welkom', assetId: 'A', startPage: 1, endPage: 2 },
-    { id: 'b', type: 'round', title: 'Ronde 1', roundId: 'r1', assetId: 'A', startPage: 3, endPage: 5, submission: true, standings: false},
-    { id: 'c', type: 'sponsor', title: 'Sponsor', assetId: 'A', startPage: 6, endPage: 6 },
-    { id: 'd', type: 'round', title: 'Muziek', roundId: 'r2', assetId: 'A', startPage: 7, endPage: 9, submission: true, standings: true, audioAssetId: 'au' },
+    { id: 'a', type: 'slide', title: 'Welkom', assetId: 'A', startPage: 1, endPage: 2 },
+    { id: 'b', type: 'question', title: 'Ronde 1', roundId: 'r1', assetId: 'A', startPage: 3, endPage: 5, submission: true, standings: false },
+    { id: 'c', type: 'slide', title: 'Sponsor', assetId: 'A', startPage: 6, endPage: 6 },
+    { id: 'd', type: 'question', title: 'Muziek', roundId: 'r2', assetId: 'A', startPage: 7, endPage: 9, submission: true, standings: true, audioAssetId: 'au' },
   ], opts);
   assert.deepEqual(t.map((s) => s.kind), ['pdf', 'pdf', 'submission', 'pdf', 'music', 'pdf', 'submission', 'standings', 'ceremony']);
-  assert.equal(t[3].segment, 'sponsor');
-  assert.equal(t[4].page, 7); assert.equal(t[5].page, 8); assert.equal(t[5].endPage, 9);
+  assert.equal(t[0].pdfKind, 'slide');
+  assert.equal(t[1].pdfKind, 'question');
+  assert.equal(t[3].segment, 'slide');
+  assert.equal(t[3].title, 'Sponsor');
+  assert.equal(t[4].page, 7);
+  assert.equal(t[4].endPage, 7);
+  assert.equal(t[4].autoPlayMusic, true);
+  assert.equal(t[5].page, 8);
+  assert.equal(t[5].endPage, 9);
+  assert.equal(t[5].pdfKind, 'question');
+  assert.equal(t[5].roundId, 'r2');
+  assert.equal(t[6].roundId, 'r2');
+  assert.equal(t[7].roundId, 'r2');
+  assert.equal(t[7].standingsMode, 'order');
+  assert.equal(t[8].title, 'Prijsuitreiking rondes');
   assert.equal(new Set(t.map((s) => s.id)).size, t.length);
 });
 test('layout: rows without a PDF are skipped, bad end page is fixed, other endings work', () => {
   const t = buildTimelineFromSegments([
-    { id: 'a', type: 'round', title: 'Leeg', assetId: '', startPage: 1, endPage: 1, submission: true },
-    { id: 'b', type: 'round', title: 'Fout', roundId: 'r', assetId: 'A', startPage: 5, endPage: 2 },
-  ], { submissionText: '', ending: 'standings', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] });
-  assert.equal(t.length, 2); assert.equal(t[0].endPage, 5); assert.equal(t[1].kind, 'standings');
+    { id: 'a', type: 'question', title: 'Leeg', assetId: '', startPage: 1, endPage: 1, submission: true },
+    { id: 'b', type: 'question', title: 'Fout', roundId: 'r', assetId: 'A', startPage: 5, endPage: 2 },
+  ], { submissionText: '', ending: 'standings' });
+  assert.equal(t.length, 2);
+  assert.equal(t[0].endPage, 5);
+  assert.equal(t[1].kind, 'standings');
+  assert.equal(t[1].title, 'Eindstand');
+  const none = buildTimelineFromSegments([
+    { id: 's', type: 'slide', title: 'Dia', assetId: 'A', startPage: 1, endPage: 1 },
+    { id: 'c', type: 'ceremony', title: 'Mijn prijs', assetId: '', startPage: 0, endPage: 0, ceremonyStart: 2, ceremonyOrder: 'classic', prizes: [{ place: 1, prize: 'Beker', animation: 'confetti' }] },
+  ], { submissionText: '', ending: 'ceremony' });
+  assert.deepEqual(none.map((s) => s.kind), ['pdf', 'ceremony']); // an explicit ceremony row is not doubled by the ending
+  assert.equal(none[1].ceremonyStart, 2);
+  assert.equal(none[1].ceremonyOrder, 'classic');
+  assert.deepEqual(none[1].ceremonyPrizes, [{ place: 1, prize: 'Beker', animation: 'confetti' }]);
 });
 test('layout round-trips: plan -> segments -> plan', () => {
-  const opts = { submissionText: 'KLAAR!', ending: 'ceremony' as const, ceremonyStart: 4, ceremonyOrder: 'classic' as const, ceremonyPrizes: [{ place: 1, prize: 'Geschenkmand', animation: 'fireworks' as const }] };
+  const opts = { submissionText: 'KLAAR!', ending: 'ceremony' as const };
   const segs = [
-    { id: 'a', type: 'sponsor' as const, title: 'Bar Jef', assetId: 'A', startPage: 1, endPage: 1 },
-    { id: 'b', type: 'round' as const, title: 'Muziek', roundId: 'r2', assetId: 'A', startPage: 2, endPage: 4, submission: true, standings: true, audioAssetId: 'au' },
+    { id: 'a', type: 'slide' as const, title: 'Bar Jef', assetId: 'A', startPage: 1, endPage: 1 },
+    { id: 'b', type: 'question' as const, title: 'Muziek', roundId: 'r2', assetId: 'A', startPage: 2, endPage: 4, submission: true, standings: true, standingsMode: 'top3' as const, audioAssetId: 'au' },
   ];
-  const back = segmentsFromTimeline(buildTimelineFromSegments(segs, opts), new Map());
-  assert.equal(back.segments.length, 2); assert.equal(back.segments[1].startPage, 2); assert.equal(back.segments[1].endPage, 4);
-  assert.equal(back.segments[1].submission, true); assert.equal(back.segments[1].standings, true);
-  assert.equal(back.segments[0].type, 'sponsor'); assert.equal(back.ending, 'ceremony'); assert.equal(back.ceremonyStart, 4); assert.equal(back.ceremonyOrder, 'classic'); assert.equal(back.ceremonyPrizes[0].prize, 'Geschenkmand'); assert.equal(back.submissionText, 'KLAAR!');
+  const built = buildTimelineFromSegments(segs, opts);
+  const back = segmentsFromTimeline(built, new Map([['r2', 'Ronde 2']]));
+  assert.equal(back.segments.length, 3);
+  assert.equal(back.segments[0].type, 'slide');
+  assert.equal(back.segments[1].type, 'question');
+  assert.equal(back.segments[1].startPage, 2);
+  assert.equal(back.segments[1].endPage, 4);
+  assert.equal(back.segments[1].audioAssetId, 'au');
+  assert.equal(back.segments[1].roundId, 'r2');
+  assert.equal(back.segments[1].submission, true);
+  assert.equal(back.segments[1].standings, true);
+  assert.equal(back.segments[1].standingsMode, 'top3');
+  assert.equal(back.segments[2].type, 'ceremony');
+  assert.equal(back.ending, 'ceremony');
+  assert.equal(back.submissionText, 'KLAAR!');
+  const again = buildTimelineFromSegments(back.segments, { submissionText: back.submissionText, ending: back.ending });
+  const sig = (st: TimelineStep[]) => st.map((s) => `${s.kind}|${s.title}|${s.page ?? ''}-${s.endPage ?? ''}|${s.audioAssetId ?? ''}|${s.standingsMode ?? ''}`).join('\n');
+  assert.equal(sig(again), sig(built));
 });
 test('ceremony frames: title + one frame per reveal; navigation finds them', () => {
   const all: TimelineStep[] = [{ id: 'c', kind: 'ceremony', title: 'Prijs' }];
@@ -117,6 +174,7 @@ test('ceremony order: from the last place up, after 3 straight to the winner, th
   assert.deepEqual(ceremonyEvents(8, { start: 5, order: 'winnerFirst' }), [[5], [4], [3], [1], [2]]);
   assert.deepEqual(ceremonyEvents(8, { start: 5, order: 'classic' }), [[5], [4], [3], [2], [1]]);
   assert.deepEqual(ceremonyEvents(3, { start: 10, order: 'winnerFirst' }), [[3], [1], [2]]); // start beyond the team count
+  assert.deepEqual(ceremonyEvents(3, { start: 0, order: 'winnerFirst' }), [[3], [1], [2]]);
   assert.deepEqual(ceremonyEvents(2, w), [[1], [2]]);
   assert.deepEqual(ceremonyEvents(1, w), [[1]]);
   assert.deepEqual(revealedPlaces(ceremonyEvents(8, w), 7), [8, 7, 6, 5, 4, 3, 1]);
@@ -130,6 +188,7 @@ test('prizes: any place, "last place" prize follows whoever is last, light anima
   assert.equal(animationFor(prizes, 1, 10), 'fireworks'); assert.equal(animationFor(prizes, 10, 10), 'spotlight');
   assert.equal(animationFor(prizes, 9, 10), 'pop'); assert.equal(animationFor([], 1, 10), 'confetti'); assert.equal(animationFor(undefined, 4, 10), 'pop');
   assert.equal(isLastPlace(10, 10), true); assert.equal(isLastPlace(1, 1), false); assert.equal(placeWord(1, 8), 'de winnaar'); assert.equal(placeWord(8, 8), 'de laatste plaats'); assert.equal(placeWord(5, 8), 'plaats 5');
+  assert.equal(placeWord(TIEBREAK_PLACE, 3), 'de schiftingsvraag');
 });
 test('ceremony config (older plans) and message encoding', () => {
   assert.deepEqual(ceremonyConfigOf({ ceremonySecondApart: true }), { start: 0, order: 'classic' });
@@ -138,6 +197,7 @@ test('ceremony config (older plans) and message encoding', () => {
   const cfg = { start: 10, order: 'classic' as const };
   assert.deepEqual(parseCeremony(encodeCeremony(2, cfg)), { k: 2, cfg });
   assert.equal(parseCeremony('PAUZE'), null); assert.equal(parseCeremony('podium:1:5:1:0'), null);
+  assert.equal(parseCeremony(encodeTiebreakCard()), null);
 });
 test('copying a quiz remaps files/rounds and drops live state', () => {
   const src: TimelineStep[] = [{ id: 's1', kind: 'pdf', title: 'R1', assetId: 'oldA', roundId: 'oldR', page: 1, endPage: 3 }, { id: 's2', kind: 'submission', title: 'In', roundId: 'oldR', receivedTeamIds: ['t1'] }, { id: 's3', kind: 'music', title: 'M', audioAssetId: 'gone' }];
@@ -202,7 +262,6 @@ test('checkTimeline: end page beyond the PDF is reported (pdf, sponsors, music)'
   ], ok, count);
   assert.deepEqual(problems.map((p) => p.stepIndex), [0, 1, 2]);
 });
-
 test('points input: 0..999999,99 with at most two decimals', () => {
   for (const v of ['0', '10', '7,5', '7.25', '999999.99']) assert.equal(isValidPointsInput(v), true, v);
   for (const v of ['', '-1', '1.234', '1000000', 'abc', '1e3']) assert.equal(isValidPointsInput(v), false, v);
@@ -211,64 +270,154 @@ test('points input: 0..999999,99 with at most two decimals', () => {
   assert.equal(tiebreakAnswer({ description: 'schifting:-5' }), null);
 });
 
-test('tiebreak prize is its own reveal, after the places', () => {
-  const ev = ceremonyEvents(3, { start: 0, order: 'winnerFirst' }, true);
-  assert.deepEqual(ev, [[3], [1], [2], [TIEBREAK_PLACE]]);
-  assert.equal(placeWord(TIEBREAK_PLACE, 3), 'de schiftingsvraag');
-  assert.equal(prizeFor([{ place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'pop' }], TIEBREAK_PLACE).prize, 'Extra consumptie');
+test('de drie prijsuitreiking-stappen staan los in het draaiboek en bewegen vrij', () => {
+  // 1. rondes: title + places 3, winner, 2 for 3 teams (4 frames)
+  const ceremony: TimelineStep = { id: 'c', kind: 'ceremony', title: 'Prijsuitreiking rondes', ceremonyPrizes: [{ place: 1, prize: 'Beker', animation: 'pop' }] };
+  assert.deepEqual(buildFrames([ceremony], pc, 3).map((f) => f.reveal), [0, 1, 2, 3]);
+  // 2. schiftingsvraag: exactly one screen with the tiebreak prize (place -1)
+  const tb: TimelineStep = { id: 't', kind: 'tiebreakCeremony', title: 'Prijsuitreiking schiftingsvraag', ceremonyPrizes: [{ place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'confetti' }] };
+  const tf = buildFrames([tb], pc, 8);
+  assert.equal(tf.length, 1);
+  assert.deepEqual(tf[0], { stepIndex: 0, page: null });
+  assert.equal(findFrameIndex(tf, 0, 1), 0);
+  // 3. zuipbeker: title + third + second + winner (4 frames for >= 3 teams)
+  const z: TimelineStep = { id: 'z', kind: 'standings', title: 'Prijsuitreiking zuipbeker', zuipbeker: true };
+  assert.deepEqual(buildFrames([z], pc, 8).map((f) => f.reveal), [0, 1, 2, 3]);
+  // Free order, no placement settings: just the timeline order.
+  const order = [z, ceremony, tb];
+  const frames = buildFrames(order, pc, 3);
+  assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.reveal ?? '-'}`), ['0:0', '0:1', '0:2', '0:3', '1:0', '1:1', '1:2', '1:3', '2:-']);
+});
+test('schiftingsvraag-kaart: beamerbericht herkennen', () => {
+  assert.equal(encodeTiebreakCard(), 'schifting:kaart');
+  assert.equal(parseTiebreakCard(encodeTiebreakCard()), true);
+  assert.equal(parseTiebreakCard('schifting:1'), true); // older message
+  assert.equal(parseTiebreakCard('schifting:0'), false);
+  assert.equal(parseTiebreakCard('podium:2:0:1:w'), false);
+  assert.equal(parseTiebreakCard(undefined), false);
+});
+test('tiebreak prize is its own prize (-1), not a place in the ceremony', () => {
+  const prizes = [{ place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'pop' as const }];
+  assert.equal(prizeFor(prizes, TIEBREAK_PLACE).prize, 'Extra consumptie');
+  assert.equal(prizeFor(prizes, 1, 3).prize, ''); // the ceremony never reveals the tiebreak prize as a place
   assert.equal(hasTiebreakPrize([{ place: 1, prize: 'Beker', animation: 'pop' }]), false);
+  assert.equal(hasTiebreakPrize(prizes), true);
   assert.equal(hasTiebreakPrize([{ place: TIEBREAK_PLACE, prize: '', animation: 'pop' }]), true);
 });
-
-test('normalizeTimeline keeps the tiebreak prize (place -1) after a reload', () => {
-  const steps = normalizeTimeline([{ id: 'c', kind: 'ceremony', title: 'Prijsuitreiking', ceremonyPrizes: [
-    { place: 1, prize: 'Beker', animation: 'pop' },
-    { place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'confetti' },
-  ] }]);
-  assert.deepEqual(steps[0].ceremonyPrizes, [
-    { place: 1, prize: 'Beker', animation: 'pop' },
-    { place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'confetti' },
-  ]);
-  assert.equal(normalizeTimeline([{ id: 'c', kind: 'ceremony', title: 'Prijsuitreiking', ceremonyPrizes: [{ place: -2, prize: 'x', animation: 'pop' }] }])[0].ceremonyPrizes?.length, 0);
-});
-
-test('normalizeTimeline keeps ceremonyTiebreak, ceremonyZuipbeker and the zuipbeker step', () => {
-  const steps = normalizeTimeline([{ id: 'c', kind: 'ceremony', title: 'Prijsuitreiking', ceremonyTiebreak: 'after', ceremonyZuipbeker: 'before' }]);
-  assert.equal(steps[0].ceremonyTiebreak, 'after');
-  assert.equal(steps[0].ceremonyZuipbeker, 'before');
-  assert.equal(normalizeTimeline([{ id: 'c', kind: 'ceremony', title: 'P', ceremonyTiebreak: 'bogus' }])[0].ceremonyTiebreak, undefined);
-  const z = normalizeTimeline([{ id: 'z', kind: 'standings', title: 'Zuipbeker', zuipbeker: true }]);
-  assert.equal(z[0].zuipbeker, true);
-});
-
-test('tiebreak reveal pages and the zuipbeker step move around the ceremony', () => {
-  const makeZuipbekerStep = (): TimelineStep => ({ id: 'z', kind: 'standings', title: 'Zuipbeker', zuipbeker: true });
-  const base: TimelineStep[] = [
-    { id: 'q', kind: 'pdf', title: 'Vraag', tiebreakReveal: 'question', assetId: 'A', page: 1 },
-    { id: 'a', kind: 'pdf', title: 'Antwoord', tiebreakReveal: 'answer', assetId: 'A', page: 2 },
-    { id: 'c', kind: 'ceremony', title: 'Prijs' },
-    { id: 'e', kind: 'standings', title: 'Eindstand' },
+test('inheritCeremonyState: prijzen en instellingen blijven bij heropbouwen', () => {
+  const old: TimelineStep[] = [
+    { id: 'old-c', kind: 'ceremony', title: 'Prijs', ceremonyStart: 4, ceremonyOrder: 'classic', ceremonyPrizes: [{ place: 1, prize: 'Beker', animation: 'fireworks' }] },
+    { id: 'old-t', kind: 'tiebreakCeremony', title: 'Schifting', ceremonyPrizes: [{ place: TIEBREAK_PLACE, prize: 'Extra', animation: 'shine' }] },
   ];
-  assert.deepEqual(placeTiebreakSteps(base, 'before').map((s) => s.id), ['q', 'a', 'c', 'e']);
-  assert.deepEqual(placeTiebreakSteps(base, 'after').map((s) => s.id), ['c', 'q', 'a', 'e']);
-  assert.deepEqual(placeTiebreakSteps(base, 'none').map((s) => s.id), ['c', 'e']);
-
-  assert.deepEqual(placeZuipbekerStep(base, 'before', makeZuipbekerStep).map((s) => s.id), ['q', 'a', 'z', 'c', 'e']);
-  assert.deepEqual(placeZuipbekerStep(base, 'after', makeZuipbekerStep).map((s) => s.id), ['q', 'a', 'c', 'z', 'e']);
-  const moved = placeZuipbekerStep(placeZuipbekerStep(base, 'after', makeZuipbekerStep), 'before', makeZuipbekerStep);
-  assert.deepEqual(moved.map((s) => s.id), ['q', 'a', 'z', 'c', 'e']); // same step, not a duplicate
-  assert.deepEqual(placeZuipbekerStep(base, 'none', makeZuipbekerStep).map((s) => s.id), ['q', 'a', 'c', 'e']);
+  const fresh: TimelineStep[] = [
+    { id: 'c', kind: 'ceremony', title: 'Nieuw', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] },
+    { id: 't', kind: 'tiebreakCeremony', title: 'Nieuw', ceremonyPrizes: [] },
+  ];
+  const merged = inheritCeremonyState(fresh, old);
+  assert.equal(merged[0].ceremonyStart, 4);
+  assert.equal(merged[0].ceremonyOrder, 'classic');
+  assert.deepEqual(merged[0].ceremonyPrizes, old[0].ceremonyPrizes);
+  assert.deepEqual(merged[1].ceremonyPrizes, old[1].ceremonyPrizes);
+  // Explicit new prizes/config win.
+  const custom: TimelineStep[] = [
+    { id: 'c', kind: 'ceremony', title: 'Nieuw', ceremonyStart: 2, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [{ place: 2, prize: 'Zilver', animation: 'pop' }] },
+    { id: 't', kind: 'tiebreakCeremony', title: 'Nieuw', ceremonyPrizes: [{ place: TIEBREAK_PLACE, prize: 'Anders', animation: 'pop' }] },
+  ];
+  assert.deepEqual(inheritCeremonyState(custom, old), custom);
+  // No old ceremony: nothing changes.
+  assert.deepEqual(inheritCeremonyState(fresh, []), fresh);
 });
 
-test('layout: zuipbeker placement survives build -> segments -> build', () => {
-  const opts = { submissionText: 'KLAAR', ending: 'ceremony' as const, ceremonyStart: 0, ceremonyOrder: 'winnerFirst' as const, ceremonyPrizes: [], ceremonyZuipbeker: 'before' as const };
-  const built = buildTimelineFromSegments([{ id: 'a', type: 'slides', title: 'Welkom', assetId: 'A', startPage: 1, endPage: 1 }], opts);
-  const z = built.findIndex((s) => s.zuipbeker);
-  const c = built.findIndex((s) => s.kind === 'ceremony');
-  assert.equal(z, c - 1);
+test('normalizeTimeline: oude schiftingsprijs verhuist naar een eigen tiebreakCeremony-stap', () => {
+  const steps = normalizeTimeline([{
+    id: 'c', kind: 'ceremony', title: 'Prijsuitreiking', ceremonyStart: 5, ceremonyOrder: 'classic', ceremonyPrizes: [
+      { place: 1, prize: 'Beker', animation: 'pop' },
+      { place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'confetti' },
+    ],
+  }]);
+  assert.equal(steps.length, 2);
+  assert.deepEqual(steps[0].ceremonyPrizes, [{ place: 1, prize: 'Beker', animation: 'pop' }]);
+  assert.equal(steps[0].ceremonyStart, 5);
+  assert.equal(steps[0].ceremonyOrder, 'classic');
+  assert.equal(steps[1].id, 'c-schifting');
+  assert.equal(steps[1].kind, 'tiebreakCeremony');
+  assert.equal(steps[1].segment, 'tiebreakCeremony');
+  assert.equal(steps[1].title, 'Prijsuitreiking schiftingsvraag');
+  assert.deepEqual(steps[1].ceremonyPrizes, [{ place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'confetti' }]);
+  // Bogus places are dropped.
+  const bogus = normalizeTimeline([{ id: 'c', kind: 'ceremony', title: 'Prijsuitreiking', ceremonyPrizes: [{ place: -2, prize: 'x', animation: 'pop' }] }]);
+  assert.equal(bogus.length, 1);
+  assert.equal(bogus[0].ceremonyPrizes?.length, 0);
+  // No tiebreak prize: nothing moves.
+  const plain = normalizeTimeline([{ id: 'c', kind: 'ceremony', title: 'Prijsuitreiking', ceremonyPrizes: [{ place: 1, prize: 'Beker', animation: 'pop' }] }]);
+  assert.equal(plain.length, 1);
+});
+test('normalizeTimeline: bestaande tiebreakCeremony-stap wordt samengevoegd, niet gedupliceerd', () => {
+  // Existing tiebreak step before the ceremony.
+  const before = normalizeTimeline([
+    { id: 't', kind: 'tiebreakCeremony', title: 'Schifting', ceremonyPrizes: [{ place: TIEBREAK_PLACE, prize: 'Oud', animation: 'pop' }] },
+    { id: 'c', kind: 'ceremony', title: 'Prijs', ceremonyPrizes: [{ place: 1, prize: 'Beker', animation: 'pop' }, { place: TIEBREAK_PLACE, prize: 'Nieuw', animation: 'shine' }] },
+  ]);
+  assert.deepEqual(before.map((s) => s.kind), ['tiebreakCeremony', 'ceremony']);
+  assert.deepEqual(before[0].ceremonyPrizes, [{ place: TIEBREAK_PLACE, prize: 'Oud', animation: 'pop' }]);
+  assert.deepEqual(before[1].ceremonyPrizes, [{ place: 1, prize: 'Beker', animation: 'pop' }]);
+  // Existing tiebreak step after the ceremony (the usual order).
+  const after = normalizeTimeline([
+    { id: 'c', kind: 'ceremony', title: 'Prijs', ceremonyPrizes: [{ place: 1, prize: 'Beker', animation: 'pop' }, { place: TIEBREAK_PLACE, prize: 'Nieuw', animation: 'shine' }] },
+    { id: 't', kind: 'tiebreakCeremony', title: 'Schifting', ceremonyPrizes: [{ place: TIEBREAK_PLACE, prize: 'Oud', animation: 'pop' }] },
+  ]);
+  assert.deepEqual(after.map((s) => s.kind), ['ceremony', 'tiebreakCeremony']);
+  assert.deepEqual(after[0].ceremonyPrizes, [{ place: 1, prize: 'Beker', animation: 'pop' }]);
+  assert.deepEqual(after[1].ceremonyPrizes, [{ place: TIEBREAK_PLACE, prize: 'Oud', animation: 'pop' }]);
+  // Existing step without a prize receives the old prize.
+  const empty = normalizeTimeline([
+    { id: 'c', kind: 'ceremony', title: 'Prijs', ceremonyPrizes: [{ place: TIEBREAK_PLACE, prize: 'Nieuw', animation: 'shine' }] },
+    { id: 't', kind: 'tiebreakCeremony', title: 'Schifting' },
+  ]);
+  assert.deepEqual(empty.map((s) => s.kind), ['ceremony', 'tiebreakCeremony']);
+  assert.deepEqual(empty[1].ceremonyPrizes, [{ place: TIEBREAK_PLACE, prize: 'Nieuw', animation: 'shine' }]);
+});
+test('normalizeTimeline: oude tiebreakReveal-pagina’s worden gewone Vraag/Antwoord-rijen', () => {
+  const steps = normalizeTimeline([
+    { id: 'q', kind: 'pdf', title: 'Schifting', assetId: 'A', page: 1, tiebreakReveal: 'question' },
+    { id: 'a', kind: 'pdf', title: 'Antwoord', assetId: 'A', page: 2, tiebreakReveal: 'answer' },
+    { id: 's', kind: 'pdf', title: 'Dia', assetId: 'A', page: 3, segment: 'slides' },
+    { id: 'r', kind: 'pdf', title: 'Vraag', assetId: 'A', page: 4, segment: 'round' },
+    { id: 'x', kind: 'pdf', title: 'Antwoorden', assetId: 'A', page: 5, segment: 'answers' },
+    { id: 'n', kind: 'pdf', title: 'Nieuw', assetId: 'A', page: 6, pdfKind: 'question', segment: 'question' },
+  ]);
+  assert.deepEqual(steps.map((s) => s.pdfKind), ['question', 'answer', 'slide', 'question', 'answer', 'question']);
+  assert.deepEqual(steps.map((s) => s.segment), ['question', 'answer', 'slide', 'question', 'answer', 'question']);
+  assert.ok(steps.every((s) => !('tiebreakReveal' in s)));
+});
+test('normalizeTimeline: oude plaatsingsvelden vallen weg, de zuipbekerstap blijft', () => {
+  const steps = normalizeTimeline([
+    { id: 'c', kind: 'ceremony', title: 'Prijsuitreiking', ceremonyTiebreak: 'after', ceremonyZuipbeker: 'before' },
+    { id: 'z', kind: 'standings', title: 'Zuipbeker', zuipbeker: true },
+  ]);
+  assert.equal(steps.length, 2);
+  assert.equal(steps[0].kind, 'ceremony');
+  assert.equal('ceremonyTiebreak' in steps[0], false);
+  assert.equal('ceremonyZuipbeker' in steps[0], false);
+  assert.equal(steps[1].zuipbeker, true);
+  assert.equal(steps[1].kind, 'standings');
+});
+test('layout: zuipbeker als gewone stap overleeft bouwen -> segmenten -> bouwen', () => {
+  const built = buildTimelineFromSegments([
+    { id: 'a', type: 'slide', title: 'Welkom', assetId: 'A', startPage: 1, endPage: 1 },
+    { id: 'z', type: 'zuipbeker', title: 'Zuipbeker', assetId: '', startPage: 0, endPage: 0 },
+  ], { submissionText: 'KLAAR', ending: 'ceremony' });
+  assert.deepEqual(built.map((s) => s.kind), ['pdf', 'standings', 'ceremony']);
+  assert.equal(isZuipbekerStep(built[1]), true);
+  assert.equal(built[1].title, 'Zuipbeker');
   const back = segmentsFromTimeline(built, new Map());
-  assert.equal(back.ceremonyZuipbeker, 'before');
+  assert.deepEqual(back.segments.map((s) => s.type), ['slide', 'zuipbeker', 'ceremony']);
   assert.equal(back.ending, 'ceremony');
+  assert.ok(!('ceremonyZuipbeker' in back));
+  const again = buildTimelineFromSegments(back.segments, { submissionText: back.submissionText, ending: back.ending });
+  assert.deepEqual(again.map((s) => s.kind), ['pdf', 'standings', 'ceremony']);
+  assert.equal(isZuipbekerStep(again[1]), true);
+  assert.equal(again.filter((s) => s.kind === 'standings' && s.zuipbeker).length, 1);
 });
 
 test('tiebreak winner is the closest guess, independent of points', () => {
@@ -325,6 +474,7 @@ test('zuipbeker: minder dan 3 teams geeft geen lege onthullingen', () => {
   const steps: TimelineStep[] = [{ id: 'zb', kind: 'standings', title: 'Zuipbeker', zuipbeker: true }];
   const frames = buildFrames(steps, () => undefined, 2);
   assert.deepEqual(frames.map((f) => f.reveal), [0, 1, 2]);
+  assert.deepEqual(buildFrames(steps, () => undefined, 1).map((f) => f.reveal), [0, 1]);
 });
 
 test('zuipbeker: JSON-bericht bewaart onthulling en prijs, oud bericht blijft werken', () => {
@@ -340,21 +490,21 @@ test('zuipbeker: JSON-bericht bewaart onthulling en prijs, oud bericht blijft we
 test('zuipbeker: segment komt als stap in het draaiboek en blijft bij heropbouwen bewaard', () => {
   const steps = buildTimelineFromSegments([
     { id: 'z', type: 'zuipbeker', title: 'Zuipbeker', assetId: '', startPage: 0, endPage: 0 },
-    { id: 'c', type: 'slides', title: 'Einde', assetId: 'A', startPage: 1, endPage: 1 },
-  ], { submissionText: 'NU INDIENEN AUB', ending: 'none', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] });
+    { id: 'c', type: 'slide', title: 'Einde', assetId: 'A', startPage: 1, endPage: 1 },
+  ], { submissionText: 'NU INDIENEN AUB', ending: 'none' });
   assert.ok(steps.some((s) => s.kind === 'standings' && s.zuipbeker === true));
-  // A zuipbeker before the ceremony is remembered as "before" for the planner.
+  assert.equal(steps.filter((s) => s.kind === 'standings' && s.zuipbeker).length, 1);
+  // With an explicit ceremony row, the ending does not add a second one and the zuipbeker stays once.
   const withCeremony = buildTimelineFromSegments([
     { id: 'z', type: 'zuipbeker', title: 'Zuipbeker', assetId: '', startPage: 0, endPage: 0 },
-    { id: 'c', type: 'slides', title: 'Einde', assetId: 'A', startPage: 1, endPage: 1 },
-  ], { submissionText: 'NU INDIENEN AUB', ending: 'ceremony', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] });
-  assert.equal(segmentsFromTimeline(withCeremony, new Map()).ceremonyZuipbeker, 'before');
-  // A manually added zuipbeker row plus the ceremony placement must not create two steps.
-  const twice = buildTimelineFromSegments([
-    { id: 'z', type: 'zuipbeker', title: 'Zuipbeker', assetId: '', startPage: 0, endPage: 0 },
-    { id: 'c', type: 'slides', title: 'Einde', assetId: 'A', startPage: 1, endPage: 1 },
-  ], { submissionText: 'NU INDIENEN AUB', ending: 'ceremony', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [], ceremonyZuipbeker: 'before' });
-  assert.equal(twice.filter((s) => s.kind === 'standings' && s.zuipbeker === true).length, 1);
+    { id: 'c', type: 'ceremony', title: 'Prijsuitreiking rondes', assetId: '', startPage: 0, endPage: 0 },
+    { id: 'e', type: 'slide', title: 'Einde', assetId: 'A', startPage: 1, endPage: 1 },
+  ], { submissionText: 'NU INDIENEN AUB', ending: 'ceremony' });
+  assert.equal(withCeremony.filter((s) => s.kind === 'standings' && s.zuipbeker).length, 1);
+  assert.equal(withCeremony.filter((s) => s.kind === 'ceremony').length, 1);
+  const back = segmentsFromTimeline(withCeremony, new Map());
+  assert.deepEqual(back.segments.map((s) => s.type), ['zuipbeker', 'ceremony', 'slide']);
+  assert.equal(back.ending, 'ceremony');
 });
 
 test('zuipbeker zonder prijsuitreiking overleeft de indeling opnieuw opslaan', () => {
@@ -363,8 +513,8 @@ test('zuipbeker zonder prijsuitreiking overleeft de indeling opnieuw opslaan', (
   ];
   const back = segmentsFromTimeline(steps, new Map());
   assert.ok(back.segments.some((s) => s.type === 'zuipbeker'));
-  assert.equal(back.ceremonyZuipbeker, 'none');
-  const again = buildTimelineFromSegments(back.segments, { submissionText: 'NU INDIENEN AUB', ending: 'none', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [], ceremonyZuipbeker: back.ceremonyZuipbeker });
+  assert.equal(back.ending, 'none');
+  const again = buildTimelineFromSegments(back.segments, { submissionText: 'NU INDIENEN AUB', ending: back.ending });
   assert.deepEqual(again.filter((s) => s.zuipbeker).map((s) => s.title), ['Zuipbeker']);
 });
 

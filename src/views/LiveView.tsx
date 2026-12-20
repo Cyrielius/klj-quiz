@@ -1,12 +1,12 @@
 import type { ReactNode } from 'react';
-import { Eraser, Pencil, Presentation, RotateCcw, Undo2, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, FileText, ListChecks, LockKeyhole, MonitorPlay, Music, Pause, Play, RefreshCw, Sparkles, Square, Trophy, Users, Volume2, Wine, X } from 'lucide-react';
+import { Eraser, Pencil, Presentation, RotateCcw, Undo2, AlertTriangle, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, FileText, ListChecks, LockKeyhole, MonitorPlay, Music, Pause, Play, RefreshCw, Square, Trophy, Users, Volume2, Wine, X } from 'lucide-react';
 import type { Asset, Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
-import { STEP_LABEL, noteFor, noteKey, stepPageRange } from '../lib/timeline';
+import { STEP_LABEL, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
 import { useEffect, useState } from 'react';
-import { ceremonyConfigOf, ceremonyEvents, hasTiebreakPrize, isTiebreakPlace, parseCeremony, placeWord, prizeFor, TIEBREAK_PLACE } from '../lib/ceremony';
+import { ceremonyConfigOf, ceremonyEvents, parseCeremony, parseTiebreakCard, placeWord, prizeFor } from '../lib/ceremony';
 import type { Prize } from '../lib/ceremony';
-import { tiebreakWinner } from '../lib/tiebreak';
+import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
 import { fmtPoints, isAudioAsset, isPdfAsset, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { STANDINGS_MODES, parseSponsors, parseStandings } from '../lib/sponsors';
@@ -86,16 +86,15 @@ export function LiveView(p: LiveProps) {
   else if (p.overlayActive) { nextLabel = 'Terug naar de quiz'; nextAction = p.onBackToQuiz; nextHint = 'Het scherm toont nu iets tijdelijks (zwart, pauze of tussenstand).'; }
   else if (step?.kind === 'submission' && nextF) { nextLabel = 'Indienmoment afronden'; nextHint = `Daarna: ${nextStep?.title ?? ''}`; }
   else if (nextF && nextStep && nextStep.kind === 'ceremony' && nextF.reveal !== undefined) {
-    const ev = ceremonyEvents(standing.length, ceremonyConfigOf(nextStep), hasTiebreakPrize(nextStep.ceremonyPrizes));
+    const ev = ceremonyEvents(standing.length, ceremonyConfigOf(nextStep));
     const places = nextF.reveal === 0 ? [] : ev[nextF.reveal - 1] ?? [];
     nextLabel = nextF.reveal === 0 ? 'Prijsuitreiking starten' : `Onthul ${places.map((pl) => placeWord(pl, standing.length)).join(' en ')}`;
     const cfgStep = nextStep;
-    const tb = tiebreakWinner(standing);
-    nextHint = places.length ? `Alleen voor jou: ${places.map((pl) => { const prize = prizeFor(cfgStep.ceremonyPrizes, pl, standing.length).prize; const who = isTiebreakPlace(pl) ? (tb?.team.name ?? 'schiftingsvraag') : (teamAt(standing, pl)?.team.name ?? '?'); return `${who}${prize ? ` (${prize})` : ''}`; }).join(' · ')}` : 'Toont de titel “Prijsuitreiking”.';
+    nextHint = places.length ? `Alleen voor jou: ${places.map((pl) => { const prize = prizeFor(cfgStep.ceremonyPrizes, pl, standing.length).prize; const who = teamAt(standing, pl)?.team.name ?? '?'; return `${who}${prize ? ` (${prize})` : ''}`; }).join(' · ')}` : 'Toont de titel “Prijsuitreiking”.';
   } else if (nextF && nextStep) {
     const samePdf = nextF.stepIndex === frame!.stepIndex && nextF.page !== null;
     nextLabel = samePdf ? `Volgende pagina (${nextF.page})` : `Volgende: ${nextStep.title}`;
-    nextHint = samePdf ? `Nog ${frames.filter((f, i) => i > frameIndex && f.stepIndex === frame!.stepIndex).length} pagina’s in deze stap.` : STEP_LABEL[nextStep.kind];
+    nextHint = samePdf ? `Nog ${frames.filter((f, i) => i > frameIndex && f.stepIndex === frame!.stepIndex).length} pagina’s in deze stap.` : stepLabel(nextStep);
   } else { nextLabel = 'Quiz afronden'; nextAction = p.onFinish; nextHint = 'Zet de eindstand op de beamer.'; }
 
   const range = step ? stepPageRange(step, (id) => (id ? p.pageCounts[id] || undefined : undefined)) : null;
@@ -185,7 +184,7 @@ export function LiveView(p: LiveProps) {
       <div className="panel-heading"><div><h2><ListChecks size={19} /> Bekijk of spring naar een stap</h2></div><button className="btn btn-secondary btn-small" onClick={() => p.onGo('plan')}>Draaiboek aanpassen →</button></div>
       <p className="outline-hint">Klik op een stap om ze <b>alleen voor jou</b> te openen: de beamer blijft {p.mode === 'black' && p.overlayActive ? <b>zwart</b> : 'staan'}. Met <MonitorPlay size={13} /> toon je ze meteen aan het publiek.</p>
       <div className="outline-list">{timeline.map((s, i) => { const r = stepPageRange(s, (id) => (id ? p.pageCounts[id] || undefined : undefined)); const live = started && frame!.stepIndex === i; const done = started && frame!.stepIndex > i; return <div key={s.id} className={`outline-item ${live ? 'outline-live' : ''} ${done ? 'outline-done' : ''}`}>
-        <button className="outline-main" disabled={p.busy || finished} title="Alleen voor jou bekijken — de beamer verandert niet" onClick={() => { if (!live) setPreviewStep(i); }}><span className="outline-num">{String(i + 1).padStart(2, '0')}</span><span className="outline-title"><b>{s.title}</b><small>{STEP_LABEL[s.kind]}{r ? ` · p. ${r.start}${r.end > r.start ? `–${r.end}` : ''}` : ''}</small></span>{live && <span className="outline-tag">LIVE</span>}</button>
+        <button className="outline-main" disabled={p.busy || finished} title="Alleen voor jou bekijken — de beamer verandert niet" onClick={() => { if (!live) setPreviewStep(i); }}><span className="outline-num">{String(i + 1).padStart(2, '0')}</span><span className="outline-title"><b>{s.title}</b><small>{stepLabel(s)}{r ? ` · p. ${r.start}${r.end > r.start ? `–${r.end}` : ''}` : ''}</small></span>{live && <span className="outline-tag">LIVE</span>}</button>
         <button className="outline-go" disabled={p.busy || finished || live} title="Meteen op de beamer tonen" onClick={() => p.onJump(i)}><MonitorPlay size={15} /></button>
       </div>; })}{!timeline.length && <div className="subtle-label">Nog geen stappen.</div>}</div>
     </section>
@@ -215,20 +214,23 @@ function MusicPanel(m: LiveProps['music']) {
 }
 
 /** A small copy of what the audience sees. */
-export function BeamerMirror({ bundle, frame, mode, started, standing, drawing, ceremonyPrizes }: { bundle: Bundle; frame: Frame | null; mode: PresentationMode; started: boolean; standing: ReturnType<typeof computeStandings>; drawing?: LiveProps['drawing']; ceremonyPrizes?: Prize[] }) {
+export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }: { bundle: Bundle; frame: Frame | null; mode: PresentationMode; started: boolean; standing: ReturnType<typeof computeStandings>; drawing?: LiveProps['drawing']; ceremonyPrizes?: Prize[] }) {
   const event = bundle.event!;
   const asset = bundle.assets.find((a) => a.id === event.current_asset_id);
   const page = Math.max(1, Math.floor(Number(event.current_slide_index) || 1));
   let content: ReactNode;
   const cer = mode === 'standings' ? parseCeremony(event.presentation_message) : null;
+  const tiebreakCard = mode === 'standings' && !cer ? parseTiebreakCard(event.presentation_message) : false;
   if (mode === 'black') content = <div className="mirror-black" />;
   else if (cer) {
+    const ev = ceremonyEvents(standing.length, cer.cfg);
+    const places = ev.slice(0, cer.k).flat().sort((a, b) => a - b);
+    content = <div className={`mirror-text mirror-standings ${standing.length > 10 ? 'mirror-standings-many' : ''}`} style={{ ['--mirror-rows' as string]: Math.min(10, Math.max(3, standing.length)) }}><b>{cer.k === 0 ? 'PRIJSUITREIKING' : 'PRIJSUITREIKING · ONTHULD'}</b>{places.length ? <>{places.map((pl) => <div key={pl}><span>{pl}</span><em>{teamAt(standing, pl)?.team.name}</em><strong>{fmtPoints(teamAt(standing, pl)?.total ?? 0)}</strong></div>)}</> : <small><Trophy size={14} /> En de winnaars zijn…</small>}</div>;
+  }
+  else if (tiebreakCard) {
     const tb = tiebreakWinner(standing);
-    const ev = ceremonyEvents(standing.length, cer.cfg, hasTiebreakPrize(ceremonyPrizes));
-    const shownPlaces = ev.slice(0, cer.k).flat();
-    const places = shownPlaces.filter((pl) => pl !== TIEBREAK_PLACE).sort((a, b) => a - b);
-    const tiebreakShown = shownPlaces.includes(TIEBREAK_PLACE);
-    content = <div className={`mirror-text mirror-standings ${standing.length > 10 ? 'mirror-standings-many' : ''}`} style={{ ['--mirror-rows' as string]: Math.min(10, Math.max(3, standing.length)) }}><b>{cer.k === 0 ? 'PRIJSUITREIKING' : 'PRIJSUITREIKING · ONTHULD'}</b>{places.length || tiebreakShown ? <>{places.map((pl) => <div key={pl}><span>{pl}</span><em>{teamAt(standing, pl)?.team.name}</em><strong>{fmtPoints(teamAt(standing, pl)?.total ?? 0)}</strong></div>)}{tiebreakShown && <div className="mirror-tiebreak"><span><Sparkles size={13} /></span><em>Schiftingsvraag{tb?.team.name ? ` · ${tb.team.name}` : ''}</em></div>}</> : <small><Trophy size={14} /> En de winnaars zijn…</small>}</div>;
+    const answer = tiebreakAnswer(bundle.rounds.find(isTiebreakRound));
+    content = <div className="mirror-text mirror-standings"><b>DE SCHIFTINGSVRAAG</b><div><span>1</span><em>{tb ? `${tb.team.name}${tb.guess != null ? ` · gokte ${fmtPoints(tb.guess)}` : ''}` : 'Nog geen winnaar'}</em></div><small>Het juiste antwoord: {answer != null ? fmtPoints(answer) : 'Nog niet ingevuld'}</small></div>;
   }
   else if (mode === 'standings') {
     const sm = event.status === 'finished' ? 'full' : parseStandings(event.presentation_message);
@@ -270,10 +272,13 @@ function NextPreview({ bundle, timeline, frame, started }: { bundle: Bundle; tim
   const asset = step && frame?.page != null ? bundle.assets.find((a) => a.id === step.assetId) : undefined;
   let body: ReactNode;
   if (step?.kind === 'ceremony' && frame?.reveal !== undefined) {
-    const ev = ceremonyEvents(standingRows.length, ceremonyConfigOf(step), hasTiebreakPrize(step.ceremonyPrizes));
+    const ev = ceremonyEvents(standingRows.length, ceremonyConfigOf(step));
     const pl = frame.reveal === 0 ? [] : ev[frame.reveal - 1] ?? [];
+    body = <div className="mirror-text"><small>PRIJSUITREIKING</small>{pl.length ? pl.map((x) => <b key={x}>{`${x}. ${teamAt(standingRows, x)?.team.name ?? '?'}`}{prizeFor(step.ceremonyPrizes, x, standingRows.length).prize ? ` · ${prizeFor(step.ceremonyPrizes, x, standingRows.length).prize}` : ''}</b>) : <b><Trophy size={14} /> Titelscherm</b>}</div>;
+  } else if (step?.kind === 'tiebreakCeremony' && frame) {
     const tb = tiebreakWinner(standingRows);
-    body = <div className="mirror-text"><small>PRIJSUITREIKING</small>{pl.length ? pl.map((x) => <b key={x}>{isTiebreakPlace(x) ? `Schiftingsvraag · ${tb?.team.name ?? '?'}` : `${x}. ${teamAt(standingRows, x)?.team.name ?? '?'}`}{prizeFor(step.ceremonyPrizes, x, standingRows.length).prize ? ` · ${prizeFor(step.ceremonyPrizes, x, standingRows.length).prize}` : ''}</b>) : <b><Trophy size={14} /> Titelscherm</b>}</div>;
+    const answer = tiebreakAnswer(bundle.rounds.find(isTiebreakRound));
+    body = <div className="mirror-text"><small>PRIJSUITREIKING SCHIFTINGSVRAAG</small><b>{tb ? `${tb.team.name}${tb.guess != null ? ` · gokte ${fmtPoints(tb.guess)}` : ''}` : 'Nog geen winnaar'}</b><b>{answer != null ? `Het juiste antwoord: ${fmtPoints(answer)}` : 'Juist antwoord nog niet ingevuld'}</b></div>;
   } else if (!frame || !step) body = <div className="mirror-text"><b>Einde</b><small>Daarna: quiz afronden</small></div>;
   else if (asset && isPdfAsset(asset) && asset.signed_url) body = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={frame.page!} background="#000" />;
   else body = <div className="mirror-text"><small>{STEP_LABEL[step.kind].toUpperCase()}</small><b>{step.kind === 'submission' ? (step.message || 'NU INDIENEN AUB') : step.title}</b></div>;
@@ -324,6 +329,8 @@ function PrivatePreview({ bundle, timeline, index, pageCounts, busy, onClose, on
   }, [onClose]);
   const showPdf = Boolean(asset && isPdfAsset(asset) && asset.signed_url);
   const rows = computeStandings(bundle);
+  const tb = step.kind === 'tiebreakCeremony' ? tiebreakWinner(rows) : null;
+  const tbAnswer = step.kind === 'tiebreakCeremony' ? tiebreakAnswer(bundle.rounds.find(isTiebreakRound)) : null;
   return <div className="private-preview-overlay" role="dialog" aria-modal="true" aria-label="Privévoorbeeld">
     <div className="private-preview-card">
       <div className="private-preview-head">
@@ -334,8 +341,13 @@ function PrivatePreview({ bundle, timeline, index, pageCounts, busy, onClose, on
         {showPdf ? <PdfViewer cacheKey={asset!.id} url={asset!.signed_url!} page={page} background="#000" />
           : step.kind === 'ceremony' ? <div className="private-preview-text">
             <b>Prijsuitreiking · {rows.length} teams</b>
-            {ceremonyEvents(rows.length, ceremonyConfigOf(step), hasTiebreakPrize(step.ceremonyPrizes)).map((places, i) => <span key={i}>{i + 1}. {places.map((pl) => isTiebreakPlace(pl) ? 'Schiftingsvraag' : `${pl}. ${teamAt(rows, pl)?.team.name ?? '?'}${prizeFor(step.ceremonyPrizes, pl, rows.length).prize ? ` — ${prizeFor(step.ceremonyPrizes, pl, rows.length).prize}` : ''}`).join(' · ')}</span>)}
+            {ceremonyEvents(rows.length, ceremonyConfigOf(step)).map((places, i) => <span key={i}>{i + 1}. {places.map((pl) => `${pl}. ${teamAt(rows, pl)?.team.name ?? '?'}${prizeFor(step.ceremonyPrizes, pl, rows.length).prize ? ` — ${prizeFor(step.ceremonyPrizes, pl, rows.length).prize}` : ''}`).join(' · ')}</span>)}
           </div>
+            : step.kind === 'tiebreakCeremony' ? <div className="private-preview-text">
+              <b>Prijsuitreiking schiftingsvraag</b>
+              <span>{tb ? `${tb.team.name}${tb.guess != null ? ` gokte ${fmtPoints(tb.guess)}` : ''}` : 'Nog geen winnaar'}</span>
+              <span>Het juiste antwoord: {tbAnswer != null ? fmtPoints(tbAnswer) : 'Nog niet ingevuld'}</span>
+            </div>
             : <div className="private-preview-text">
               <b>{STEP_LABEL[step.kind]}</b>
               <span>{step.kind === 'submission' ? (step.message || 'NU INDIENEN AUB') : step.kind === 'standings' ? (step.zuipbeker ? 'Zuipbekerstand' : 'Tussenstand') : step.title}</span>

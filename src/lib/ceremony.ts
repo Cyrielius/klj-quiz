@@ -51,14 +51,12 @@ export function animationFor(prizes: Prize[] | undefined, place: number, teamCou
  * Reveal order, one entry per press of "Volgende":
  *   winnerFirst: last, …, 4, 3, then the winner (1), then 2.   classic: last, …, 3, 2, 1.
  */
-export function ceremonyEvents(teamCount: number, cfg: CeremonyConfig = DEFAULT_CEREMONY, tiebreakPrize = false): number[][] {
+export function ceremonyEvents(teamCount: number, cfg: CeremonyConfig = DEFAULT_CEREMONY): number[][] {
   const n = startPlaceOf(teamCount, cfg);
   const events: number[][] = [];
   for (let p = n; p >= 3; p--) events.push([p]);
   if (n >= 2) { if (cfg.order === 'classic') events.push([2], [1]); else events.push([1], [2]); }
   else events.push([1]);
-  // The tiebreak prize comes last: it is a separate prize, not a place.
-  if (tiebreakPrize) events.push([TIEBREAK_PLACE]);
   return events;
 }
 /** Places visible after k events (k = 0 means: only the title screen). */
@@ -69,7 +67,11 @@ export function parseCeremony(message: string | undefined | null): { k: number; 
   const m = /^podium:(\d+):(\d+):([wc])$/.exec(message ?? '');
   return m ? { k: Number(m[1]), cfg: { start: Number(m[2]), order: m[3] === 'c' ? 'classic' : 'winnerFirst' } } : null;
 }
-export function placeWord(place: number, teamCount: number): string {
+export const placeWord = (place: number, teamCount: number): string => {
   if (isTiebreakPlace(place)) return 'de schiftingsvraag';
   return place === 1 ? 'de winnaar' : isLastPlace(place, teamCount) ? 'de laatste plaats' : `plaats ${place}`;
-}
+};
+
+/** Beamer message for the single schiftingsvraag-card screen (its own draaiboek step). */
+export const encodeTiebreakCard = () => 'schifting:kaart';
+export const parseTiebreakCard = (message: string | undefined | null): boolean => /^schifting:(kaart|1)$/.test(message ?? '');

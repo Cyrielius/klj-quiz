@@ -3,9 +3,8 @@ import { AlertTriangle, Check, Download, FileJson, FileUp, MessageSquareText, Se
 import type { Bundle, TimelineStep } from '../types';
 import { NOTES_EXAMPLE, PAGES_EXAMPLE, PAGE_TYPES, PAGE_TYPE_HELP, applyNotes, exportNotes, exportPages, parseJsonText, parseNotesJson, parsePagesJson } from '../lib/importExport';
 import type { Issues, NoteEntry, PdfRef } from '../lib/importExport';
-import { applyCollectedNotes, buildFrames, buildTimelineFromSegments, collectNotes, noteKey, stepPageRange, withNote } from '../lib/timeline';
+import { applyCollectedNotes, buildFrames, buildTimelineFromSegments, collectNotes, inheritCeremonyState, noteKey, stepPageRange, withNote } from '../lib/timeline';
 import { isPdfAsset } from '../lib/helpers';
-import { isTiebreakRound, tiebreakAnswerText } from '../lib/tiebreak';
 import { useConfirm } from './ConfirmDialog';
 
 interface Props { bundle: Bundle; pageCounts: Record<string, number>; timeline: TimelineStep[]; currentStepIndex: number; busy: boolean; onChange: (timeline: TimelineStep[], cursor: number) => void }
@@ -32,8 +31,6 @@ export function JsonTools(p: Props) {
     const uses = new Map<string, number>(); p.timeline.forEach((s) => { if (s.kind === 'pdf' && s.assetId) uses.set(s.assetId, (uses.get(s.assetId) ?? 0) + 1); });
     return [...uses.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? pdfs[0]?.id;
   }, [p.timeline, pdfs.length]);
-  const answerTexts = rounds.filter(isTiebreakRound).map(tiebreakAnswerText).filter(Boolean);
-  const guarded = new Set(p.timeline.filter((s) => s.tiebreakReveal === 'answer' && s.assetId).map((s) => `${s.assetId}|${s.page ?? 1}`));
   const hasPlan = p.timeline.some((s) => s.kind !== 'sponsors');
 
   const switchTab = (t: 'pages' | 'notes') => { setTab(t); setText(''); setIssues(null); setDone(''); };
@@ -45,7 +42,7 @@ export function JsonTools(p: Props) {
     const parsed = parseJsonText(text);
     if (parsed.error) { setIssues({ errors: [parsed.error], warnings: [] }); return; }
     if (tab === 'notes') {
-      const r = parseNotesJson(parsed.value, pdfs, defaultId, answerTexts, guarded);
+      const r = parseNotesJson(parsed.value, pdfs, defaultId);
       if (r.errors.length || !apply) { setIssues({ ...r, summary: r.errors.length ? undefined : `${r.entries.length} dia’s gelezen (${r.empty} leeg). Klaar om te importeren.` }); return; }
       const out = applyNotes(p.timeline, r.entries, pc, mergeNotes ? 'merge' : 'replace');
       p.onChange(out.timeline, p.currentStepIndex);
@@ -59,9 +56,8 @@ export function JsonTools(p: Props) {
     if (r.errors.length || !apply) { setIssues({ ...r, summary: r.errors.length ? undefined : `${r.segments.length} blokken gevonden. Klaar om het draaiboek op te bouwen.` }); return; }
     if (hasPlan && !await confirm({ title: 'Draaiboek vervangen?', body: 'Je huidige draaiboek wordt vervangen door deze indeling. Prijzen, sponsors en spreekteksten blijven bewaard.', confirmLabel: 'Doorgaan' })) return;
     const saved = collectNotes(p.timeline);
-    let steps = buildTimelineFromSegments(r.segments, { submissionText: r.settings.submissionText, ending: r.settings.ending, ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] });
-    const oldCeremony = p.timeline.find((x) => x.kind === 'ceremony');
-    if (oldCeremony) steps = steps.map((x) => (x.kind === 'ceremony' ? { ...oldCeremony } : x));
+    let steps = buildTimelineFromSegments(r.segments, { submissionText: r.settings.submissionText, ending: r.settings.ending });
+    steps = inheritCeremonyState(steps, p.timeline);
     steps = applyCollectedNotes(steps, saved, pc);
     if (r.notes.length) steps = applyNotes(steps, r.notes, pc, 'merge').timeline;
     steps = [...steps, ...p.timeline.filter((x) => x.kind === 'sponsors')];

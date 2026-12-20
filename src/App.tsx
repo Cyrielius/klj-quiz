@@ -4,7 +4,7 @@ import type { Session } from '@supabase/supabase-js';
 import { ClipboardList, LayoutDashboard, ListChecks, Menu, Presentation, RadioTower, Settings, Trophy, Upload, Users, X, LogOut, RefreshCw } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { isValidPointsInput, isValidPointsValue, parsePointsInput } from './lib/pointsInput';
-import { buildFrames, checkTimeline, withNote, cursorAfterRemoval, findFrameIndex, newStepId, nextFrame, previousFrame, remapTimeline, stepPageRange, placeTiebreakSteps, placeZuipbekerStep, isZuipbekerStep } from './lib/timeline';
+import { buildFrames, checkTimeline, withNote, cursorAfterRemoval, findFrameIndex, newStepId, nextFrame, previousFrame, remapTimeline, stepPageRange, isZuipbekerStep } from './lib/timeline';
 import type { Frame } from './lib/timeline';
 import { getPdfPageCount, forgetPdf } from './lib/pdf';
 import { frameKey } from './lib/drawing';
@@ -13,7 +13,7 @@ import type { StandingsMode } from './lib/sponsors';
 import { isTiebreakRound, tiebreakDescription } from './lib/tiebreak';
 import { errorText } from './lib/errors';
 import { keepAwake, onAwakeChange } from './lib/keepAwake';
-import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize } from './lib/ceremony';
+import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakCard } from './lib/ceremony';
 import { useBeamerLive } from './lib/useBeamerLive';
 import {
   ACTIVE_EVENT_KEY, STORAGE_KEY, audioMimeType, blankBundle, cleanFileName, fmtPoints, isAudioAsset, isPdfAsset, keyScore,
@@ -925,7 +925,7 @@ export default function App() {
   const presentationMode: PresentationMode = bundle.event?.presentation_mode ?? 'waiting';
   const expectedMode = (step?: TimelineStep): PresentationMode | null => {
     if (!step) return null;
-    return step.kind === 'submission' ? 'message' : step.kind === 'black' ? 'black' : step.kind === 'pause' ? 'waiting' : step.kind === 'standings' || step.kind === 'ceremony' ? 'standings' : 'slides';
+    return step.kind === 'submission' ? 'message' : step.kind === 'black' ? 'black' : step.kind === 'pause' ? 'waiting' : step.kind === 'standings' || step.kind === 'ceremony' || step.kind === 'tiebreakCeremony' ? 'standings' : 'slides';
   };
   const sponsorsOnScreen = parseSponsors(bundle.event?.presentation_message) !== null;
   const zuipbekerOnScreen = parseZuipbeker(bundle.event?.presentation_message) !== null;
@@ -1076,35 +1076,31 @@ export default function App() {
   }
   // Changes run one after the other and read the newest saved plan, so two quick edits (e.g. a prize text and then an animation) never overwrite each other.
   const ceremonyQueueRef = useRef<Promise<void>>(Promise.resolve());
-  function changeCeremony(change: StepChange) {
+  /** Patch one of the prize-ceremony steps (normal places or the schiftingsvraag card). */
+  function changePrizeStep(kind: 'ceremony' | 'tiebreakCeremony', change: StepChange) {
     ceremonyQueueRef.current = ceremonyQueueRef.current.then(async () => {
       const tl = bundleRef.current.event?.quiz_timeline ?? [];
       const cursor = Number(bundleRef.current.event?.current_timeline_step ?? -1);
-      const ceremonyIndex = tl.findIndex((x) => x.kind === 'ceremony');
-      if (ceremonyIndex < 0) return;
-      const step = tl[ceremonyIndex];
+      const stepIndex = tl.findIndex((x) => x.kind === kind);
+      if (stepIndex < 0) return;
+      const step = tl[stepIndex];
       const patch = typeof change === 'function' ? change(step) : change;
       const updated: TimelineStep = { ...step, ...patch };
-      let next = tl.map((x, i) => (i === ceremonyIndex ? updated : x));
-      // Moving steps around must not leave the live cursor pointing at the wrong step.
+      const next = tl.map((x, i) => (i === stepIndex ? updated : x));
       const liveId = cursor >= 0 ? tl[cursor]?.id : undefined;
-      if (Object.prototype.hasOwnProperty.call(patch, 'ceremonyTiebreak')) {
-        next = placeTiebreakSteps(next, updated.ceremonyTiebreak ?? 'before');
-      }
-      if (Object.prototype.hasOwnProperty.call(patch, 'ceremonyZuipbeker')) {
-        next = placeZuipbekerStep(next, updated.ceremonyZuipbeker ?? 'none', () => ({ id: newStepId(), kind: 'standings', title: 'Zuipbeker', standingsMode: 'full', zuipbeker: true }));
-      }
       const nextCursor = liveId
         ? (() => { const found = next.findIndex((x) => x.id === liveId); return found >= 0 ? found : Math.max(-1, Math.min(cursor, next.length - 1)); })()
         : (cursor >= 0 ? Math.min(cursor, next.length - 1) : cursor);
       await savePlan(next, nextCursor);
     }).catch(() => undefined);
   }
-  function addCeremony() {
+  function addPrizeStep(kind: 'ceremony' | 'tiebreakCeremony') {
     const tl = bundleRef.current.event?.quiz_timeline ?? [];
     const cursor = Number(bundleRef.current.event?.current_timeline_step ?? -1);
-    if (tl.some((x) => x.kind === 'ceremony')) return;
-    const step: TimelineStep = { id: newStepId(), kind: 'ceremony', title: 'Prijsuitreiking', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] };
+    if (tl.some((x) => x.kind === kind)) return;
+    const step: TimelineStep = kind === 'ceremony'
+      ? { id: newStepId(), kind: 'ceremony', title: 'Prijsuitreiking rondes', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] }
+      : { id: newStepId(), kind: 'tiebreakCeremony', title: 'Prijsuitreiking schiftingsvraag', ceremonyPrizes: [] };
     const firstSponsor = tl.findIndex((x) => x.kind === 'sponsors');
     void savePlan(firstSponsor < 0 ? [...tl, step] : [...tl.slice(0, firstSponsor), step, ...tl.slice(firstSponsor)], cursor);
   }
@@ -1112,7 +1108,7 @@ export default function App() {
     const tl = bundleRef.current.event?.quiz_timeline ?? [];
     const i = tl.findIndex((x) => x.kind === 'ceremony');
     if (i < 0) return;
-    if (!await confirm({ title: 'Prijsuitreiking verwijderen?', body: 'De prijsuitreiking en alle ingestelde prijzen worden verwijderd.', confirmLabel: 'Verwijderen', danger: true })) return;
+    if (!await confirm({ title: 'Prijsuitreiking verwijderen?', body: 'De prijsuitreiking van de rondes en alle ingestelde prijzen worden verwijderd.', confirmLabel: 'Verwijderen', danger: true })) return;
     void savePlan(tl.filter((_, k) => k !== i), cursorAfterRemoval(Number(bundleRef.current.event?.current_timeline_step ?? -1), i, tl.length - 1));
   }
 
@@ -1208,6 +1204,11 @@ export default function App() {
       patch.presentation_message = encodeCeremony(target.reveal ?? 0, ceremonyConfigOf(step));
       patch.current_slide_index = (target.reveal ?? 0) + 1; // database requires >= 1
     }
+    else if (step.kind === 'tiebreakCeremony') {
+      patch.presentation_mode = 'standings';
+      patch.presentation_message = encodeTiebreakCard();
+      patch.current_slide_index = 1;
+    }
     else if (step.kind === 'music') {
       if (!step.audioAssetId) return fail(`Stap “${step.title}” heeft geen muziekbestand.`);
       const err = assetProblem(step.audioAssetId, false);
@@ -1294,7 +1295,7 @@ export default function App() {
         void finishQuiz();
         return;
       }
-      const events = ceremonyEvents(participantCountRef.current, ceremonyConfigOf(step), hasTiebreakPrize(step.ceremonyPrizes));
+      const events = ceremonyEvents(participantCountRef.current, ceremonyConfigOf(step));
       const reveal = action === 'all' ? events.length : 0;
       await showFrame({ stepIndex, page: null, reveal }, 'jump');
     });
@@ -1425,7 +1426,7 @@ export default function App() {
         // The quick button must work during the party too, even when the planner was
         // never opened: add the reveal step once, before the ceremony if there is one.
         const step: TimelineStep = { id: newStepId(), kind: 'standings', title: 'Zuipbeker', standingsMode: 'full', zuipbeker: true };
-        const ceremonyIndex = tl.findIndex((s) => s.kind === 'ceremony');
+        const ceremonyIndex = tl.findIndex((s) => s.kind === 'ceremony' || s.kind === 'tiebreakCeremony');
         const at = ceremonyIndex >= 0 ? ceremonyIndex : tl.length;
         const next = [...tl.slice(0, at), step, ...tl.slice(at)];
         await savePlan(next, Number(ev.current_timeline_step ?? -1));
@@ -1748,6 +1749,7 @@ export default function App() {
   const event = bundle.event;
   const hasPdf = bundle.assets.some(isPdfAsset);
   const ceremonyStep = timeline.find((x) => x.kind === 'ceremony');
+  const tiebreakCeremonyStep = timeline.find((x) => x.kind === 'tiebreakCeremony');
   const sponsorStepAny = timeline.find((x) => x.kind === 'sponsors');
   const navGroups: { label: string; items: { id: Tab; label: string; icon: typeof LayoutDashboard; chip?: string; mode?: 'attendance' }[] }[] = isHostRole(role) ? [
     { label: '', items: [
@@ -1845,14 +1847,14 @@ export default function App() {
             <button className={tab === 'zuipbeker' ? 'selected' : ''} onClick={() => setTab('zuipbeker')}>Zuipbeker</button>
             <button className={tab === 'tiebreak' ? 'selected' : ''} onClick={() => setTab('tiebreak')}>Schiftingsvraag</button>
           </div>}
-          {tab === 'prizes' && <PrizesView bundle={bundle} step={ceremonyStep} teamCount={participantCount} onAdd={addCeremony} onChange={changeCeremony} onRemove={removeCeremony} />}
-          {tab === 'tiebreak' && <TiebreakView bundle={bundle} step={ceremonyStep} onAdd={addCeremony} onChange={changeCeremony} onGoRounds={() => setTab('rounds')} />}
+          {tab === 'prizes' && <PrizesView bundle={bundle} step={ceremonyStep} teamCount={participantCount} onAdd={() => addPrizeStep('ceremony')} onChange={(ch) => changePrizeStep('ceremony', ch)} onRemove={removeCeremony} />}
+          {tab === 'tiebreak' && <TiebreakView bundle={bundle} step={tiebreakCeremonyStep} onAdd={() => addPrizeStep('tiebreakCeremony')} onChange={(ch) => changePrizeStep('tiebreakCeremony', ch)} onGoRounds={() => setTab('rounds')} />}
           {tab === 'live' && <LiveView bundle={bundle} timeline={timeline} frames={frames} frameIndex={frameIndex} mode={presentationMode} overlayActive={overlayActive} busy={busy} problems={problems} pageCounts={pageCounts} scoreProgress={scoreProgress} drawing={drawing} hasSponsors={Boolean(sponsorStep)} sponsorsOnScreen={sponsorsOnScreen} hasZuipbeker={hasZuipbeker} zuipbekerOnScreen={zuipbekerOnScreen} onShowZuipbeker={() => showZuipbeker(zuipbekerRanking(bundle.teams, zuipbekerData), zuipbekerData?.orderSessionName ? `Zuipbeker · ${zuipbekerData.orderSessionName}` : 'Zuipbeker')} directStandingsMode={directStandingsMode} awake={awake} canStart={isHostRole(role)} onResetQuiz={() => void resetQuiz()}
             music={{ state: audioPlaybackState, volume: audioVolume, label: audioPlaybackState === 'stopped' ? 'Muziek speelt op deze computer.' : (audioAssets.find((a) => a.id === effectiveAudioId)?.original_name ?? ''), canPlay: Boolean(audioAssets.find((a) => a.id === effectiveAudioId)?.signed_url), audioAssets, selectedAudioId: effectiveAudioId, onSelect: (id) => { stopMusic(); setSelectedAudioId(id); }, onToggle: () => void toggleMusic(), onStop: stopMusic, onVolume: changeVolume }}
             onStart={startQuiz} onNext={goNext} onPrev={goPrev} onJump={jumpTo} onCeremonyAction={ceremonyAction} onOverlay={showOverlay} onBackToQuiz={backToQuiz} onFinish={() => void finishQuiz()} onReopen={reopenQuiz} onNote={saveNote}
             onGo={(t) => (t === 'teams' ? goToTeams('attendance') : setTab(t))} onOpenPresenter={openPresenterSite} onCopyPresenterLink={copyPresenterLink} />}
           {tab === 'scores' && <ScoringView bundle={bundle} selectedRoundId={selectedRoundId} setSelectedRoundId={setSelectedRoundId} scoreDrafts={scoreDrafts} setScoreDrafts={setScoreDrafts} saveScore={saveScore} saveAllScores={saveAllScores} savingScores={savingScores} />}
-          {tab === 'zuipbeker' && <ZuipbekerView bundle={bundle} busy={busy} onSave={saveZuipbeker} onSaveTable={(team, table) => saveAttendance(team, team.is_present === true, table)} onShow={showZuipbeker} onSetMode={(on) => void updateEvent({ mode: on ? 'zuipbeker' : 'quiz' })} step={ceremonyStep} onPlacementChange={(placement) => changeCeremony({ ceremonyZuipbeker: placement })} />}
+          {tab === 'zuipbeker' && <ZuipbekerView bundle={bundle} busy={busy} onSave={saveZuipbeker} onSaveTable={(team, table) => saveAttendance(team, team.is_present === true, table)} onShow={showZuipbeker} onSetMode={(on) => void updateEvent({ mode: on ? 'zuipbeker' : 'quiz' })} />}
           {tab === 'settings' && <SettingsView bundle={bundle} onUpdate={updateEvent} onExport={exportCSV} onResetDemo={resetDemo} onSwitchQuiz={switchQuiz} onDuplicate={() => void duplicateQuiz()} onDeleteQuiz={deleteQuiz} canDeleteQuiz={role === 'owner'} copying={copying} isDemo={!isSupabaseConfigured} />}
         </div>
       </main>

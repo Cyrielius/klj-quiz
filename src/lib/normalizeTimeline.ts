@@ -1,10 +1,17 @@
 import { PRIZE_ANIMATIONS, TIEBREAK_PLACE } from './ceremony';
 import type { Prize } from './ceremony';
-import type { TimelineKind, TimelineStep } from '../types';
+import type { PdfKind, TimelineKind, TimelineStep } from '../types';
 
-export const TIMELINE_KINDS = new Set<TimelineKind>(['pdf', 'submission', 'black', 'pause', 'standings', 'music', 'ceremony', 'sponsors']);
+export const TIMELINE_KINDS = new Set<TimelineKind>(['pdf', 'submission', 'black', 'pause', 'standings', 'music', 'ceremony', 'tiebreakCeremony', 'sponsors']);
 const STANDINGS_MODES = new Set(['full', 'order', 'top3', 'hidden']);
 const PRIZE_ANIMATION_IDS = new Set<string>(PRIZE_ANIMATIONS.map((animation) => animation.id));
+const PDF_KINDS = new Set<PdfKind>(['question', 'answer', 'slide']);
+/** Older plans used other names for the same rows; map them to the three simple types. */
+const LEGACY_PDF_SEGMENTS: Record<string, PdfKind> = { round: 'question', question: 'question', answers: 'answer', answer: 'answer', slides: 'slide', slide: 'slide', sponsor: 'slide', tiebreakAnswer: 'slide' };
+const SEGMENT_MAP: Record<string, NonNullable<TimelineStep['segment']>> = {
+  round: 'question', question: 'question', answers: 'answer', answer: 'answer', slides: 'slide', slide: 'slide', sponsor: 'slide',
+  break: 'break', black: 'black', standings: 'standings', zuipbeker: 'zuipbeker', submission: 'submission', ceremony: 'ceremony', tiebreakCeremony: 'tiebreakCeremony',
+};
 
 export function normalizePositivePage(value: unknown, fallback = 1): number {
   const parsed = Number(value);
@@ -12,15 +19,13 @@ export function normalizePositivePage(value: unknown, fallback = 1): number {
   return Math.max(1, Math.min(1_000_000, Math.floor(parsed)));
 }
 
-const SEGMENT_KINDS = new Set(['round', 'sponsor', 'slides', 'answers', 'tiebreakAnswer', 'break', 'black', 'standings', 'zuipbeker', 'submission']);
-
 export function normalizeTimeline(value: unknown): TimelineStep[] {
   if (!Array.isArray(value)) return [];
   const seenIds = new Set<string>();
   const result: TimelineStep[] = [];
   for (const [index, entry] of value.entries()) {
     if (!entry || typeof entry !== 'object') continue;
-    const candidate = entry as Partial<TimelineStep>;
+    const candidate = entry as Record<string, unknown> & Partial<TimelineStep>;
     if (!candidate.kind || !TIMELINE_KINDS.has(candidate.kind) || typeof candidate.title !== 'string') continue;
 
     const originalId = typeof candidate.id === 'string' && candidate.id.trim()
@@ -57,9 +62,18 @@ export function normalizeTimeline(value: unknown): TimelineStep[] {
       step.receivedTeamIds = [...new Set(candidate.receivedTeamIds.filter((teamId): teamId is string => typeof teamId === 'string'))];
     }
 
-    if (typeof candidate.segment === 'string' && SEGMENT_KINDS.has(candidate.segment)) step.segment = candidate.segment;
+    if (candidate.kind === 'pdf') {
+      // New plans have pdfKind; old plans stored "segment" or "tiebreakReveal".
+      const rawSegment = typeof candidate.segment === 'string' ? candidate.segment : undefined;
+      const legacyReveal = candidate.tiebreakReveal === 'question' ? 'question' : candidate.tiebreakReveal === 'answer' ? 'answer' : undefined;
+      const fromSegment = rawSegment ? LEGACY_PDF_SEGMENTS[rawSegment] : undefined;
+      const pdfKind: PdfKind = (candidate.pdfKind && PDF_KINDS.has(candidate.pdfKind) ? candidate.pdfKind : undefined) ?? legacyReveal ?? fromSegment ?? 'slide';
+      step.pdfKind = pdfKind;
+      step.segment = pdfKind;
+    } else if (typeof candidate.segment === 'string' && SEGMENT_MAP[candidate.segment]) {
+      step.segment = SEGMENT_MAP[candidate.segment];
+    }
     if (typeof candidate.pageType === 'string' && /^[a-z_]{1,30}$/.test(candidate.pageType)) step.pageType = candidate.pageType;
-    if (candidate.tiebreakReveal === 'question' || candidate.tiebreakReveal === 'answer') step.tiebreakReveal = candidate.tiebreakReveal;
     // Speaker notes. This used to be dropped here, so they vanished at the first reload after saving.
     if (candidate.notes && typeof candidate.notes === 'object' && !Array.isArray(candidate.notes)) {
       const notes: Record<string, string> = {};
@@ -82,10 +96,6 @@ export function normalizeTimeline(value: unknown): TimelineStep[] {
     }
     const ceremonyOrder = candidate.ceremonyOrder ?? (candidate.ceremonySecondApart ? 'classic' : undefined);
     if (ceremonyOrder === 'winnerFirst' || ceremonyOrder === 'classic') step.ceremonyOrder = ceremonyOrder;
-    // Where the tiebreak question/answer and the zuipbeker screen go around the ceremony.
-    // These used to be dropped here, so 'after' reset to 'before' on every reload.
-    if (candidate.ceremonyTiebreak === 'before' || candidate.ceremonyTiebreak === 'after' || candidate.ceremonyTiebreak === 'none') step.ceremonyTiebreak = candidate.ceremonyTiebreak;
-    if (candidate.ceremonyZuipbeker === 'before' || candidate.ceremonyZuipbeker === 'after' || candidate.ceremonyZuipbeker === 'none') step.ceremonyZuipbeker = candidate.ceremonyZuipbeker;
     if (candidate.zuipbeker === true) step.zuipbeker = true;
     if (Array.isArray(candidate.ceremonyPrizes)) {
       step.ceremonyPrizes = candidate.ceremonyPrizes.flatMap((rawPrize) => {
@@ -102,5 +112,32 @@ export function normalizeTimeline(value: unknown): TimelineStep[] {
 
     result.push(step);
   }
-  return result;
+  // Older plans kept the schiftingsvraag card as the last reveal of the ceremony.
+  // It is now its own draggable step: move that prize to a tiebreakCeremony step after the ceremony.
+  const moved: Prize[] = [];
+  let afterIndex = -1;
+  const stripped = result.map((step, index) => {
+    if (step.kind !== 'ceremony') return step;
+    const tbPrizes = (step.ceremonyPrizes ?? []).filter((p) => p.place === TIEBREAK_PLACE);
+    if (!tbPrizes.length) return step;
+    moved.push(...tbPrizes);
+    if (afterIndex < 0) afterIndex = index;
+    return { ...step, ceremonyPrizes: (step.ceremonyPrizes ?? []).filter((p) => p.place !== TIEBREAK_PLACE) };
+  });
+  if (!moved.length) return stripped;
+  const existingIndex = stripped.findIndex((s) => s.kind === 'tiebreakCeremony');
+  if (existingIndex >= 0) {
+    return stripped.map((s, index) => {
+      if (index !== existingIndex) return s;
+      const prizes = [...(s.ceremonyPrizes ?? [])];
+      for (const p of moved) if (!prizes.some((x) => x.place === TIEBREAK_PLACE)) prizes.push(p);
+      return { ...s, ceremonyPrizes: prizes };
+    });
+  }
+  let tbId = `${stripped[afterIndex].id}-schifting`;
+  while (seenIds.has(tbId)) tbId += '-x';
+  seenIds.add(tbId);
+  const out = [...stripped];
+  out.splice(afterIndex + 1, 0, { id: tbId, kind: 'tiebreakCeremony', title: 'Prijsuitreiking schiftingsvraag', segment: 'tiebreakCeremony', ceremonyPrizes: moved });
+  return out;
 }

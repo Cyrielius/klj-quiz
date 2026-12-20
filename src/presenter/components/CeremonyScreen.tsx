@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Gift, Sparkles as SparklesIcon, Trophy } from 'lucide-react';
-import { animationFor, ceremonyEvents, hasTiebreakPrize, isLastPlace, isTiebreakPlace, prizeFor, revealedPlaces, startPlaceOf } from '../lib/ceremony';
+import { animationFor, ceremonyEvents, isLastPlace, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE } from '../lib/ceremony';
 import type { CeremonyConfig, Prize, PrizeAnimation } from '../lib/ceremony';
 
 interface Row { id: string; name: string; points: number }
@@ -59,20 +59,19 @@ function Effect({ type, light }: { type: PrizeAnimation; light: boolean }) {
  * Prize ceremony. Left: a table that fills up as places are revealed (worst place first).
  * Right: the place that was just revealed, big, with its prize and animation.
  */
-export default function CeremonyScreen({ standings, cfg, k, eventName, format, prizes, tiebreak, answer }: { standings: Row[]; cfg: CeremonyConfig; k: number; eventName: string; format: (n: number) => string; prizes?: Prize[]; tiebreak?: { name: string; guess?: number | null; diff?: number | null } | null; answer?: number | null }) {
+export default function CeremonyScreen({ standings, cfg, k, eventName, format, prizes }: { standings: Row[]; cfg: CeremonyConfig; k: number; eventName: string; format: (n: number) => string; prizes?: Prize[] }) {
   const teamCount = standings.length;
-  const events = useMemo(() => ceremonyEvents(teamCount, cfg, hasTiebreakPrize(prizes)), [teamCount, cfg.start, cfg.order, prizes]);
+  const events = useMemo(() => ceremonyEvents(teamCount, cfg), [teamCount, cfg.start, cfg.order]);
   const shown = new Set(revealedPlaces(events, k));
   const fresh = k > 0 ? events[k - 1] ?? [] : [];
   const focus = fresh[0];
   const n = startPlaceOf(teamCount, cfg);
   const slots = Array.from({ length: n }, (_, i) => i + 1);
   const winnerShown = shown.has(1);
-  const focusTeam = focus && !isTiebreakPlace(focus) ? standings[focus - 1] : undefined;
-  const tiebreakFocus = focus !== undefined && isTiebreakPlace(focus);
+  const focusTeam = focus !== undefined ? standings[focus - 1] : undefined;
   const prize = focus !== undefined ? prizeFor(prizes, focus, teamCount) : null;
   const anim = focus !== undefined ? animationFor(prizes, focus, teamCount) : 'pop';
-  const caption = isTiebreakPlace(focus ?? 0) ? 'De schiftingsvraag' : focus === 1 ? 'De winnaar!' : focus && isLastPlace(focus, teamCount) ? 'De laatste plaats' : focus ? `Plaats ${focus}` : '';
+  const caption = focus === 1 ? 'De winnaar!' : focus && isLastPlace(focus, teamCount) ? 'De laatste plaats' : focus ? `Plaats ${focus}` : '';
   const dense = n > 12 ? 'dense' : n > 8 ? 'medium' : '';
   const cardRef = useRef<HTMLDivElement | null>(null);
   const tableRef = useRef<HTMLDivElement | null>(null);
@@ -113,7 +112,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
     const timer = window.setTimeout(fit, 120); // after fonts/layout settle
     window.addEventListener('resize', fit);
     return () => { window.clearTimeout(timer); window.removeEventListener('resize', fit); };
-  }, [k, focus, prizeSig, tiebreak?.name, answer]);
+  }, [k, focus, prizeSig]);
   return <section className={`ceremony cer2 ${winnerShown ? 'ceremony-final' : ''}`}>
     <div className="ceremony-glow" />
     {focus !== undefined && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
@@ -133,14 +132,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
         </div>;
       })}</div>
       <div className="cer2-stage">
-        {tiebreakFocus ? <div key={`tb-${k}`} ref={cardRef} className={`cer2-card cer2-tiebreak anim-${anim}`}>
-          <small>{caption}</small>
-          <div className="cer2-tiebreak-mark"><SparklesIcon size={36} strokeWidth={1.8} /></div>
-          <h2>{tiebreak?.name ?? 'Nog geen winnaar'}</h2>
-          <div className="cer2-tiebreak-sub">{tiebreak?.guess != null ? <>Gokte <b>{format(tiebreak.guess)}</b></> : 'Vul de antwoorden in bij de schiftingsvraag'}</div>
-          <div className="cer2-tiebreak-answer"><small>Het juiste antwoord</small><b>{answer != null ? format(answer) : 'Nog niet ingevuld'}</b></div>
-          {prize?.hasPrize && <div className="cer2-prize">{prize.prize}</div>}
-        </div> : focusTeam && <div key={`stage-${k}`} ref={cardRef} className={`cer2-card anim-${anim} ${focus === 1 ? 'is-winner' : ''}`}>
+        {focusTeam && <div key={`stage-${k}`} ref={cardRef} className={`cer2-card anim-${anim} ${focus === 1 ? 'is-winner' : ''}`}>
           <small>{caption}</small>
           <div className="cer2-bigplace">{focus}</div>
           <h2>{focusTeam.name}</h2>
@@ -149,5 +141,49 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
         </div>}
       </div>
     </div>}
+  </section>;
+}
+
+/**
+ * The schiftingsvraag card on its own: who guessed closest (name + guess) with
+ * the correct answer underneath, same look as the card in the ceremony.
+ */
+export function TiebreakCardScreen({ eventName, format, tiebreak, answer, prizes }: { eventName: string; format: (n: number) => string; tiebreak?: { name: string; guess?: number | null; diff?: number | null } | null; answer?: number | null; prizes?: Prize[] }) {
+  const prize = prizeFor(prizes, TIEBREAK_PLACE, 0);
+  const anim: PrizeAnimation = prize.hasPrize ? (prize.animation ?? 'pop') : 'pop';
+  const cardRef = useRef<HTMLDivElement | null>(null);
+  const prizeSig = (prizes ?? []).map((p) => p.prize).join('|');
+  // Long names or prizes must never run off the screen; shrink the card until it fits.
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = cardRef.current;
+      if (!el) return;
+      el.style.zoom = '1';
+      const available = el.clientHeight;
+      const needed = el.scrollHeight;
+      const next = available > 0 && needed > available + 1 ? Math.max(0.4, available / needed) : 1;
+      el.style.zoom = String(next);
+    };
+    fit();
+    const timer = window.setTimeout(fit, 120);
+    window.addEventListener('resize', fit);
+    return () => { window.clearTimeout(timer); window.removeEventListener('resize', fit); };
+  }, [tiebreak?.name, tiebreak?.guess, answer, prizeSig]);
+  return <section className="ceremony cer2 ceremony-tiebreak-card">
+    <div className="ceremony-glow" />
+    {prize.hasPrize && <Effect key="schifting" type={anim} light={false} />}
+    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>De schiftingsvraag</h1></div>
+    <div className="cer2-body cer2-solo">
+      <div className="cer2-stage">
+        <div ref={cardRef} className={`cer2-card cer2-tiebreak anim-${anim}`}>
+          <small>De schiftingsvraag</small>
+          <div className="cer2-tiebreak-mark"><SparklesIcon size={36} strokeWidth={1.8} /></div>
+          <h2>{tiebreak?.name ?? 'Nog geen winnaar'}</h2>
+          <div className="cer2-tiebreak-sub">{tiebreak?.guess != null ? <>Gokte <b>{format(tiebreak.guess)}</b></> : 'Vul de antwoorden in bij de schiftingsvraag'}</div>
+          <div className="cer2-tiebreak-answer"><small>Het juiste antwoord</small><b>{answer != null ? format(answer) : 'Nog niet ingevuld'}</b></div>
+          {prize.hasPrize && <div className="cer2-prize">{prize.prize}</div>}
+        </div>
+      </div>
+    </div>
   </section>;
 }
