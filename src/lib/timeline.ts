@@ -10,7 +10,7 @@ import { ceremonyConfigOf, ceremonyEvents } from './ceremony';
 import type { CeremonyOrder, Prize } from './ceremony';
 import type { StandingsMode } from './sponsors';
 
-export interface Frame { stepIndex: number; page: number | null; /** ceremony: number of reveal moments already shown (0 = title screen) */ reveal?: number; /** After a normal ceremony, show the full ranking once more. */ finalRanking?: boolean }
+export interface Frame { stepIndex: number; page: number | null; /** ceremony: number of reveal moments already shown (0 = title screen) */ reveal?: number; /** A separate blank-podium pause after place four and before place three. */ podiumIntro?: boolean; /** Unique cursor for repeated reveal counts within a ceremony step. */ cursor?: number; /** After a normal ceremony, show the full ranking once more. */ finalRanking?: boolean }
 
 export type PageCountLookup = (assetId: string | undefined) => number | undefined;
 
@@ -40,7 +40,11 @@ export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup
     if (step.kind === 'ceremony') {
       // Only the normal places (1, 2, 3, …); the schiftingsvraag is its own step.
       const events = ceremonyEvents(teamCount, ceremonyConfigOf(step));
-      for (let r = 0; r <= events.length; r++) frames.push({ stepIndex, page: null, reveal: r });
+      let cursor = 1;
+      for (let r = 0; r <= events.length; r++) {
+        frames.push({ stepIndex, page: null, reveal: r, cursor: cursor++ });
+        if (r > 0 && events[r - 1]?.includes(4)) frames.push({ stepIndex, page: null, reveal: r, podiumIntro: true, cursor: cursor++ });
+      }
       // One extra click after the last podium reveal returns to the complete ranking.
       frames.push({ stepIndex, page: null, reveal: events.length + 1, finalRanking: true });
       return;
@@ -72,7 +76,7 @@ export function findFrameIndex(frames: Frame[], stepIndex: number, page: number)
   if (stepIndex < 0) return -1;
   const inStep = frames.map((f, i) => ({ f, i })).filter(({ f }) => f.stepIndex === stepIndex);
   if (!inStep.length) return -1;
-  const exact = inStep.find(({ f }) => (f.reveal !== undefined ? f.reveal + 1 === page : f.page === null || f.page === page));
+  const exact = inStep.find(({ f }) => (f.cursor !== undefined ? f.cursor === page : f.reveal !== undefined ? f.reveal + 1 === page : f.page === null || f.page === page));
   if (exact) return exact.i;
   if (inStep[0].f.reveal !== undefined || inStep[0].f.page === null) return inStep[0].i;
   // The live page is outside the step's range: snap to the nearest page of that step.
