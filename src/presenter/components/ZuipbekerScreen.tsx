@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Wine } from 'lucide-react';
 import { Confetti, Fireworks } from './CeremonyScreen';
+import { zuipbekerRevealSequence } from '../../lib/zuipbeker';
 
 interface Row { table: number; name: string; total: number; largestOrder: number; orders: number; drinks: number }
 
@@ -22,10 +23,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
   const metric = (row: Row) => rankBy === 'drinks' ? row.drinks : row.total;
   const total = top.length;
   // Older saves have no reveal index: show the finished top 3 instead of pretending it is a live reveal.
-  const sequence = useMemo(() => [
-    ...Array.from({ length: Math.max(0, total - 2) }, (_, i) => total - i),
-    ...(revealOrder === 'classic' ? [2, 1] : [1, 2]).filter((place) => place <= total),
-  ], [total, revealOrder]);
+  const sequence = useMemo(() => zuipbekerRevealSequence(total, revealOrder), [total, revealOrder]);
   const k = typeof reveal === 'number' ? Math.max(0, Math.min(sequence.length, Math.floor(reveal))) : sequence.length;
   const shown = useMemo(() => new Set(sequence.slice(0, k)), [sequence, k]);
   // The place that was just revealed gets the big card.
