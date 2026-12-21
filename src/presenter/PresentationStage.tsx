@@ -44,8 +44,10 @@ export interface PresentationAsset {
 export interface PresentationStanding {
   team: { id: string; name: string };
   total: number;
+  roundsScored: number;
   guess: number | null;
   diff: number | null;
+  tied: boolean;
 }
 
 interface Props {
