@@ -375,41 +375,112 @@ function DrawToolbar({ d, canDraw }: { d: LiveProps['drawing']; canDraw: boolean
   </div>;
 }
 
-/** What the audience will see after the next press of "Volgende". */
-function NextPreview({ bundle, timeline, frame, started }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null; started: boolean }) {
-  const standingRows = computeStandings(bundle);
+/** Exact rendering of the next audience screen, except for the private Top 2 during the final ceremony reveals. */
+function NextPreview({ bundle, timeline, frame }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null; started: boolean }) {
+  const event = bundle.event!;
+  const rows = computeStandings(bundle);
   const step = frame ? timeline[frame.stepIndex] : undefined;
-  const asset = step && frame?.page != null ? bundle.assets.find((a) => a.id === step.assetId) : undefined;
-  const previewZuipbeker = step?.kind === 'standings' && step.zuipbeker
-    ? zuipbekerRanking(bundle.teams.filter((team) => bundle.event?.attendance_confirmed !== true || team.is_present === true), bundle.event?.zuipbeker).slice(0, 2)
-    : [];
-  const previewTopTwo = step?.kind === 'ceremony'
-    ? standingRows.slice(0, 2).map((row, index) => ({ name: row.team.name, place: index + 1 }))
-    : previewZuipbeker.map((row, index) => ({ name: row.name, place: index + 1 }));
-  const topTwoPreview = previewTopTwo.length > 0 ? <div className="mirror-text live-preview-top-two">
-    <small>TOP 2 — PRIVÉ VOOR HOST &amp; BEDIENING</small>
-    {previewTopTwo.map((row) => <b key={row.place}>{row.place}. {row.name}{row.place === 1 ? ' (wordt 1e)' : ''}</b>)}
-  </div> : null;
-  let body: ReactNode;
-  if (step?.kind === 'ceremony' && frame?.reveal !== undefined) {
-    const ev = ceremonyEvents(standingRows.length, ceremonyConfigOf(step));
-    const pl = frame.reveal === 0 ? [] : ev[frame.reveal - 1] ?? [];
-    body = <div className="mirror-text"><small>PRIJSUITREIKING</small>{pl.length ? pl.map((x) => <b key={x}>{`${x}. ${teamAt(standingRows, x)?.team.name ?? '?'}`}{prizeFor(step.ceremonyPrizes, x, standingRows.length).prize ? ` · ${prizeFor(step.ceremonyPrizes, x, standingRows.length).prize}` : ''}</b>) : <b><Trophy size={14} /> Titelscherm</b>}</div>;
-  } else if (step?.kind === 'tiebreakCeremony' && frame) {
-    const tb = tiebreakWinner(standingRows);
-    const answer = tiebreakAnswer(bundle.rounds.find(isTiebreakRound));
-    body = <div className="mirror-text"><small>PRIJSUITREIKING SCHIFTINGSVRAAG</small><b>{tb ? `${tb.team.name}${tb.guess != null ? ` · gokte ${fmtPoints(tb.guess)}` : ''}` : 'Nog geen winnaar'}</b><b>{answer != null ? `Het juiste antwoord: ${fmtPoints(answer)}` : 'Juist antwoord nog niet ingevuld'}</b></div>;
-  } else if (!frame || !step) body = <div className="mirror-text"><b>Einde</b><small>Daarna: quiz afronden</small></div>;
-  else if (asset && isPdfAsset(asset) && asset.signed_url) body = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={frame.page!} background="#000" />;
-  else body = <div className="mirror-text"><small>{STEP_LABEL[step.kind].toUpperCase()}</small><b>{step.kind === 'submission' ? (step.message || 'NU INDIENEN AUB') : step.title}</b></div>;
+  const currentStep = timeline[Number(event.current_timeline_step ?? -1)];
+  const currentCeremony = event.presentation_mode === 'standings' && currentStep?.kind === 'ceremony'
+    ? parseCeremony(event.presentation_message) : null;
+  const currentZuipbeker = event.presentation_mode === 'standings' && currentStep?.kind === 'standings' && currentStep.zuipbeker
+    ? parseZuipbeker(event.presentation_message) : null;
+  const currentCeremonyPlaces = currentCeremony
+    ? ceremonyEvents(rows.length, currentCeremony.cfg).slice(0, currentCeremony.k).flat()
+    : currentZuipbeker
+      ? zuipbekerRevealSequence(currentZuipbeker.rows.length, currentZuipbeker.revealOrder ?? 'winnerFirst').slice(0, currentZuipbeker.reveal ?? 0)
+      : [];
+  const showPrivateTopTwo = currentCeremonyPlaces.includes(3);
+  const topTwo = currentZuipbeker
+    ? currentZuipbeker.rows.slice(0, 2).map((row, i) => ({ name: row.name, winner: i === 0 }))
+    : rows.slice(0, 2).map((row, i) => ({ name: row.team.name, winner: i === 0 }));
+
+  let nextEvent: Parameters<typeof PresentationStage>[0]['event'];
+  let nextAsset: (typeof bundle.assets)[number] | null = null;
+  let nextPage = Math.max(1, Number(frame?.page ?? 1));
+  if (!frame || !step) {
+    nextEvent = { ...event, status: 'finished', presentation_mode: 'standings', presentation_message: '' };
+  } else {
+    let presentation_mode: PresentationMode = 'slides';
+    let presentation_message = '';
+    if (step.kind === 'submission') {
+      presentation_mode = 'message';
+      presentation_message = step.message?.trim() || 'NU INDIENEN AUB';
+    } else if (step.kind === 'black') {
+      presentation_mode = 'black';
+    } else if (step.kind === 'pause') {
+      presentation_mode = 'waiting';
+      presentation_message = step.message?.trim() || 'PAUZE';
+    } else if (step.kind === 'standings') {
+      presentation_mode = 'standings';
+      if (step.zuipbeker) {
+        const data = event.zuipbeker;
+        const zuipRows = zuipbekerRanking(bundle.teams.filter((team) => event.attendance_confirmed !== true || team.is_present === true), data);
+        presentation_message = encodeZuipbeker({
+          title: data?.orderSessionName ? 'Zuipbeker · ' + data.orderSessionName : 'Zuipbeker',
+          rows: zuipRows,
+          reveal: Math.max(0, frame.reveal ?? 0),
+          rankBy: zuipbekerRankBy(data),
+          revealOrder: data?.revealOrder ?? 'winnerFirst',
+          ...(data?.winnerPrize?.trim() ? { winnerPrize: data.winnerPrize.trim() } : {}),
+        });
+      } else {
+        presentation_message = encodeStandings(step.standingsMode ?? 'order');
+      }
+    } else if (step.kind === 'ceremony') {
+      presentation_mode = 'standings';
+      presentation_message = encodeCeremony(frame.reveal ?? 0, ceremonyConfigOf(step));
+    } else if (step.kind === 'tiebreakCeremony') {
+      presentation_mode = 'standings';
+      presentation_message = encodeTiebreakCard();
+    } else if (step.kind === 'sponsors') {
+      presentation_mode = 'slides';
+      presentation_message = encodeSponsors({
+        seconds: step.intervalSeconds ?? 8,
+        start: step.page ?? 1,
+        end: step.endPage ?? step.page ?? 1,
+      });
+      nextPage = step.page ?? 1;
+    } else if (step.kind === 'pdf' || step.kind === 'music') {
+      presentation_mode = 'slides';
+      nextPage = frame.page ?? 1;
+    }
+
+    const assetId = step.assetId ?? (step.kind === 'music' ? event.current_asset_id : undefined);
+    nextAsset = assetId ? bundle.assets.find((a) => a.id === assetId) ?? null : null;
+    nextEvent = {
+      ...event,
+      status: 'live',
+      current_timeline_step: frame.stepIndex,
+      current_asset_id: assetId ?? null,
+      current_slide_index: nextPage,
+      presentation_mode,
+      presentation_message,
+    };
+  }
+
+  const body = showPrivateTopTwo
+    ? <div className="private-top-two">
+        <small>TOP 2 — PRIVÉ VOOR HOST &amp; BEDIENING</small>
+        {topTwo.map((row, i) => <b key={i}>{row.winner ? '(' + row.name + ')' : row.name}</b>)}
+      </div>
+    : <PresentationStage
+        event={nextEvent}
+        rounds={bundle.rounds}
+        selectedAsset={nextAsset}
+        standings={rows}
+        pdfCacheKey={nextAsset?.id ?? ''}
+        sponsorPageOverride={nextPage}
+      />;
+
   return <section className="panel live-next-preview">
-    <div className="panel-heading"><div><h2>{step ? `${step.title}${frame?.page != null ? ` · pagina ${frame.page}` : ''}${frame?.reveal ? ` · stap ${frame.reveal}` : ''}` : 'Einde van de quiz'}</h2></div></div>
-    <div className="beamer-mirror"><div className="beamer-mirror-inner">{body}</div></div>
-    {topTwoPreview && <div className="beamer-mirror live-preview-top-two-panel"><div className="beamer-mirror-inner">{topTwoPreview}</div></div>}
+    <div className="panel-heading"><div><h2>{step ? step.title + (frame?.page != null ? ' · pagina ' + frame.page : '') + (frame?.reveal ? ' · stap ' + frame.reveal : '') : 'Einde van de quiz'}</h2></div></div>
+    <div className="beamer-mirror" aria-label={showPrivateTopTwo ? 'Privévoorbeeld Top 2' : 'Volgende beamerscherm'}>
+      <div className="beamer-mirror-inner">{body}</div>
+    </div>
     <div className="live-keys">Alleen voor jou zichtbaar.</div>
   </section>;
 }
-
 
 
 /** What the quizmaster has to say for the slide that is on the beamer right now. Only the host sees it. */
