@@ -174,6 +174,14 @@ test('layout round-trips: plan -> segments -> plan', () => {
   const sig = (st: TimelineStep[]) => st.map((s) => `${s.kind}|${s.title}|${s.page ?? ''}-${s.endPage ?? ''}|${s.audioAssetId ?? ''}|${s.standingsMode ?? ''}`).join('\n');
   assert.equal(sig(again), sig(built));
 });
+test('zuipbeker reveal order supports winner-first and classic podium order', () => {
+  const rows = [{ table: 1, name: 'A', total: 3, largestOrder: 3, orders: 1, drinks: 1 }, { table: 2, name: 'B', total: 2, largestOrder: 2, orders: 1, drinks: 1 }, { table: 3, name: 'C', total: 1, largestOrder: 1, orders: 1, drinks: 1 }];
+  const winnerFirst = parseZuipbeker(encodeZuipbeker({ title: 'Zuipbeker', rows, reveal: 2, revealOrder: 'winnerFirst' }));
+  const classic = parseZuipbeker(encodeZuipbeker({ title: 'Zuipbeker', rows, reveal: 2, revealOrder: 'classic' }));
+  assert.equal(winnerFirst?.revealOrder, 'winnerFirst');
+  assert.equal(classic?.revealOrder, 'classic');
+  assert.equal(parseZuipbeker(encodeZuipbeker({ title: 'oud', rows }))?.revealOrder, 'winnerFirst');
+});
 test('ceremony frames: title + one frame per reveal; navigation finds them', () => {
   const all: TimelineStep[] = [{ id: 'c', kind: 'ceremony', title: 'Prijs' }];
   assert.equal(buildFrames(all, pc, 8).length, 9); // title + 8 places (8,7,6,5,4,3,1,2)
