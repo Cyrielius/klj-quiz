@@ -5,7 +5,7 @@ import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel,
 import { parseDirectOverlay } from '../lib/direct';
 import { encodeZuipbeker, parseZuipbeker, zuipbekerHasRevealedPlace, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
-import { ceremonyConfigOf, ceremonyEvents, ceremonyRevealCountForPreview, encodeCeremony, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
+import { ceremonyConfigOf, ceremonyEvents, ceremonyRevealCountForPreview, encodeCeremony, encodeTiebreakAnnouncement, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
 import { fmtPoints, isPdfAsset, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -372,7 +372,8 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
     : null;
   const zuipbekerRevealOrder = parsedZuipbeker?.revealOrder ?? event.zuipbeker?.revealOrder ?? 'winnerFirst';
   const showPrivateZuipbekerTopTwo = currentStep?.kind === 'standings' && currentStep.zuipbeker && event.status !== 'finished'
-    && zuipbekerHasRevealedPlace(zuipbekerReveal, 3, Math.min(3, zuipbekerRows.length), zuipbekerRevealOrder);
+    && (parsedZuipbeker?.revealMode ?? event.zuipbeker?.revealMode ?? 'top3') === 'top3'
+    && zuipbekerHasRevealedPlace(zuipbekerReveal, 3, Math.min(3, zuipbekerRows.length), zuipbekerRevealOrder, parsedZuipbeker?.revealMode ?? event.zuipbeker?.revealMode ?? 'top3');
   const showPrivateTopTwo = showPrivateCeremonyTopTwo || showPrivateZuipbekerTopTwo;
   const previewTopTwoRows = (showPrivateZuipbekerTopTwo ? zuipbekerRows : rows)
     .slice(0, 2)
@@ -409,6 +410,7 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
           reveal: Math.max(0, frame.reveal ?? 0),
           rankBy: zuipbekerRankBy(data),
           revealOrder: data?.revealOrder ?? 'winnerFirst',
+          revealMode: data?.revealMode ?? 'top3',
           ...(data?.winnerPrize?.trim() ? { winnerPrize: data.winnerPrize.trim() } : {}),
         });
       } else {
@@ -419,7 +421,7 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
       presentation_message = encodeCeremony(frame.reveal ?? 0, ceremonyConfigOf(step));
     } else if (step.kind === 'tiebreakCeremony') {
       presentation_mode = 'standings';
-      presentation_message = encodeTiebreakCard();
+      presentation_message = (frame.reveal ?? 0) === 0 ? encodeTiebreakAnnouncement() : encodeTiebreakCard();
     } else if (step.kind === 'sponsors') {
       presentation_mode = 'slides';
       presentation_message = encodeSponsors({
