@@ -1207,8 +1207,8 @@ export default function App() {
       patch.presentation_mode = 'standings';
       patch.presentation_message = target.finalRanking
         ? encodeStandings('full')
-        : encodeCeremony(target.reveal ?? 0, ceremonyConfigOverride ?? ceremonyConfigOf(step));
-      patch.current_slide_index = (target.reveal ?? 0) + 1; // database requires >= 1
+        : encodeCeremony(target.reveal ?? 0, ceremonyConfigOverride ?? ceremonyConfigOf(step), target.podiumIntro);
+      patch.current_slide_index = target.cursor ?? (target.reveal ?? 0) + 1; // database requires >= 1
     }
     else if (step.kind === 'tiebreakCeremony') {
       patch.presentation_mode = 'standings';
