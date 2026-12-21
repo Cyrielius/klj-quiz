@@ -40,13 +40,13 @@ export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup
     if (step.kind === 'ceremony') {
       // Only the normal places (1, 2, 3, …); the schiftingsvraag is its own step.
       const events = ceremonyEvents(teamCount, ceremonyConfigOf(step));
-      let cursor = 1;
       for (let r = 0; r <= events.length; r++) {
-        frames.push({ stepIndex, page: null, reveal: r, cursor: cursor++ });
-        if (r > 0 && events[r - 1]?.includes(4)) frames.push({ stepIndex, page: null, reveal: r, podiumIntro: true, cursor: cursor++ });
+        // Keep the original cursor values for all existing reveal screens.
+        frames.push({ stepIndex, page: null, reveal: r, cursor: r + 1 });
+        if (r > 0 && events[r - 1]?.includes(4)) frames.push({ stepIndex, page: null, reveal: r, podiumIntro: true, cursor: 1000 + r });
       }
       // One extra click after the last podium reveal returns to the complete ranking.
-      frames.push({ stepIndex, page: null, reveal: events.length + 1, finalRanking: true, cursor: cursor++ });
+      frames.push({ stepIndex, page: null, reveal: events.length + 1, finalRanking: true, cursor: events.length + 2 });
       return;
     }
     if (step.kind === 'tiebreakCeremony') {
