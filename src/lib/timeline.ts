@@ -46,7 +46,7 @@ export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup
         if (r > 0 && events[r - 1]?.includes(4)) frames.push({ stepIndex, page: null, reveal: r, podiumIntro: true, cursor: cursor++ });
       }
       // One extra click after the last podium reveal returns to the complete ranking.
-      frames.push({ stepIndex, page: null, reveal: events.length + 1, finalRanking: true });
+      frames.push({ stepIndex, page: null, reveal: events.length + 1, finalRanking: true, cursor: cursor++ });
       return;
     }
     if (step.kind === 'tiebreakCeremony') {
