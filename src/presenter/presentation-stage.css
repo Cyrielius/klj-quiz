@@ -78,3 +78,11 @@
 .presentation-stage .klj-final .klj-row.is-first .klj-name{flex:none;white-space:normal;overflow:visible;text-overflow:clip;font-size:1.45em;line-height:1.05}
 .presentation-stage .klj-final .klj-row.is-first .klj-pts{font-size:1.25em}
 @container projector (max-width:700px){.presentation-stage .klj-final .klj-row.is-first{font-size:min(calc(66cqh / var(--rows)),5cqw)}}
+
+/* Final ceremony overview: one clear, complete list with the place number on the right. */
+.presentation-stage .cer2-body.cer2-final-overview{grid-template-columns:minmax(0,1fr)}
+.presentation-stage .cer2-final-overview .cer2-stage{display:none}
+.presentation-stage .cer2-final-overview .cer2-name{order:1}
+.presentation-stage .cer2-final-overview .cer2-points{order:2}
+.presentation-stage .cer2-final-overview .cer2-gift{order:3}
+.presentation-stage .cer2-final-overview .cer2-place{order:4;margin-left:auto;width:2.6em;padding:.1em .2em;border-radius:.5em;background:#ffffff18;color:#fff;text-align:center}
