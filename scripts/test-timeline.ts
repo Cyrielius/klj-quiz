@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { buildFrames, findFrameIndex, nextFrame, previousFrame, cursorAfterRemoval, buildTimelineFromSegments, segmentsFromTimeline, remapTimeline, checkTimeline, stepPageRange, stepLabel, pdfKindLabel, inheritCeremonyState, isZuipbekerStep, isPauseStep, isSubmissionStep, STEP_LABEL } from '../src/lib/timeline';
 import type { Team, TimelineStep } from '../src/types';
 import { applyDrawMsg, frameKey } from '../src/lib/drawing';
+import { applyDrawMsg as applyPresenterDrawMsg, frameKey as presenterFrameKey } from '../src/presenter/lib/drawing';
 import type { DrawState } from '../src/lib/drawing';
 import { isValidPointsInput, isValidPointsValue } from '../src/lib/pointsInput';
 import { rankTeams, tiebreakAnswer, tiebreakWinner, isTiebreakRound, tiebreakDescription } from '../src/lib/tiebreak';
@@ -282,6 +283,8 @@ test('drawing: points append to a stroke, new page resets, undo/clear work', () 
   const beforeSponsorMessage = st;
   st = applyDrawMsg(st, { t: 'sponsor-page', page: 4 });
   assert.equal(st, beforeSponsorMessage); // sponsor updates must never clear or alter drawing state
+  assert.equal(applyPresenterDrawMsg(beforeSponsorMessage, { t: 'sponsor-page', page: 4 }), beforeSponsorMessage);
+  assert.equal(presenterFrameKey('abc', 3), frameKey('abc', 3));
 });
 test('frameKey normalises the page like host and beamer both expect', () => {
   assert.equal(frameKey('abc', 3), 'abc:3'); assert.equal(frameKey('abc', '3'), 'abc:3'); assert.equal(frameKey('abc', undefined), 'abc:1'); assert.equal(frameKey(null, 3), '');
