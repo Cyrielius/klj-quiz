@@ -120,7 +120,7 @@ export function LiveView(p: LiveProps) {
       const places = nextF.reveal === 0 ? [] : ev[nextF.reveal - 1] ?? [];
       nextLabel = nextF.reveal === 0 ? 'Prijsuitreiking starten' : `Onthul ${places.map((pl) => placeWord(pl, standing.length)).join(' en ')}`;
       const cfgStep = nextStep;
-      nextHint = places.length ? `Alleen voor jou: ${places.map((pl) => { const prize = prizeFor(cfgStep.ceremonyPrizes, pl, standing.length).prize; const who = teamAt(standing, pl)?.team.name ?? '?'; return `${who}${prize ? ` (${prize})` : ''}`; }).join(' · ')}${places.some((pl) => pl === 1 || pl === 2) && standing.length >= 2 ? ` · Finale tussen ${teamAt(standing, 1)?.team.name ?? '?'} en ${teamAt(standing, 2)?.team.name ?? '?'}` : ''}` : 'Toont de titel “Prijsuitreiking”.';
+      nextHint = places.length ? 'Onthult de volgende plaats op de beamer.' : 'Toont de titel “Prijsuitreiking”.';
     }
   } else if (nextF && nextStep) {
     const samePdf = nextF.stepIndex === frame!.stepIndex && nextF.page !== null;

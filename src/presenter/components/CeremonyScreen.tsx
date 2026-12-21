@@ -69,7 +69,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
   const slots = Array.from({ length: n }, (_, i) => i + 1);
   const winnerShown = shown.has(1);
   const podiumActive = teamCount >= 3 && (podiumIntro || shown.has(3));
-  const finalOverview = events.length > 0 && events.every((event) => event.every((place) => shown.has(place)));
+  const finalOverview = events.length > 0 && k > events.length && events.every((event) => event.every((place) => shown.has(place)));
   const focusTeam = focus !== undefined ? standings[focus - 1] : undefined;
   const prize = focus !== undefined ? prizeFor(prizes, focus, teamCount) : null;
   const anim = focus !== undefined ? animationFor(prizes, focus, teamCount) : 'pop';
