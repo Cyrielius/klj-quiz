@@ -239,13 +239,15 @@ test('zuipbeker reveal order supports winner-first and classic podium order', ()
 });
 test('ceremony frames: title + one frame per reveal + full ranking; navigation finds them', () => {
   const all: TimelineStep[] = [{ id: 'c', kind: 'ceremony', title: 'Prijs' }];
-  assert.equal(buildFrames(all, pc, 8).length, 10); // title + 8 places + full ranking
+  assert.equal(buildFrames(all, pc, 8).length, 11); // title + places + empty podium intro + full ranking
   const top5: TimelineStep[] = [{ id: 'c', kind: 'ceremony', title: 'Prijs', ceremonyStart: 5 }];
   const f = buildFrames(top5, pc, 8);
-  assert.deepEqual(f.map((x) => x.reveal), [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(f.map((x) => x.reveal), [0, 1, 2, 2, 3, 4, 5, 6]);
+  assert.equal(f.find((x) => x.podiumIntro)?.reveal, 2);
+  assert.equal(findFrameIndex(f, 0, f.find((x) => x.podiumIntro)!.cursor!), f.findIndex((x) => x.podiumIntro));
   assert.equal(f[findFrameIndex(f, 0, 3)].reveal, 2);
   assert.equal(f.at(-1)?.finalRanking, true);
-  assert.equal(buildFrames([{ id: 'c', kind: 'ceremony', title: 'P', ceremonyPlaces: 5 }], pc, 8).length, 7); // older plans (top 5) + full ranking
+  assert.equal(buildFrames([{ id: 'c', kind: 'ceremony', title: 'P', ceremonyPlaces: 5 }], pc, 8).length, 8); // older plans (top 5) + empty podium intro + full ranking
   assert.equal(buildFrames(top5, pc, 3).length, 5); // title, 3 podium reveals, full ranking
 });
 test('ceremony order: from the last place up, after 3 straight to the winner, then 2', () => {
@@ -275,7 +277,8 @@ test('ceremony config (older plans) and message encoding', () => {
   assert.deepEqual(ceremonyConfigOf({ ceremonyPlaces: 5 }), { start: 5, order: 'winnerFirst' });
   assert.deepEqual(ceremonyConfigOf({ ceremonyStart: 12 }), { start: 12, order: 'winnerFirst' });
   const cfg = { start: 10, order: 'classic' as const };
-  assert.deepEqual(parseCeremony(encodeCeremony(2, cfg)), { k: 2, cfg });
+  assert.deepEqual(parseCeremony(encodeCeremony(2, cfg)), { k: 2, cfg, podiumIntro: false });
+  assert.deepEqual(parseCeremony(encodeCeremony(2, cfg, true)), { k: 2, cfg, podiumIntro: true });
   assert.equal(parseCeremony('PAUZE'), null); assert.equal(parseCeremony('podium:1:5:1:0'), null);
   assert.equal(parseCeremony(encodeTiebreakCard()), null);
 });
