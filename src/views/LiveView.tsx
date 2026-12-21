@@ -3,7 +3,7 @@ import type { Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
 import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
 import { parseDirectOverlay } from '../lib/direct';
-import { encodeZuipbeker, parseZuipbeker, zuipbekerHasRevealedPlace, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
+import { encodeZuipbeker, formatConsumptions, formatEuro, parseZuipbeker, zuipbekerHasRevealedPlace, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
 import { ceremonyConfigOf, ceremonyEvents, ceremonyRevealCountForPreview, shouldShowPrivateTopTwoPreview, encodeCeremony, encodeTiebreakAnnouncement, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
@@ -109,7 +109,10 @@ export function LiveView(p: LiveProps) {
   else if (p.overlayActive) { nextLabel = 'Terug naar de quiz'; nextAction = p.onBackToQuiz; nextHint = 'Het scherm toont nu iets tijdelijks (zwart, pauze, indienmoment of tussenstand).'; }
   else if (step?.kind === 'submission' && nextF) { nextLabel = 'Indienmoment afronden'; nextHint = `Daarna: ${nextStep?.title ?? ''}`; }
   else if (nextF && nextStep && nextStep.kind === 'ceremony' && nextF.reveal !== undefined) {
-    if (nextF.finalRanking) {
+    if (nextF.podiumIntro) {
+      nextLabel = 'Podium klaarzetten';
+      nextHint = 'Er verschijnt eerst een leeg podium, daarna onthul je de top drie.';
+    } else if (nextF.finalRanking) {
       nextLabel = 'Volledige ranking';
       nextHint = 'Na de laatste onthulling verschijnen alle teams opnieuw in de volledige ranking.';
     } else {
@@ -195,7 +198,7 @@ export function LiveView(p: LiveProps) {
       <p className="outline-hint">Klik op een stap om ze <b>alleen voor jou</b> te openen: de beamer blijft {p.mode === 'black' && p.overlayActive ? <b>zwart</b> : 'staan'}. Met <MonitorPlay size={13} /> toon je ze meteen aan het publiek.</p>
       <div className="outline-list">{timeline.map((s, i) => { const r = stepPageRange(s, (id) => (id ? p.pageCounts[id] || undefined : undefined)); const live = started && frame!.stepIndex === i; const done = started && frame!.stepIndex > i; return <div key={s.id} className={`outline-item ${live ? 'outline-live' : ''} ${done ? 'outline-done' : ''}`}>
         <button className="outline-main" disabled={p.busy || finished} title="Alleen voor jou bekijken — de beamer verandert niet" onClick={() => { if (!live) setPreviewStep(i); }}><span className="outline-num">{String(i + 1).padStart(2, '0')}</span><span className="outline-title"><b>{s.title}</b><small>{stepLabel(s)}{r ? ` · p. ${r.start}${r.end > r.start ? `–${r.end}` : ''}` : ''}</small></span>{live && <span className="outline-tag">LIVE</span>}</button>
-        <button className="outline-go" disabled={p.busy || finished || live} title="Meteen op de beamer tonen" onClick={() => p.onJump(i)}><MonitorPlay size={15} /></button>
+        <button className="outline-go" disabled={p.busy || finished || live} title="Meteen op de beamer tonen" onClick={() => s.kind === 'sponsors' ? p.onOverlay('sponsors') : p.onJump(i)}><MonitorPlay size={15} /></button>
       </div>; })}{!timeline.length && <div className="subtle-label">Nog geen stappen.</div>}</div>
     </section>
 
@@ -204,7 +207,7 @@ export function LiveView(p: LiveProps) {
       {standing.length ? <div className="table-wrap"><table className="data-table"><thead><tr><th>POS.</th><th>TEAM</th><th>RONDES</th><th>TOTAAL</th></tr></thead><tbody>{standing.map((row, i) => <tr key={row.team.id}><td><span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span></td><td><strong>{row.team.name}</strong></td><td>{row.roundsScored}</td><td><strong>{fmtPoints(row.total)}</strong> pt</td></tr>)}</tbody></table></div> : <div className="subtle-label">Nog geen teams.</div>}
     </section>
 
-    {previewStep !== null && timeline[previewStep] && <PrivatePreview bundle={bundle} timeline={timeline} index={previewStep} pageCounts={p.pageCounts} busy={p.busy} onClose={() => setPreviewStep(null)} onJump={(i) => { setPreviewStep(null); p.onJump(i); }} />}
+    {previewStep !== null && timeline[previewStep] && <PrivatePreview bundle={bundle} timeline={timeline} index={previewStep} pageCounts={p.pageCounts} busy={p.busy} onClose={() => setPreviewStep(null)} onJump={(i) => { setPreviewStep(null); if (timeline[i]?.kind === 'sponsors') p.onOverlay('sponsors'); else p.onJump(i); }} />}
     {slidePicker && <SlidePicker
       kind={slidePicker}
       items={slidePicker === 'pause' ? pauseSteps : submissionSteps}
@@ -382,9 +385,13 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
     frame,
   );
   const showPrivateTopTwo = showPrivateCeremonyTopTwo || showPrivateZuipbekerTopTwo;
-  const previewTopTwoRows = (showPrivateZuipbekerTopTwo ? zuipbekerRows : rows)
-    .slice(0, 2)
-    .map((row, i) => ({ name: 'team' in row ? row.team.name : row.name, winner: i === 0 }));
+  const previewTopTwoRows = showPrivateZuipbekerTopTwo
+    ? zuipbekerRows.slice(0, 2).map((row, i) => ({
+        name: row.name, winner: i === 0,
+        primary: zuipbekerRankBy(event.zuipbeker) === 'drinks' ? formatConsumptions(row.drinks ?? 0) : formatEuro(row.total),
+        secondary: zuipbekerRankBy(event.zuipbeker) === 'drinks' ? formatEuro(row.total) : formatConsumptions(row.drinks ?? 0),
+      }))
+    : rows.slice(0, 2).map((row, i) => ({ name: row.team.name, winner: i === 0, primary: fmtPoints(row.total) + ' pt', secondary: '' }));
 
   let nextEvent: Parameters<typeof PresentationStage>[0]['event'];
   let nextAsset: (typeof bundle.assets)[number] | null = null;
@@ -427,7 +434,7 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
       presentation_mode = 'standings';
       presentation_message = frame.finalRanking
         ? encodeStandings('full')
-        : encodeCeremony(frame.reveal ?? 0, ceremonyConfigOf(step));
+        : encodeCeremony(frame.reveal ?? 0, ceremonyConfigOf(step), frame.podiumIntro);
     } else if (step.kind === 'tiebreakCeremony') {
       presentation_mode = 'standings';
       presentation_message = (frame.reveal ?? 0) === 0 ? encodeTiebreakAnnouncement() : encodeTiebreakCard();
@@ -451,7 +458,7 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
       status: 'live',
       current_timeline_step: frame.stepIndex,
       current_asset_id: assetId ?? null,
-      current_slide_index: nextPage,
+      current_slide_index: step.kind === 'ceremony' ? (frame.cursor ?? (frame.reveal ?? 0) + 1) : nextPage,
       presentation_mode,
       presentation_message,
     };
@@ -460,7 +467,7 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
   const body = showPrivateTopTwo
     ? <div className="private-top-two">
         <small>TOP 2 — PRIVÉ VOOR HOST &amp; BEDIENING</small>
-        {previewTopTwoRows.map((row, i) => <b key={i}>{row.winner ? '(' + row.name + ')' : row.name}</b>)}
+        {previewTopTwoRows.map((row, i) => <div className="private-top-two-row" key={i}><b>{row.winner ? '(' + row.name + ')' : row.name}</b><strong>{row.primary}</strong>{row.secondary && <small>{row.secondary}</small>}</div>)}
       </div>
     : <PresentationStage
         event={nextEvent}
