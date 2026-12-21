@@ -21,6 +21,9 @@ export type CeremonyOrder = 'winnerFirst' | 'classic';
 export interface CeremonyConfig { start: number; order: CeremonyOrder }
 export const DEFAULT_CEREMONY: CeremonyConfig = { start: 0, order: 'winnerFirst' };
 
+/** Full ranking override used by the host's 'Alles tonen' shortcut. */
+export const ceremonyConfigForRevealAll = (cfg: CeremonyConfig): CeremonyConfig => ({ ...cfg, start: 0 });
+
 export const defaultAnimation = (place: number): PrizeAnimation => (place === 1 ? 'confetti' : 'pop');
 
 interface StepLike { ceremonyStart?: number; ceremonyPlaces?: number; ceremonyOrder?: CeremonyOrder; ceremonySecondApart?: boolean; ceremonyPrizes?: Prize[] }
