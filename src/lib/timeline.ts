@@ -10,7 +10,7 @@ import { ceremonyConfigOf, ceremonyEvents } from './ceremony';
 import type { CeremonyOrder, Prize } from './ceremony';
 import type { StandingsMode } from './sponsors';
 
-export interface Frame { stepIndex: number; page: number | null; /** ceremony: number of reveal moments already shown (0 = title screen) */ reveal?: number }
+export interface Frame { stepIndex: number; page: number | null; /** ceremony: number of reveal moments already shown (0 = title screen) */ reveal?: number; /** After a normal ceremony, show the full ranking once more. */ finalRanking?: boolean }
 
 export type PageCountLookup = (assetId: string | undefined) => number | undefined;
 
@@ -41,6 +41,8 @@ export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup
       // Only the normal places (1, 2, 3, …); the schiftingsvraag is its own step.
       const events = ceremonyEvents(teamCount, ceremonyConfigOf(step));
       for (let r = 0; r <= events.length; r++) frames.push({ stepIndex, page: null, reveal: r });
+      // One extra click after the last podium reveal returns to the complete ranking.
+      frames.push({ stepIndex, page: null, reveal: events.length + 1, finalRanking: true });
       return;
     }
     if (step.kind === 'tiebreakCeremony') {
