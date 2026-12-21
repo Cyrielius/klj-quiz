@@ -70,7 +70,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
               </div>
             </div>
           : <div className="cer2-podium" aria-label="Podium Colabeker">
-              {[3, 2, 1].map((place) => {
+              {[2, 1, 3].map((place) => {
                 const row = top[place - 1];
                 if (!row) return null;
                 const visible = shown.has(place);
