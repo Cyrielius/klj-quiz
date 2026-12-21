@@ -28,3 +28,12 @@
 .presentation-stage .cer2-stage-stack .cer2-card-compact .cer2-prize{font-size:clamp(1.2cqh,1.6cqw,2.2cqh);margin-top:.2cqh}
 .presentation-stage .cer2-tiebreak-announcement{width:min(100%,100cqh);max-width:100cqh}
 .presentation-stage .cer2-tiebreak-announcement h2{font-size:clamp(3cqh,min(6cqw,8cqh),9cqh);line-height:1.08;overflow-wrap:anywhere}
+
+/* Three revealed podium places stay visible together after the second-place reveal. */
+.presentation-stage .cer2-stage-stack-three{gap:.65cqh}
+.presentation-stage .cer2-stage-stack-three .cer2-card-compact{max-height:32%;padding:.55cqh 1.5cqw;gap:0}
+.presentation-stage .cer2-stage-stack-three .cer2-card-compact .cer2-bigplace{font-size:clamp(2.1cqh,min(3.9cqw,5.2cqh),5.6cqh)}
+.presentation-stage .cer2-stage-stack-three .cer2-card-compact h2{font-size:clamp(1.35cqh,min(2.5cqw,3.2cqh),3.5cqh);line-height:1}
+.presentation-stage .cer2-stage-stack-three .cer2-card-compact .cer2-bigpoints{font-size:clamp(1.1cqh,min(1.9cqw,2.4cqh),2.6cqh);margin-top:0}
+.presentation-stage .cer2-stage-stack-three .cer2-card-compact>small{font-size:clamp(.85cqh,1cqw,1.3cqh);letter-spacing:.16em}
+.presentation-stage .cer2-stage-stack-three .cer2-card-compact .cer2-prize{font-size:clamp(.9cqh,1.2cqw,1.5cqh);margin-top:0}
