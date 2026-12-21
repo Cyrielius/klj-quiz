@@ -25,6 +25,15 @@ const plan: TimelineStep[] = [
   { id: '5', kind: 'pdf', title: 'Hele B', assetId: 'B', page: 1 }, // no endPage -> whole PDF (4 pages)
 ];
 
+test('direct pause payload is decoded for the audience and metadata never leaks', () => {
+  const reported = '__klj-direct-v1__:89:pause:step-mxwmbqqy-7i-h5i3:PAUZE%20%C2%B7%20TIEN%20MINUTEN';
+  assert.deepEqual(parseDirectOverlay(reported), {
+    prevPage: 89, kind: 'pause', stepId: 'step-mxwmbqqy-7i-h5i3', text: 'PAUZE · TIEN MINUTEN',
+  });
+  assert.equal(presentationMessageText(reported, 'PAUZE'), 'PAUZE · TIEN MINUTEN');
+  assert.equal(presentationMessageText('__klj-direct-v1__:kapot', 'PAUZE'), 'PAUZE');
+  assert.equal(presentationMessageText('gewone boodschap', 'PAUZE'), 'gewone boodschap');
+});
 test('frames: pdf ranges expand per page, other steps are one frame', () => {
   const f = buildFrames(plan, pc);
   assert.deepEqual(f.map((x) => `${x.stepIndex}:${x.page}`), ['0:1', '0:2', '1:3', '1:4', '1:5', '2:null', '3:null', '4:1', '4:2', '4:3', '4:4']);
