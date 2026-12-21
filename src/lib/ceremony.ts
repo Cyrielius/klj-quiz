@@ -84,6 +84,9 @@ export const placeWord = (place: number, teamCount: number): string => {
   return place === 1 ? 'de winnaar' : isLastPlace(place, teamCount) ? 'de laatste plaats' : `plaats ${place}`;
 };
 
-/** Beamer message for the single schiftingsvraag-card screen (its own draaiboek step). */
+/** First screen announcing that the schiftingsvraag winner is about to be revealed. */
+export const encodeTiebreakAnnouncement = () => 'schifting:aankondiging';
+export const parseTiebreakAnnouncement = (message: string | undefined | null): boolean => message === 'schifting:aankondiging';
+/** The second screen reveals the winner and the correct answer. */
 export const encodeTiebreakCard = () => 'schifting:kaart';
 export const parseTiebreakCard = (message: string | undefined | null): boolean => /^schifting:(kaart|1)$/.test(message ?? '');
