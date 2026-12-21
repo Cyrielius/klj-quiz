@@ -1470,7 +1470,7 @@ export default function App() {
     enqueue(async () => {
       const ev = bundleRef.current.event;
       if (!ev) return;
-      // Prefer the zuipbeker step from the draaiboek: that one has reveal frames (title → 3 → 2 → winner).
+      // Prefer the zuipbeker step from the draaiboek: title → lower podium places → winner/second in the selected order.
       let tl = ev.quiz_timeline ?? [];
       let stepIndex = tl.findIndex(isZuipbekerStep);
       if (stepIndex < 0) {
