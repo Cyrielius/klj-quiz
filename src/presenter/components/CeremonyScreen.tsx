@@ -5,7 +5,7 @@ import type { CeremonyConfig, Prize, PrizeAnimation } from '../lib/ceremony';
 
 interface Row { id: string; name: string; points: number }
 
-function CountUp({ value, format, delay = 0 }: { value: number; format: (n: number) => string; delay?: number }) {
+export function CountUp({ value, format, delay = 0 }: { value: number; format: (n: number) => string; delay?: number }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     let raf = 0; let start = 0;
@@ -132,7 +132,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
               <small>{place === 1 ? 'De winnaar!' : `Plaats ${place}`}</small>
               <div className="cer2-bigplace">{place}</div>
               <h2>{row.name}</h2>
-              <div className="cer2-bigpoints">{format(row.points)} <small>pt</small></div>
+              <div className="cer2-bigpoints"><CountUp value={row.points} format={format} delay={300} /> <small>pt</small></div>
               {p.hasPrize && <div className="cer2-prize">{p.prize}</div>}
             </> : <div className="cer2-podium-hidden" aria-hidden="true" />}
           </div>
