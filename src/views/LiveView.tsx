@@ -362,8 +362,10 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
   const showPrivateCeremonyTopTwo = currentStep?.kind === 'ceremony' && ceremonyReveal !== null
     ? hasRevealedPlace(ceremonyEvents(rows.length, ceremonyConfigOf(currentStep)), ceremonyReveal, 3)
     : false;
+  // Use the exact ordered rows already sent to the projector. Recomputing here
+  // can produce different finalists (for example when attendance filtering differs).
   const zuipbekerRows = currentStep?.kind === 'standings' && currentStep.zuipbeker
-    ? zuipbekerRanking(bundle.teams.filter((team) => event.attendance_confirmed !== true || team.is_present === true), event.zuipbeker)
+    ? (parsedZuipbeker?.rows ?? zuipbekerRanking(bundle.teams, event.zuipbeker))
     : [];
   const zuipbekerReveal = currentStep?.kind === 'standings' && currentStep.zuipbeker && event.status !== 'finished'
     ? (overlayActive ? currentFrameReveal : parsedZuipbeker?.reveal ?? currentFrameReveal)
