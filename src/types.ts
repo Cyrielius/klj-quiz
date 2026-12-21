@@ -66,6 +66,8 @@ export interface ZuipbekerData {
   rankBy?: ZuipbekerRankBy;
   /** What the winner gets. Shown on the top-3 reveal; may stay empty. */
   winnerPrize?: string;
+  /** Top-3 reveal order after third place. */
+  revealOrder?: 'winnerFirst' | 'classic';
 }
 export interface QuizEvent {
   id: string; name: string; quiz_date: string | null; expected_teams: number;
