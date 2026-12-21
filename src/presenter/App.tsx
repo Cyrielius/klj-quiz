@@ -1,19 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowUpRight, CheckCircle2, Expand, LoaderCircle, LockKeyhole, MonitorPlay, Trophy, Wifi, WifiOff } from 'lucide-react';
+import { ArrowUpRight, Expand, LoaderCircle, LockKeyhole, Wifi, WifiOff } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { resolvePresentationScreenState } from './presentationState';
-import PdfViewer from './components/PdfViewer';
 import AnnotationLayer from './components/AnnotationLayer';
 import { useBeamerViewer } from './lib/useBeamerViewer';
-import CeremonyScreen, { TiebreakCardScreen } from './components/CeremonyScreen';
-import { parseCeremony, parseTiebreakCard } from './lib/ceremony';
-import { parseSponsors, parseStandings, sponsorPage } from './lib/sponsors';
-import { presentationMessageText } from '../lib/direct';
-import StandingsScreen from './components/StandingsScreen';
-import ZuipbekerScreen from './components/ZuipbekerScreen';
-import { parseZuipbeker, formatEuro, formatConsumptions } from '../lib/zuipbeker';
+import { parseSponsors, sponsorPage } from './lib/sponsors';
 import { rankTeams, tiebreakWinner, isTiebreakRound, tiebreakAnswer } from './lib/tiebreak';
+import PresentationStage from './PresentationStage';
 import { keepAwake } from './lib/keepAwake';
 import type { Prize } from './lib/ceremony';
 import { frameKey } from './lib/drawing';
@@ -32,6 +26,8 @@ interface QuizEvent {
   presenter_code: string;
   quiz_date: string | null;
   attendance_confirmed?: boolean;
+  current_timeline_step?: number;
+  quiz_timeline?: { ceremonyPrizes?: Prize[] }[];
 }
 interface QuizRound { id: string; event_id: string; name: string; description: string; max_points: number; round_order: number }
 interface QuizAsset { id: string; event_id: string; round_id: string | null; original_name: string; storage_path: string; mime_type: string; created_at: string; signed_url?: string; load_error?: string }
@@ -46,9 +42,6 @@ const normalizeCode = (code: string) => code.toUpperCase().replace(/\s+/g, '').r
 const isPdf = (fileName: string) => /\.pdf$/i.test(fileName);
 /** Cache key tied to the file itself, so a replaced PDF never shows the old cached pages. */
 const pdfCacheKey = (asset: { id: string; storage_path?: string; created_at?: string }) => `${asset.id}|${asset.storage_path ?? ''}|${asset.created_at ?? ''}`;
-const formatPoints = (rawValue: number) => { const value = Number(rawValue); if (!Number.isFinite(value)) return '0'; return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, '').replace('.', ','); };
-
-function FileWarningIcon() { return <div className="file-warning-icon"><WifiOff size={28} /></div>; }
 
 export default function App() {
   const queryCode = normalizeCode(new URLSearchParams(window.location.search).get('code') ?? '');
@@ -271,7 +264,6 @@ export default function App() {
     return explicit ?? null;
   }, [bundle]);
   // Only PDFs are supported: we draw the page ourselves (pdf.js), so the host's page number is always followed exactly.
-  const viewerUrl = selectedAsset && isPdf(selectedAsset.original_name) ? (selectedAsset.signed_url ?? '') : '';
   // Sponsors rotate by themselves; the rotation lives here so the host does not have to write to the database all evening.
   const sponsorCfg = parseSponsors(bundle?.event.presentation_message);
   const [sponsorTick, setSponsorTick] = useState(0);
@@ -283,7 +275,10 @@ export default function App() {
 
   const livePageRaw = Math.max(1, Math.floor(Number(bundle?.event.current_slide_index) || 1));
   const livePage = sponsorCfg ? sponsorPage(sponsorCfg, sponsorTick) : livePageRaw;
-  const { strokes: drawStrokes, testing: beamerTesting } = useBeamerViewer(bundle?.event.id, (bundle?.event.presentation_mode ?? 'slides') === 'slides' && !parseSponsors(bundle?.event.presentation_message) && selectedAsset ? frameKey(selectedAsset.id, bundle?.event.current_slide_index) : '');
+  const { strokes: drawStrokes, testing: beamerTesting, sendSponsorPage } = useBeamerViewer(bundle?.event.id, (bundle?.event.presentation_mode ?? 'slides') === 'slides' && !parseSponsors(bundle?.event.presentation_message) && selectedAsset ? frameKey(selectedAsset.id, bundle?.event.current_slide_index) : '');
+  useEffect(() => {
+    if (sponsorCfg) sendSponsorPage(livePage);
+  }, [sponsorCfg?.seconds, sponsorCfg?.start, sponsorCfg?.end, livePage, sendSponsorPage]);
   const liveIndex = currentRound ? orderedRounds.findIndex((round) => round.id === currentRound.id) + 1 : 0;
   const standings = useMemo(() => {
     if (!bundle) return [];
@@ -433,25 +428,20 @@ export default function App() {
   </main>;
 
   const presentationMode = bundle.event.presentation_mode ?? 'slides';
-  // Keep the projector's display-state rules pure and testable. The finished
-  // screen is the default final scoreboard, not an unbreakable UI overlay.
-  const { showFinale, isBlackout, isLiveStandings, isMessageScreen, shouldShowSlides } =
-    resolvePresentationScreenState(bundle.event.status, presentationMode, bundle.event.presentation_message);
-  const audienceMessage = presentationMessageText(bundle.event.presentation_message, presentationMode === 'waiting' ? 'PAUZE' : 'NU INDIENEN AUB');
-  const missingAssetReference = shouldShowSlides && Boolean(bundle.event.current_asset_id) && !selectedAsset;
-  const assetNeedsHelp = shouldShowSlides && (missingAssetReference || (Boolean(selectedAsset) && !selectedAsset?.signed_url));
-  const standingsMode = parseStandings(bundle.event.presentation_message);
-  const zuipbeker = parseZuipbeker(bundle.event.presentation_message);
-  const ceremony = bundle.event.status !== 'finished' && presentationMode === 'standings' ? parseCeremony(bundle.event.presentation_message) : null;
-  const showTiebreakCard = bundle.event.status !== 'finished' && presentationMode === 'standings' && parseTiebreakCard(bundle.event.presentation_message);
-  const ceremonyPrizes = ((bundle.event as unknown as { quiz_timeline?: { ceremonyPrizes?: Prize[] }[]; current_timeline_step?: number }).quiz_timeline ?? [])[Number((bundle.event as unknown as { current_timeline_step?: number }).current_timeline_step ?? -1)]?.ceremonyPrizes;
-  const hasDisplay = Boolean(viewerUrl) && shouldShowSlides && !assetNeedsHelp;
+  const { showFinale, isBlackout } = resolvePresentationScreenState(bundle.event.status, presentationMode, bundle.event.presentation_message);
   return <main className={`projector ${isBlackout ? 'projector-blackout' : ''} ${fullscreen ? 'projector-fullscreen' : ''} ${fullscreen && idle ? 'projector-idle' : ''}`} onDoubleClick={() => void toggleFullScreen()}>
     <div className="projector-stage">
-      {isBlackout ? <section className="blackout-screen" aria-label="Zwart scherm" /> : zuipbeker && presentationMode === 'standings' ? <ZuipbekerScreen title={zuipbeker.title} rows={zuipbeker.rows} format={zuipbeker.rankBy === 'drinks' ? formatConsumptions : formatEuro} rankBy={zuipbeker.rankBy} reveal={zuipbeker.reveal} winnerPrize={zuipbeker.winnerPrize} revealOrder={zuipbeker.revealOrder ?? 'winnerFirst'} /> : showTiebreakCard ? <TiebreakCardScreen eventName={bundle.event.name} format={formatPoints} tiebreak={tiebreakTeam ? { name: tiebreakTeam.team.name, guess: tiebreakTeam.guess, diff: tiebreakTeam.diff } : null} answer={tiebreakCorrect} prizes={ceremonyPrizes} /> : ceremony ? <CeremonyScreen standings={standings.map((r) => ({ id: r.team.id, name: r.team.name, points: r.points }))} cfg={ceremony.cfg} k={ceremony.k} eventName={bundle.event.name} format={formatPoints} prizes={ceremonyPrizes} /> : isLiveStandings ? <StandingsScreen rows={standings.map((r) => ({ id: r.team.id, name: r.team.name, points: r.points }))} mode={standingsMode} title="De tussenstand" subtitle={bundle.event.name} format={formatPoints} /> : showFinale ? <StandingsScreen rows={standings.map((r) => ({ id: r.team.id, name: r.team.name, points: r.points }))} mode="full" final title="Eindstand" subtitle={bundle.event.name} format={formatPoints} /> : isMessageScreen ? <section className="audience-message-screen"><h1>{audienceMessage}</h1></section> : hasDisplay ? <PdfViewer cacheKey={pdfCacheKey(selectedAsset!)} url={viewerUrl} page={livePage} background="#000" className="slide-frame"><AnnotationLayer strokes={drawStrokes} /></PdfViewer> : assetNeedsHelp ? <section className="presentation-load-error"><FileWarningIcon /><h1>Presentatie niet geladen</h1><p>{missingAssetReference ? 'De host verwijst naar een presentatie die niet meer in de bestandenlijst staat. Kies op de host opnieuw een bestaand bestand en toon het opnieuw.' : selectedAsset?.load_error ? `De beamer kan het bestand niet openen: ${selectedAsset.load_error}` : 'Het bestand is geselecteerd, maar er kon geen tijdelijke leeslink worden gemaakt.'}</p><p>Controleer of het bestand nog in de privébucket quiz-presentations staat en voer de Supabase-setup uit als de kolommen of toegangsregels gewijzigd zijn.</p></section> : <section className="waiting-screen">
-        <div className="waiting-grid" /><div className="waiting-brand"><div className="brand-mark"><img src="/klj-favicon.png" alt="KLJ-logo" /></div><span>KLJ QUIZ</span></div>
-        <div className="waiting-center"><div className="waiting-rings"><MonitorPlay size={43} strokeWidth={1.4} /></div><h1>{bundle.event.status === 'live' && currentRound ? currentRound.name : 'Klaar'}</h1><div className="waiting-progress"><span className="progress-dot active" /><span className="progress-line" /><span className="progress-dot" /><span className="progress-line" /><span className="progress-dot" /></div>{preload.total > 0 && preload.done < preload.total && <div className="waiting-preload"><LoaderCircle size={14} className="spin" /> Presentatie voorbereiden… {preload.done}/{preload.total}</div>}</div>
-      </section>}
+      <PresentationStage
+        event={bundle.event}
+        rounds={bundle.rounds}
+        selectedAsset={selectedAsset}
+        standings={standings}
+        pdfCacheKey={selectedAsset ? pdfCacheKey(selectedAsset) : ''}
+        sponsorPageOverride={livePage}
+        waitingTitle={bundle.event.status === 'live' && currentRound ? currentRound.name : 'Klaar'}
+        preload={preload}
+        pdfOverlay={<AnnotationLayer strokes={drawStrokes} />}
+      />
     </div>
     <header className="projector-topbar">
       <div className="projector-event"><span className="live-indicator" /><div><strong>{bundle.event.name}</strong><small>{showFinale ? 'Quiz afgerond' : currentRound ? `Ronde ${liveIndex} van ${orderedRounds.length} · ${currentRound.name}` : 'Presentatiescherm'}</small></div></div>

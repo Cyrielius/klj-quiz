@@ -1,21 +1,20 @@
-import type { ReactNode } from 'react';
 import { Eraser, Pencil, Presentation, RotateCcw, Undo2, AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, FileText, ListChecks, LockKeyhole, MonitorPlay, Pause, RefreshCw, Trophy, Users, X } from 'lucide-react';
 import type { Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
 import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
-import { parseDirectOverlay, presentationMessageText } from '../lib/direct';
-import { parseZuipbeker, zuipbekerRanking } from '../lib/zuipbeker';
+import { parseDirectOverlay } from '../lib/direct';
+import { encodeZuipbeker, parseZuipbeker, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
-import { ceremonyConfigOf, ceremonyEvents, parseCeremony, parseTiebreakCard, placeWord, prizeFor } from '../lib/ceremony';
-import type { Prize } from '../lib/ceremony';
+import { ceremonyConfigOf, ceremonyEvents, ceremonyRevealCountForPreview, encodeCeremony, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
 import { fmtPoints, isPdfAsset, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { STANDINGS_MODES, parseSponsors, parseStandings } from '../lib/sponsors';
+import { encodeSponsors, encodeStandings, parseSponsors } from '../lib/sponsors';
 import type { StandingsMode } from '../lib/sponsors';
 import PdfViewer from '../components/PdfViewer';
 import AnnotationLayer from '../components/AnnotationLayer';
 import type { useBeamerLive } from '../lib/useBeamerLive';
+import PresentationStage from '../presenter/PresentationStage';
 
 export interface LiveProps {
   bundle: Bundle;
@@ -53,6 +52,8 @@ export interface LiveProps {
 }
 
 const teamAt = (rows: ReturnType<typeof computeStandings>, place: number) => rows[place - 1];
+const presentationAssetCacheKey = (asset: Bundle['assets'][number] | null) =>
+  asset ? `${asset.id}|${asset.storage_path ?? ''}|${asset.created_at ?? ''}` : '';
 const MODE_TEXT: Record<PresentationMode, string> = { slides: 'Dia’s', black: 'Zwart scherm', standings: 'Tussenstand', waiting: 'Pauze', message: 'Indienmelding' };
 
 export function LiveView(p: LiveProps) {
@@ -64,6 +65,7 @@ export function LiveView(p: LiveProps) {
   const step = frame ? timeline[frame.stepIndex] : undefined;
   const nextF = frameIndex + 1 < frames.length ? frames[frameIndex + 1] : null;
   const nextStep = nextF ? timeline[nextF.stepIndex] : undefined;
+  const nextPreviewFrame = p.overlayActive ? (frame ?? (started ? null : frames[0] ?? null)) : nextF ?? (started ? null : frames[0] ?? null);
   const participating = bundle.teams.filter((t) => event.attendance_confirmed !== true || t.is_present === true);
   const standing = computeStandings(bundle);
   const presentCount = bundle.teams.filter((t) => t.is_present === true).length;
@@ -163,7 +165,7 @@ export function LiveView(p: LiveProps) {
     <div className="live-grid">
       <section className="panel live-stage-panel">
         <div className="panel-heading"><div><h2>{finished ? 'Quiz afgerond' : directOverlay ? `Direct: ${directLabel}` : started ? (step?.title ?? '') : 'Nog niets (wachtscherm)'}</h2></div><span className="max-points-pill">{p.sponsorsOnScreen ? 'Sponsors' : MODE_TEXT[p.mode]}</span></div>
-        <BeamerMirror bundle={bundle} frame={frame} mode={started || finished || p.sponsorsOnScreen || p.overlayActive ? p.mode : 'waiting'} started={started} standing={standing} drawing={p.drawing} ceremonyPrizes={timeline[frame?.stepIndex ?? -1]?.ceremonyPrizes} />
+        <BeamerMirror bundle={bundle} frame={frame} mode={started || finished || p.sponsorsOnScreen || p.overlayActive ? p.mode : 'waiting'} started={started} standing={standing} drawing={p.drawing} />
         <DrawToolbar d={p.drawing} canDraw={started && !finished && !p.overlayActive && p.mode === 'slides' && frame?.page != null} />
         <div className="live-position">{position}</div>
         <div className="live-nav">
@@ -187,7 +189,7 @@ export function LiveView(p: LiveProps) {
           <SpeakerNote frame={noteFrame} started={started} timeline={timeline} onSave={p.onNote} />
         </section>}
 
-        <NextPreview bundle={bundle} timeline={timeline} frame={nextF ?? (started ? null : frames[0] ?? null)} started={started} />
+        <NextPreview bundle={bundle} timeline={timeline} frame={nextPreviewFrame} currentFrame={frame} overlayActive={p.overlayActive} started={started} />
 
         {(ceremonyFinalists.length === 2 || zuipbekerFinalists.length === 2) && <section className="panel live-finalists" aria-label="Privéoverzicht finalisten">
           <div className="panel-heading"><div><h2><Trophy size={18} /> Finalisten</h2></div><span className="subtle-label">Alleen host &amp; bediening</span></div>
@@ -321,41 +323,35 @@ function CheckRow({ ok, warn, text, action, onClick }: { ok: boolean; warn?: boo
   return <div className={`check-row ${ok ? 'check-ok' : warn ? 'check-warn' : 'check-bad'}`}><span className="check-dot">{ok ? <CheckCircle2 size={17} /> : <AlertTriangle size={17} />}</span><span className="check-text">{text}</span><button className="btn btn-secondary btn-small" onClick={onClick}>{action} →</button></div>;
 }
 
-/** A small copy of what the audience sees. */
-export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }: { bundle: Bundle; frame: Frame | null; mode: PresentationMode; started: boolean; standing: ReturnType<typeof computeStandings>; drawing?: LiveProps['drawing']; ceremonyPrizes?: Prize[] }) {
+/** Exact, scaled copy of the audience-facing beamer screen. */
+export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }: {
+  bundle: Bundle;
+  frame: Frame | null;
+  mode: PresentationMode;
+  started: boolean;
+  standing: ReturnType<typeof computeStandings>;
+  drawing: LiveProps['drawing'];
+}) {
   const event = bundle.event!;
-  const directOverlay = parseDirectOverlay(event.presentation_message);
-  const asset = bundle.assets.find((a) => a.id === event.current_asset_id);
-  const page = Math.max(1, Math.floor(Number(event.current_slide_index) || 1));
-  const messageText = (fallback: string) => presentationMessageText(event.presentation_message, fallback);
-  let content: ReactNode;
-  const cer = mode === 'standings' ? parseCeremony(event.presentation_message) : null;
-  const tiebreakCard = mode === 'standings' && !cer ? parseTiebreakCard(event.presentation_message) : false;
-  if (mode === 'black') content = <div className="mirror-black" />;
-  else if (cer) {
-    const ev = ceremonyEvents(standing.length, cer.cfg);
-    const places = ev.slice(0, cer.k).flat().sort((a, b) => a - b);
-    content = <div className={`mirror-text mirror-standings ${standing.length > 10 ? 'mirror-standings-many' : ''}`} style={{ ['--mirror-rows' as string]: Math.min(10, Math.max(3, standing.length)) }}><b>{cer.k === 0 ? 'PRIJSUITREIKING' : 'PRIJSUITREIKING · ONTHULD'}</b>{places.length ? <>{places.map((pl) => <div key={pl}><span>{pl}</span><em>{teamAt(standing, pl)?.team.name}</em><strong>{fmtPoints(teamAt(standing, pl)?.total ?? 0)}</strong></div>)}</> : <small><Trophy size={14} /> En de winnaars zijn…</small>}</div>;
-  }
-  else if (tiebreakCard) {
-    const tb = tiebreakWinner(standing);
-    const answer = tiebreakAnswer(bundle.rounds.find(isTiebreakRound));
-    content = <div className="mirror-text mirror-standings"><b>DE SCHIFTINGSVRAAG</b><div><span>1</span><em>{tb ? `${tb.team.name}${tb.guess != null ? ` · gokte ${fmtPoints(tb.guess)}` : ''}` : 'Nog geen winnaar'}</em></div><small>Het juiste antwoord: {answer != null ? fmtPoints(answer) : 'Nog niet ingevuld'}</small></div>;
-  }
-  else if (mode === 'standings') {
-    const sm = event.status === 'finished' ? 'full' : parseStandings(event.presentation_message);
-    content = sm === 'hidden'
-      ? <div className="mirror-text"><small>TUSSENSTAND</small><b><LockKeyhole size={14} /> De stand blijft geheim</b></div>
-      : <div className="mirror-text mirror-standings"><b>{event.status === 'finished' ? 'EINDSTAND' : 'TUSSENSTAND'}{sm !== 'full' ? ' · ZONDER PUNTEN' : ''}</b>{standing.slice(0, sm === 'top3' ? 3 : standing.length).map((r, i) => <div key={r.team.id}><span>{i + 1}</span><em>{r.team.name}</em>{sm === 'full' && <strong>{fmtPoints(r.total)}</strong>}</div>)}{!standing.length && <small>Nog geen teams</small>}</div>;
-  }
-  else if (mode === 'message') content = <div className="mirror-text"><small>KLJ QUIZ · QUIZMASTER</small><b>{messageText('NU INDIENEN AUB')}</b></div>;
-  else if (mode === 'waiting') content = <div className="mirror-text"><small>KLJ QUIZ</small><b>{started || directOverlay ? messageText('PAUZE') : 'We zijn er bijna.'}</b></div>;
-  else if (parseSponsors(event.presentation_message) && asset && asset.signed_url) content = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={parseSponsors(event.presentation_message)!.start} background="#000"><div className="mirror-badge">Sponsors · wisselen vanzelf</div></PdfViewer>;
-  else if (asset && isPdfAsset(asset) && asset.signed_url) content = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={directOverlay ? page : (frame?.page ?? page)} background="#000">{drawing && <AnnotationLayer strokes={drawing.strokes} interactive={drawing.enabled} color={drawing.color} width={drawing.width} onBegin={drawing.begin} onExtend={drawing.extend} onEnd={drawing.end} />}</PdfViewer>;
-  else content = <div className="mirror-text"><FileText size={28} /><b>Geen PDF om te tonen</b></div>;
-  return <div className="beamer-mirror" aria-label="Voorbeeld van het beamerscherm"><div className="beamer-mirror-inner">{content}</div></div>;
+  const asset = bundle.assets.find((a) => a.id === event.current_asset_id && /\.(pdf|pptx?)$/i.test(a.original_name)) ?? null;
+  const mirrorEvent = {
+    ...event,
+    status: started || event.status === 'finished' ? event.status : 'setup',
+    presentation_mode: mode,
+    current_slide_index: Math.max(1, Number(frame?.page ?? event.current_slide_index ?? 1)),
+  };
+  return <div className="beamer-mirror" aria-label="Exacte kopie van het beamerscherm">
+    <PresentationStage
+      event={mirrorEvent}
+      rounds={bundle.rounds}
+      selectedAsset={asset}
+      standings={standing}
+      pdfCacheKey={presentationAssetCacheKey(asset)}
+      sponsorPageOverride={parseSponsors(mirrorEvent.presentation_message) ? drawing.sponsorPage ?? undefined : undefined}
+      pdfOverlay={<AnnotationLayer strokes={drawing.strokes} interactive={drawing.enabled} color={drawing.color} width={drawing.width} onBegin={drawing.begin} onExtend={drawing.extend} onEnd={drawing.end} />}
+    />
+  </div>;
 }
-
 
 
 const PEN_COLORS = [['#e4007c', 'Roze'], ['#d90429', 'Rood'], ['#0057b8', 'Blauw'], ['#11120f', 'Zwart'], ['#ffd100', 'Geel']] as const;
@@ -375,41 +371,115 @@ function DrawToolbar({ d, canDraw }: { d: LiveProps['drawing']; canDraw: boolean
   </div>;
 }
 
-/** What the audience will see after the next press of "Volgende". */
-function NextPreview({ bundle, timeline, frame, started }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null; started: boolean }) {
-  const standingRows = computeStandings(bundle);
+/** Exact rendering of the next audience screen, except for the private Top 2 during the final ceremony reveals. */
+function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, started }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null; currentFrame: Frame | null; overlayActive: boolean; started: boolean }) {
+  const event = bundle.event!;
+  const rows = computeStandings(bundle);
   const step = frame ? timeline[frame.stepIndex] : undefined;
-  const asset = step && frame?.page != null ? bundle.assets.find((a) => a.id === step.assetId) : undefined;
-  const previewZuipbeker = step?.kind === 'standings' && step.zuipbeker
-    ? zuipbekerRanking(bundle.teams.filter((team) => bundle.event?.attendance_confirmed !== true || team.is_present === true), bundle.event?.zuipbeker).slice(0, 2)
-    : [];
-  const previewTopTwo = step?.kind === 'ceremony'
-    ? standingRows.slice(0, 2).map((row, index) => ({ name: row.team.name, place: index + 1 }))
-    : previewZuipbeker.map((row, index) => ({ name: row.name, place: index + 1 }));
-  const topTwoPreview = previewTopTwo.length > 0 ? <div className="mirror-text live-preview-top-two">
-    <small>TOP 2 — PRIVÉ VOOR HOST &amp; BEDIENING</small>
-    {previewTopTwo.map((row) => <b key={row.place}>{row.place}. {row.name}{row.place === 1 ? ' (wordt 1e)' : ''}</b>)}
-  </div> : null;
-  let body: ReactNode;
-  if (step?.kind === 'ceremony' && frame?.reveal !== undefined) {
-    const ev = ceremonyEvents(standingRows.length, ceremonyConfigOf(step));
-    const pl = frame.reveal === 0 ? [] : ev[frame.reveal - 1] ?? [];
-    body = <div className="mirror-text"><small>PRIJSUITREIKING</small>{pl.length ? pl.map((x) => <b key={x}>{`${x}. ${teamAt(standingRows, x)?.team.name ?? '?'}`}{prizeFor(step.ceremonyPrizes, x, standingRows.length).prize ? ` · ${prizeFor(step.ceremonyPrizes, x, standingRows.length).prize}` : ''}</b>) : <b><Trophy size={14} /> Titelscherm</b>}</div>;
-  } else if (step?.kind === 'tiebreakCeremony' && frame) {
-    const tb = tiebreakWinner(standingRows);
-    const answer = tiebreakAnswer(bundle.rounds.find(isTiebreakRound));
-    body = <div className="mirror-text"><small>PRIJSUITREIKING SCHIFTINGSVRAAG</small><b>{tb ? `${tb.team.name}${tb.guess != null ? ` · gokte ${fmtPoints(tb.guess)}` : ''}` : 'Nog geen winnaar'}</b><b>{answer != null ? `Het juiste antwoord: ${fmtPoints(answer)}` : 'Juist antwoord nog niet ingevuld'}</b></div>;
-  } else if (!frame || !step) body = <div className="mirror-text"><b>Einde</b><small>Daarna: quiz afronden</small></div>;
-  else if (asset && isPdfAsset(asset) && asset.signed_url) body = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={frame.page!} background="#000" />;
-  else body = <div className="mirror-text"><small>{STEP_LABEL[step.kind].toUpperCase()}</small><b>{step.kind === 'submission' ? (step.message || 'NU INDIENEN AUB') : step.title}</b></div>;
+  const currentStepIndex = Number(event.current_timeline_step ?? -1);
+  const currentStep = timeline[currentStepIndex];
+  const parsedCeremony = event.presentation_mode === 'standings' && currentStep?.kind === 'ceremony'
+    ? parseCeremony(event.presentation_message) : null;
+  const currentFrameReveal = currentFrame?.stepIndex === currentStepIndex && currentFrame.reveal !== undefined
+    ? currentFrame.reveal : null;
+  const ceremonyReveal = currentStep?.kind === 'ceremony' && event.status !== 'finished'
+    ? ceremonyRevealCountForPreview(parsedCeremony?.k ?? null, overlayActive, currentFrameReveal)
+    : null;
+  const showPrivateTopTwo = currentStep?.kind === 'ceremony' && ceremonyReveal !== null
+    ? hasRevealedPlace(ceremonyEvents(rows.length, ceremonyConfigOf(currentStep)), ceremonyReveal, 3)
+    : false;
+  const topTwo = rows.slice(0, 2).map((row, i) => ({ name: row.team.name, winner: i === 0 }));
+
+  let nextEvent: Parameters<typeof PresentationStage>[0]['event'];
+  let nextAsset: (typeof bundle.assets)[number] | null = null;
+  let nextPage = Math.max(1, Number(frame?.page ?? 1));
+  if (!frame || !step) {
+    // At the end of a started quiz, the next action is the final ranking.
+    // With no timeline yet, the next screen is still the ordinary waiting screen.
+    nextEvent = started || event.status === 'finished'
+      ? { ...event, status: 'finished', presentation_mode: 'standings', presentation_message: '' }
+      : { ...event, status: 'setup', presentation_mode: 'waiting', presentation_message: '' };
+  } else {
+    let presentation_mode: PresentationMode = 'slides';
+    let presentation_message = '';
+    if (step.kind === 'submission') {
+      presentation_mode = 'message';
+      presentation_message = step.message?.trim() || 'NU INDIENEN AUB';
+    } else if (step.kind === 'black') {
+      presentation_mode = 'black';
+    } else if (step.kind === 'pause') {
+      presentation_mode = 'waiting';
+      presentation_message = step.message?.trim() || 'PAUZE';
+    } else if (step.kind === 'standings') {
+      presentation_mode = 'standings';
+      if (step.zuipbeker) {
+        const data = event.zuipbeker;
+        const zuipRows = zuipbekerRanking(bundle.teams.filter((team) => event.attendance_confirmed !== true || team.is_present === true), data);
+        presentation_message = encodeZuipbeker({
+          title: data?.orderSessionName ? 'Zuipbeker · ' + data.orderSessionName : 'Zuipbeker',
+          rows: zuipRows,
+          reveal: Math.max(0, frame.reveal ?? 0),
+          rankBy: zuipbekerRankBy(data),
+          revealOrder: data?.revealOrder ?? 'winnerFirst',
+          ...(data?.winnerPrize?.trim() ? { winnerPrize: data.winnerPrize.trim() } : {}),
+        });
+      } else {
+        presentation_message = encodeStandings(step.standingsMode ?? 'order');
+      }
+    } else if (step.kind === 'ceremony') {
+      presentation_mode = 'standings';
+      presentation_message = encodeCeremony(frame.reveal ?? 0, ceremonyConfigOf(step));
+    } else if (step.kind === 'tiebreakCeremony') {
+      presentation_mode = 'standings';
+      presentation_message = encodeTiebreakCard();
+    } else if (step.kind === 'sponsors') {
+      presentation_mode = 'slides';
+      presentation_message = encodeSponsors({
+        seconds: step.intervalSeconds ?? 8,
+        start: step.page ?? 1,
+        end: step.endPage ?? step.page ?? 1,
+      });
+      nextPage = step.page ?? 1;
+    } else if (step.kind === 'pdf' || step.kind === 'music') {
+      presentation_mode = 'slides';
+      nextPage = frame.page ?? 1;
+    }
+
+    const assetId = step.assetId ?? (step.kind === 'music' ? event.current_asset_id : undefined);
+    nextAsset = assetId ? bundle.assets.find((a) => a.id === assetId && /\.(pdf|pptx?)$/i.test(a.original_name)) ?? null : null;
+    nextEvent = {
+      ...event,
+      status: 'live',
+      current_timeline_step: frame.stepIndex,
+      current_asset_id: assetId ?? null,
+      current_slide_index: nextPage,
+      presentation_mode,
+      presentation_message,
+    };
+  }
+
+  const body = showPrivateTopTwo
+    ? <div className="private-top-two">
+        <small>TOP 2 — PRIVÉ VOOR HOST &amp; BEDIENING</small>
+        {topTwo.map((row, i) => <b key={i}>{row.winner ? '(' + row.name + ')' : row.name}</b>)}
+      </div>
+    : <PresentationStage
+        event={nextEvent}
+        rounds={bundle.rounds}
+        selectedAsset={nextAsset}
+        standings={rows}
+        pdfCacheKey={presentationAssetCacheKey(nextAsset)}
+        sponsorPageOverride={nextPage}
+      />;
+
   return <section className="panel live-next-preview">
-    <div className="panel-heading"><div><h2>{step ? `${step.title}${frame?.page != null ? ` · pagina ${frame.page}` : ''}${frame?.reveal ? ` · stap ${frame.reveal}` : ''}` : 'Einde van de quiz'}</h2></div></div>
-    <div className="beamer-mirror"><div className="beamer-mirror-inner">{body}</div></div>
-    {topTwoPreview && <div className="beamer-mirror live-preview-top-two-panel"><div className="beamer-mirror-inner">{topTwoPreview}</div></div>}
+    <div className="panel-heading"><div><h2>{step ? step.title + (frame?.page != null ? ' · pagina ' + frame.page : '') + (frame?.reveal ? ' · stap ' + frame.reveal : '') : started || event.status === 'finished' ? 'Einde van de quiz' : 'Nog geen volgende stap'}</h2></div></div>
+    <div className="beamer-mirror" aria-label={showPrivateTopTwo ? 'Privévoorbeeld Top 2' : 'Volgende beamerscherm'}>
+      <div className="beamer-mirror-inner">{body}</div>
+    </div>
     <div className="live-keys">Alleen voor jou zichtbaar.</div>
   </section>;
 }
-
 
 
 /** What the quizmaster has to say for the slide that is on the beamer right now. Only the host sees it. */
