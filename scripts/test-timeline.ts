@@ -12,7 +12,7 @@ import { encodeDirectOverlay, parseDirectOverlay, presentationMessageText } from
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
 import { resolvePresentationScreenState } from '../src/presenter/presentationState';
 import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerHasRevealedPlace, zuipbekerRanking, zuipbekerRevealSequence } from '../src/lib/zuipbeker';
-import { animationFor, ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasRevealedPlace, ceremonyRevealCountForPreview, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
+import { animationFor, ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasRevealedPlace, ceremonyRevealCountForPreview, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakAnnouncement, parseTiebreakAnnouncement, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
 const pc = (id?: string) => (id ? counts[id] : undefined);
@@ -54,6 +54,8 @@ test('Zuipbeker reveal sequence supports both podium orders and smaller teams', 
   assert.deepEqual(zuipbekerRevealSequence(2, 'winnerFirst'), [1, 2]);
   assert.deepEqual(zuipbekerRevealSequence(2, 'classic'), [2, 1]);
   assert.deepEqual(zuipbekerRevealSequence(1, 'classic'), [1]);
+  assert.deepEqual(zuipbekerRevealSequence(3, 'winnerFirst', 'winnerOnly'), [1]);
+  assert.deepEqual(zuipbekerRevealSequence(0, 'classic', 'winnerOnly'), []);
 });
 test('Zuipbeker privévoorbeeld start pas nadat plaats 3 echt onthuld is', () => {
   assert.equal(zuipbekerHasRevealedPlace(0, 3, 3, 'winnerFirst'), false);
@@ -368,19 +370,20 @@ test('de drie prijsuitreiking-stappen staan los in het draaiboek en bewegen vrij
   // 1. rondes: title + places 3, winner, 2 for 3 teams (4 frames)
   const ceremony: TimelineStep = { id: 'c', kind: 'ceremony', title: 'Prijsuitreiking rondes', ceremonyPrizes: [{ place: 1, prize: 'Beker', animation: 'pop' }] };
   assert.deepEqual(buildFrames([ceremony], pc, 3).map((f) => f.reveal), [0, 1, 2, 3]);
-  // 2. schiftingsvraag: exactly one screen with the tiebreak prize (place -1)
+  // 2. schiftingsvraag: announcement screen followed by the winner card (place -1 prize)
   const tb: TimelineStep = { id: 't', kind: 'tiebreakCeremony', title: 'Prijsuitreiking schiftingsvraag', ceremonyPrizes: [{ place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'confetti' }] };
   const tf = buildFrames([tb], pc, 8);
-  assert.equal(tf.length, 1);
-  assert.deepEqual(tf[0], { stepIndex: 0, page: null });
+  assert.equal(tf.length, 2);
+  assert.deepEqual(tf.map((frame) => frame.reveal), [0, 1]);
   assert.equal(findFrameIndex(tf, 0, 1), 0);
+  assert.equal(findFrameIndex(tf, 0, 2), 1);
   // 3. zuipbeker: title + third + second + winner (4 frames for >= 3 teams)
   const z: TimelineStep = { id: 'z', kind: 'standings', title: 'Prijsuitreiking zuipbeker', zuipbeker: true };
   assert.deepEqual(buildFrames([z], pc, 8).map((f) => f.reveal), [0, 1, 2, 3]);
   // Free order, no placement settings: just the timeline order.
   const order = [z, ceremony, tb];
   const frames = buildFrames(order, pc, 3);
-  assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.reveal ?? '-'}`), ['0:0', '0:1', '0:2', '0:3', '1:0', '1:1', '1:2', '1:3', '2:-']);
+  assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.reveal ?? '-'}`), ['0:0', '0:1', '0:2', '0:3', '1:0', '1:1', '1:2', '1:3', '2:0', '2:1']);
 });
 test('privé Top 2 start pas wanneer plaats 3 verschijnt en blijft daarna actief, ook bij tijdelijke overlay', () => {
   const events = ceremonyEvents(5, { start: 0, order: 'winnerFirst' });
@@ -395,13 +398,20 @@ test('privé Top 2 start pas wanneer plaats 3 verschijnt en blijft daarna actief
   assert.equal(hasRevealedPlace(events, ceremonyRevealCountForPreview(null, true, 2)!, 3), false);
   assert.equal(hasRevealedPlace(events, ceremonyRevealCountForPreview(null, true, 3)!, 3), true);
 });
-test('schiftingsvraag-kaart: beamerbericht herkennen', () => {
+test('schiftingsvraag: eerst aankondiging, daarna winnaar-kaart', () => {
+  assert.equal(encodeTiebreakAnnouncement(), 'schifting:aankondiging');
+  assert.equal(parseTiebreakAnnouncement(encodeTiebreakAnnouncement()), true);
+  assert.equal(parseTiebreakAnnouncement(encodeTiebreakCard()), false);
   assert.equal(encodeTiebreakCard(), 'schifting:kaart');
   assert.equal(parseTiebreakCard(encodeTiebreakCard()), true);
   assert.equal(parseTiebreakCard('schifting:1'), true); // older message
   assert.equal(parseTiebreakCard('schifting:0'), false);
   assert.equal(parseTiebreakCard('podium:2:0:1:w'), false);
   assert.equal(parseTiebreakCard(undefined), false);
+  const frames = buildFrames([{ id: 'tb', kind: 'tiebreakCeremony', title: 'Schiftingsvraag' }], pc);
+  assert.deepEqual(frames.map((frame) => frame.reveal), [0, 1]);
+  assert.equal(findFrameIndex(frames, 0, 1), 0);
+  assert.equal(findFrameIndex(frames, 0, 2), 1);
 });
 test('tiebreak prize is its own prize (-1), not a place in the ceremony', () => {
   const prizes = [{ place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'pop' as const }];
@@ -598,8 +608,8 @@ test('zuipbeker: rangschikking kiest tussen meeste geld en aantal consumpties', 
   };
   // No choice (and older snapshots): most money spent, tie broken by the largest order.
   assert.deepEqual(zuipbekerRanking(teams, { tables }).map((r) => r.name), ['Team A', 'Team C', 'Team B', 'Team D']);
-  // Most consumptions wins; an equal number falls back to more money, then the largest order.
-  assert.deepEqual(zuipbekerRanking(teams, { tables, rankBy: 'drinks' }).map((r) => r.name), ['Team C', 'Team B', 'Team D', 'Team A']);
+  // Most consumptions wins; equal counts are alphabetic, never decided by money.
+  assert.deepEqual(zuipbekerRanking(teams, { tables, rankBy: 'drinks' }).map((r) => r.name), ['Team B', 'Team C', 'Team D', 'Team A']);
   assert.equal(zuipbekerRanking(teams, { tables, rankBy: 'drinks' })[0].drinks, 10);
   // Older tables without stored drink counts rank on 0 instead of crashing.
   const legacy = zuipbekerRanking(teams, { rankBy: 'drinks', tables: { '1': { total: 90, largestOrder: 30, orders: 2 } } });
@@ -621,6 +631,8 @@ test('zuipbeker: enkel de top 3 krijgt onthullingsframes', () => {
   // current_slide_index = reveal + 1 maps back to the right frame.
   assert.equal(findFrameIndex(frames, 0, 1), 0);
   assert.equal(findFrameIndex(frames, 0, 4), 3);
+  const winnerOnly = buildFrames(steps, () => undefined, 10, undefined, 'winnerOnly').filter((f) => f.stepIndex === 0);
+  assert.deepEqual(winnerOnly.map((f) => f.reveal), [0, 1]);
 });
 
 test('zuipbeker: minder dan 3 teams geeft geen lege onthullingen', () => {
@@ -636,6 +648,9 @@ test('zuipbeker: JSON-bericht bewaart onthulling, prijs en berekeningswijze; oud
   assert.equal(parsed?.reveal, 2);
   assert.equal(parsed?.winnerPrize, 'Een beker');
   assert.equal(parsed?.rankBy, 'drinks');
+  assert.equal(parsed?.revealMode, 'top3');
+  const winnerOnlyMessage = parseZuipbeker(encodeZuipbeker({ title: 'Colabeker', rows: [], revealMode: 'winnerOnly' }));
+  assert.equal(winnerOnlyMessage?.revealMode, 'winnerOnly');
   assert.equal(parsed?.rows[0].drinks, 5);
   const legacy = parseZuipbeker('zuipbeker:' + JSON.stringify({ title: 'Zuipbeker', rows: [{ table: 1, name: 'A', total: 10, largestOrder: 4, orders: 2 }] }));
   assert.equal(legacy?.reveal, undefined);
