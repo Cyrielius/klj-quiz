@@ -132,7 +132,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
         </div>;
       })}</div>
       <div className="cer2-stage">
-        {focus === 2 && winnerShown && standings[0] && focusTeam ? <div className="cer2-stage-stack">
+        {focus === 2 && winnerShown && standings[0] && focusTeam ? <div className="cer2-stage-stack cer2-stage-stack-three">
           <div key="stage-winner-retained" className={`cer2-card cer2-card-compact anim-${animationFor(prizes, 1, teamCount)} is-winner`}>
             <small>De winnaar!</small>
             <div className="cer2-bigplace">1</div>
@@ -140,13 +140,20 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
             <div className="cer2-bigpoints">{format(standings[0].points)} <small>pt</small></div>
             {prizeFor(prizes, 1, teamCount).hasPrize && <div className="cer2-prize">{prizeFor(prizes, 1, teamCount).prize}</div>}
           </div>
-          <div key={`stage-${k}`} ref={cardRef} className={`cer2-card cer2-card-compact anim-${anim}`}>
+          <div key="stage-runner-up-retained" className={`cer2-card cer2-card-compact anim-${anim}`}>
             <small>Plaats 2</small>
             <div className="cer2-bigplace">2</div>
             <h2>{focusTeam.name}</h2>
             <div className="cer2-bigpoints">{format(focusTeam.points)} <small>pt</small></div>
             {prize?.hasPrize && <div className="cer2-prize">{prize.prize}</div>}
           </div>
+          {standings[2] && <div key="stage-third-retained" className="cer2-card cer2-card-compact anim-pop">
+            <small>Plaats 3</small>
+            <div className="cer2-bigplace">3</div>
+            <h2>{standings[2].name}</h2>
+            <div className="cer2-bigpoints">{format(standings[2].points)} <small>pt</small></div>
+            {prizeFor(prizes, 3, teamCount).hasPrize && <div className="cer2-prize">{prizeFor(prizes, 3, teamCount).prize}</div>}
+          </div>}
         </div> : focusTeam && <div key={`stage-${k}`} ref={cardRef} className={`cer2-card anim-${anim} ${focus === 1 ? 'is-winner' : ''}`}>
           <small>{caption}</small>
           <div className="cer2-bigplace">{focus}</div>
