@@ -59,7 +59,7 @@ function Effect({ type, light }: { type: PrizeAnimation; light: boolean }) {
  * Prize ceremony. Left: a table that fills up as places are revealed (worst place first).
  * Right: the place that was just revealed, big, with its prize and animation.
  */
-export default function CeremonyScreen({ standings, cfg, k, eventName, format, prizes }: { standings: Row[]; cfg: CeremonyConfig; k: number; eventName: string; format: (n: number) => string; prizes?: Prize[] }) {
+export default function CeremonyScreen({ standings, cfg, k, eventName, format, prizes, podiumIntro = false }: { standings: Row[]; cfg: CeremonyConfig; k: number; eventName: string; format: (n: number) => string; prizes?: Prize[]; podiumIntro?: boolean }) {
   const teamCount = standings.length;
   const events = useMemo(() => ceremonyEvents(teamCount, cfg), [teamCount, cfg.start, cfg.order]);
   const shown = new Set(revealedPlaces(events, k));
@@ -68,7 +68,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
   const n = startPlaceOf(teamCount, cfg);
   const slots = Array.from({ length: n }, (_, i) => i + 1);
   const winnerShown = shown.has(1);
-  const podiumActive = teamCount >= 3 && (k === 0 || shown.has(3));
+  const podiumActive = teamCount >= 3 && (podiumIntro || shown.has(3));
   const focusTeam = focus !== undefined ? standings[focus - 1] : undefined;
   const prize = focus !== undefined ? prizeFor(prizes, focus, teamCount) : null;
   const anim = focus !== undefined ? animationFor(prizes, focus, teamCount) : 'pop';
