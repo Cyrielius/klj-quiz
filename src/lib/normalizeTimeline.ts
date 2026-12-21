@@ -5,7 +5,7 @@ import type { PdfKind, TimelineKind, TimelineStep } from '../types';
 export const TIMELINE_KINDS = new Set<TimelineKind>(['pdf', 'submission', 'black', 'pause', 'standings', 'music', 'ceremony', 'tiebreakCeremony', 'sponsors']);
 const STANDINGS_MODES = new Set(['full', 'order', 'top3', 'hidden']);
 const PRIZE_ANIMATION_IDS = new Set<string>(PRIZE_ANIMATIONS.map((animation) => animation.id));
-const PDF_KINDS = new Set<PdfKind>(['question', 'answer', 'slide']);
+const PDF_KINDS = new Set<PdfKind>(['question', 'answer', 'slide', 'pause', 'submission']);
 /** Older plans used other names for the same rows; map them to the three simple types. */
 const LEGACY_PDF_SEGMENTS: Record<string, PdfKind> = { round: 'question', question: 'question', answers: 'answer', answer: 'answer', slides: 'slide', slide: 'slide', sponsor: 'slide', tiebreakAnswer: 'slide' };
 const SEGMENT_MAP: Record<string, NonNullable<TimelineStep['segment']>> = {

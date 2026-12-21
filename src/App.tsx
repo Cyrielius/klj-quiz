@@ -961,9 +961,7 @@ export default function App() {
     return step.kind === 'submission' ? 'message' : step.kind === 'black' ? 'black' : step.kind === 'pause' ? 'waiting' : step.kind === 'standings' || step.kind === 'ceremony' || step.kind === 'tiebreakCeremony' ? 'standings' : 'slides';
   };
   const sponsorsOnScreen = parseSponsors(bundle.event?.presentation_message) !== null;
-  const zuipbekerOnScreen = parseZuipbeker(bundle.event?.presentation_message) !== null;
   const zuipbekerData = bundle.event?.zuipbeker;
-  const hasZuipbeker = Boolean(zuipbekerData?.orderSessionCode && zuipbekerData?.tables && Object.keys(zuipbekerData.tables).length > 0);
   // An overlay can also stay on screen after the quiz is finished (black, pause, sponsors).
   const overlayActive = frameIndex >= 0 && (presentationMode !== expectedMode(timeline[frames[frameIndex]?.stepIndex]) || sponsorsOnScreen);
   const sponsorStep = timeline.find((st) => st.kind === 'sponsors' && st.assetId);
@@ -1554,6 +1552,8 @@ export default function App() {
     if (tab !== 'live') return;
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
+      // While the pause/hand-in slide chooser is open, the keys belong to that dialog.
+      if (document.querySelector('[data-live-picker]')) return;
       const t = e.target as HTMLElement | null;
       if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable)) return;
       if (t && t.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return; // let a focused button act normally
@@ -1882,7 +1882,7 @@ export default function App() {
           </div>}
           {tab === 'prizes' && <PrizesView bundle={bundle} step={ceremonyStep} teamCount={participantCount} onAdd={() => addPrizeStep('ceremony')} onChange={(ch) => changePrizeStep('ceremony', ch)} onRemove={removeCeremony} />}
           {tab === 'tiebreak' && <TiebreakView bundle={bundle} step={tiebreakCeremonyStep} onAdd={() => addPrizeStep('tiebreakCeremony')} onChange={(ch) => changePrizeStep('tiebreakCeremony', ch)} onGoRounds={() => setTab('rounds')} />}
-          {tab === 'live' && <LiveView bundle={bundle} timeline={timeline} frames={frames} frameIndex={frameIndex} mode={presentationMode} overlayActive={overlayActive} busy={busy} problems={problems} pageCounts={pageCounts} scoreProgress={scoreProgress} drawing={drawing} hasSponsors={Boolean(sponsorStep)} sponsorsOnScreen={sponsorsOnScreen} hasZuipbeker={hasZuipbeker} zuipbekerOnScreen={zuipbekerOnScreen} onShowZuipbeker={() => showZuipbeker(zuipbekerRanking(bundle.teams, zuipbekerData), zuipbekerData?.orderSessionName ? `Zuipbeker · ${zuipbekerData.orderSessionName}` : 'Zuipbeker')} directStandingsMode={directStandingsMode} awake={awake} canStart={isHostRole(role)} onResetQuiz={() => void resetQuiz()}
+          {tab === 'live' && <LiveView bundle={bundle} timeline={timeline} frames={frames} frameIndex={frameIndex} mode={presentationMode} overlayActive={overlayActive} busy={busy} problems={problems} pageCounts={pageCounts} scoreProgress={scoreProgress} drawing={drawing} hasSponsors={Boolean(sponsorStep)} sponsorsOnScreen={sponsorsOnScreen} directStandingsMode={directStandingsMode} awake={awake} canStart={isHostRole(role)} onResetQuiz={() => void resetQuiz()}
             music={{ state: audioPlaybackState, volume: audioVolume, label: audioPlaybackState === 'stopped' ? 'Muziek speelt op deze computer.' : (audioAssets.find((a) => a.id === effectiveAudioId)?.original_name ?? ''), canPlay: Boolean(audioAssets.find((a) => a.id === effectiveAudioId)?.signed_url), audioAssets, selectedAudioId: effectiveAudioId, onSelect: (id) => { stopMusic(); setSelectedAudioId(id); }, onToggle: () => void toggleMusic(), onStop: stopMusic, onVolume: changeVolume }}
             onStart={startQuiz} onNext={goNext} onPrev={goPrev} onJump={jumpTo} onCeremonyAction={ceremonyAction} onOverlay={showOverlay} onBackToQuiz={backToQuiz} onFinish={() => void finishQuiz()} onReopen={reopenQuiz} onNote={saveNote}
             onGo={(t) => (t === 'teams' ? goToTeams('attendance') : setTab(t))} onOpenPresenter={openPresenterSite} onCopyPresenterLink={copyPresenterLink} />}

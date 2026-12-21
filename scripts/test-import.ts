@@ -90,7 +90,7 @@ for (const spec of [
 }
 
 // ---- 3b: break forms in JSON (legacy aliases still work)
-{ const pdfs = [{ id: 'A', name: 'q.pdf', pages: 6 }]; const rounds = [mk(1)];
+{ const pdfs = [{ id: 'A', name: 'q.pdf', pages: 7 }]; const rounds = [mk(1)];
   const base = [{ page: 1, type: 'intro' }, { page: 2, type: 'round_intro', round: 1 }, { page: 3, type: 'question', round: 1, question: 1 }, { page: 4, type: 'question', round: 1, question: 2 }, { page: 5, type: 'answer', round: 1 }, { page: 6, type: 'outro' }];
   const st = (pages: unknown[]) => { const r = parsePagesJson({ pages }, pdfs, 'A', rounds); return { r, steps: buildTimelineFromSegments(r.segments, { ...OPT, ending: 'none' }) }; };
   const a = st([...base.slice(0, 3), { type: 'break' }, ...base.slice(3)]);
@@ -104,8 +104,8 @@ for (const spec of [
   ok(b.steps[idx].message === 'KOFFIEPAUZE', 'beamertekst is standaard de titel in hoofdletters');
   const c = st([...base.slice(0, 2), { type: 'break', title: 'Eerste', message: 'KORTE PAUZE' }, { type: 'break', title: 'Tweede' }, ...base.slice(2)]);
   ok(c.steps.filter((x) => x.kind === 'pause').length === 2 && c.steps.find((x) => x.title === 'Eerste')?.message === 'KORTE PAUZE', 'twee pauzes na elkaar blijven twee aparte pauzes, met eigen beamertekst');
-  const d = st([...base.slice(0, 3), { page: 3, type: 'break', title: 'P' }, ...base.slice(3)]);
-  ok(d.r.errors.length === 0 && d.r.warnings.some((w) => w.includes('genegeerd')) && d.steps.some((x) => x.kind === 'pdf' && (x.endPage ?? 0) >= 3), 'een "page" bij een pauze botst niet met een echte pagina (wordt genegeerd, met melding)');
+  const d = st([...base.slice(0, 3), { page: 7, type: 'break', title: 'Pauze op dia' }, ...base.slice(3)]);
+  ok(d.r.errors.length === 0 && d.steps.some((x) => x.kind === 'pdf' && x.pdfKind === 'pause' && x.page === 7), 'een pauze met "page" is een gewone PDF-dia met eigen pagina: ' + d.r.errors.join('|'));
   ok(st([...base, { type: 'break', after_page: 99 }]).r.errors.some((e) => e.includes('after_page 99')), 'after_page naar onbestaande pagina geeft een fout');
   ok(parsePagesJson({ pages: [{ type: 'break', title: 5 }] }, pdfs, 'A', rounds).errors.length === 1, 'ongeldige titel bij pauze geeft een fout');
   const re = st(JSON.parse(exportPages(a.steps, pdfs, rounds, () => 6)).pages);
@@ -113,6 +113,65 @@ for (const spec of [
   const stored = normalizeTimeline(JSON.parse(JSON.stringify(a.steps))); ok(stored.some((x) => x.kind === 'pause' && x.segment === 'break'), 'pauze overleeft opslaan en herladen');
   const back = segmentsFromTimeline(a.steps, new Map()); ok(back.segments.some((x) => x.type === 'break'), 'de indeling-editor leest de pauze terug');
   const manual = segmentsFromTimeline([{ id: 'm', kind: 'pause', title: 'Pauze' }] as TimelineStep[], new Map()); ok(manual.segments.length === 1 && manual.segments[0].type === 'break', 'handmatig gezette pauzes blijven bij heropbouwen behouden');
+}
+
+// ---- 3c: meerdere pauzes en indienmomenten zijn elk een eigen PPTX-dia
+{ const pdfs = [{ id: 'A', name: 'q.pdf', pages: 12 }]; const rounds = [mk(1)]; const count = (id?: string) => (id ? (id === 'A' ? 12 : undefined) : undefined);
+  const json = {
+    file: 'q.pdf',
+    settings: { submission: false, ending: 'none' },
+    pages: [
+      { page: 1, type: 'dia', title: 'Intro' },
+      { page: 2, type: 'vraag', round: 1, title: 'Ronde 1' },
+      { page: 3, type: 'pauze', title: 'Pauze 1' },
+      { page: 4, type: 'pauze', title: 'Pauze 2' }, // adjacent: still two separate slides, never one block
+      { page: 5, type: 'antwoord', round: 1, title: 'Antwoorden ronde 1' },
+      { page: 6, type: 'indienmoment', title: 'Indienmoment 1' },
+      { page: 7, type: 'indienmoment', title: 'Indienmoment 2' },
+      { page: 8, type: 'pauze', title: 'Pauze 3' },
+      { page: 9, type: 'indienmoment', title: 'Indienmoment 3' },
+      { page: 10, type: 'dia', title: 'Finale' },
+    ],
+  };
+  const r = parsePagesJson(json, pdfs, 'A', rounds);
+  ok(r.errors.length === 0, 'meerdere pauzes en indienmomenten met eigen pagina zijn geldig: ' + r.errors.join('|'));
+  const steps = buildTimelineFromSegments(r.segments, { submissionText: 'NU INDIENEN AUB', ending: 'none' });
+  const pauses = steps.filter((s) => s.kind === 'pdf' && s.pdfKind === 'pause');
+  const subs = steps.filter((s) => s.kind === 'pdf' && s.pdfKind === 'submission');
+  ok(pauses.length === 3, `drie aparte pauzes (nu ${pauses.length})`);
+  ok(subs.length === 3, `drie aparte indienmomenten (nu ${subs.length})`);
+  ok(pauses.map((s) => s.page).join() === '3,4,8' && pauses.map((s) => s.endPage).join() === '3,4,8', 'elke pauze staat op haar eigen pagina: ' + pauses.map((s) => s.page).join());
+  ok(subs.map((s) => s.page).join() === '6,7,9', 'elk indienmoment staat op haar eigen pagina: ' + subs.map((s) => s.page).join());
+  ok(pauses.map((s) => s.title).join('|') === 'Pauze 1|Pauze 2|Pauze 3' && subs.map((s) => s.title).join('|') === 'Indienmoment 1|Indienmoment 2|Indienmoment 3', 'elke dia bewaart haar eigen titel');
+  ok(new Set(steps.map((s) => s.id)).size === steps.length, 'elke stap (en dus elke pauze en elk indienmoment) heeft een unieke id');
+  ok(pauses.concat(subs).every((s) => s.assetId === 'A' && s.kind === 'pdf'), 'pauzes en indienmomenten zijn gewone PDF-dia’s, geen website-schermen');
+  ok(!steps.some((s) => s.kind === 'pause' || s.kind === 'submission'), 'geen enkel website-pauzescherm of -indienmoment gemaakt');
+  // Draaiboek-volgorde: elke pauze/indienmoment staat exact tussen de dia’s waar ze in de lijst stond.
+  ok(steps.map((s) => s.page).join() === '1,2,3,4,5,6,7,8,9,10', 'draaiboek volgt de lijst en wijst naar de juiste pagina: ' + steps.map((s) => s.page).join());
+  // JSON-export bewaart de aparte dia’s en de import bouwt exact hetzelfde draaiboek.
+  const exported = exportPages(steps, pdfs, rounds, count);
+  const ej = JSON.parse(exported);
+  ok(ej.pages.filter((p: { type: string }) => p.type === 'pauze').map((p: { page: number }) => p.page).join() === '3,4,8', 'export bewaart elke pauze als eigen pauze-dia');
+  ok(ej.pages.filter((p: { type: string }) => p.type === 'indienmoment').map((p: { page: number }) => p.page).join() === '6,7,9', 'export bewaart elk indienmoment als eigen indienmoment-dia');
+  const back = parsePagesJson(parseJsonText(exported).value, pdfs, 'A', rounds);
+  const again = buildTimelineFromSegments(back.segments, { submissionText: back.settings.submissionText, ending: back.settings.ending });
+  ok(back.errors.length === 0 && sigPdf(again) === sigPdf(steps), 'export → import bewaart alle pauzes en indienmomenten als aparte dia’s');
+  // Herladen uit de database bewaart ze ook.
+  const stored = normalizeTimeline(JSON.parse(JSON.stringify(steps)));
+  ok(stored.filter((s) => s.pdfKind === 'pause').map((s) => s.page).join() === '3,4,8' && stored.filter((s) => s.pdfKind === 'submission').map((s) => s.page).join() === '6,7,9', 'pauzes en indienmomenten overleven opslaan en herladen');
+  // De indeling-editor leest ze terug als eigen rijen.
+  const segs = segmentsFromTimeline(steps, new Map()).segments;
+  ok(segs.filter((s) => s.type === 'pdfPause').map((s) => s.startPage).join() === '3,4,8' && segs.filter((s) => s.type === 'pdfSubmission').map((s) => s.startPage).join() === '6,7,9', 'indeling leest elke pauze en elk indienmoment als eigen rij');
+  // Twee dia’s op dezelfde pagina is een fout: dan verwijzen ze naar dezelfde dia.
+  const dup = parsePagesJson({ pages: [{ page: 1, type: 'pauze', title: 'Pauze 1' }, { page: 1, type: 'pauze', title: 'Pauze 2' }] }, pdfs, 'A', rounds);
+  ok(dup.errors.some((e) => e.includes('komt dubbel voor')), 'twee pauzes op dezelfde pagina geeft een duidelijke fout');
+  // Een andere stap die de pauze-dia ook toont, wordt gemeld door de controle.
+  const clash = checkTimeline(steps.map((s) => (s.pdfKind === 'pause' && s.page === 4 ? { ...s, page: 3 } : s)), () => null, count);
+  ok(clash.some((p) => p.text.includes('eigen dia')), 'controle meldt een pauze die naar dezelfde dia als een andere stap verwijst');
+  ok(checkTimeline(steps, () => null, count).length === 0, 'correcte indeling heeft geen problemen');
+  // after_page bij een pauze-dia wordt genegeerd met melding (de pagina bepaalt de dia).
+  const ap = parsePagesJson({ pages: [{ page: 1, type: 'pauze', title: 'Pauze', after_page: 5 }] }, pdfs, 'A', rounds);
+  ok(ap.errors.length === 0 && ap.warnings.some((w) => w.includes('after_page')) && buildTimelineFromSegments(ap.segments, { submissionText: '', ending: 'none' })[0].page === 1, 'after_page bij een pauze-dia wordt genegeerd met melding');
 }
 
 // ---- 4: titles

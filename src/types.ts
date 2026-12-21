@@ -5,8 +5,8 @@ export type Tab = 'dashboard' | 'teams' | 'rounds' | 'files' | 'plan' | 'sponsor
 export type EventStatus = 'setup' | 'live' | 'finished';
 export type PresentationMode = 'slides' | 'black' | 'standings' | 'waiting' | 'message';
 export type TimelineKind = 'pdf' | 'submission' | 'black' | 'pause' | 'standings' | 'music' | 'ceremony' | 'tiebreakCeremony' | 'sponsors';
-/** The three kinds of PDF rows: a question, an answer, or a normal slide. */
-export type PdfKind = 'question' | 'answer' | 'slide';
+/** The kinds of PDF rows: a question, an answer, a break slide, a hand-in slide, or a normal slide. */
+export type PdfKind = 'question' | 'answer' | 'slide' | 'pause' | 'submission';
 
 export interface TimelineStep {
   id: string;
@@ -24,7 +24,7 @@ export interface TimelineStep {
   completed?: boolean;
   receivedTeamIds?: string[];
   /** What kind of block this is, used by the planner only. */
-  segment?: 'question' | 'answer' | 'slide' | 'break' | 'black' | 'standings' | 'zuipbeker' | 'submission' | 'ceremony' | 'tiebreakCeremony';
+  segment?: 'question' | 'answer' | 'slide' | 'pause' | 'break' | 'black' | 'standings' | 'zuipbeker' | 'submission' | 'ceremony' | 'tiebreakCeremony';
   /** Legacy: old plans stored the page type from the JSON layout. Kept so older data still loads. */
   pageType?: string;
   /** What the quizmaster has to say, per page (key = page number) or per reveal in a ceremony (key = r0, r1, …); 'step' for steps without pages. Only the host sees this. */

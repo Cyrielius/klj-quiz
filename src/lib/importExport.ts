@@ -134,10 +134,10 @@ export const PAGE_TYPE_HELP: Record<PageType, string> = {
   dia: 'gewone dia (welkom, uitleg, spelregels, …), met optioneel "round"',
   vraag: 'vraag van een ronde, met optioneel "round"',
   antwoord: 'antwoordpagina van een ronde, met optioneel "round"',
-  pauze: 'pauze: GEEN paginanummer nodig. Staat precies waar je ze in de lijst zet (of na pagina N met "after_page")',
+  pauze: 'pauze: met "page" wordt het de pauze-dia uit je PDF/PowerPoint (elke pauze heeft zo haar eigen dia). Zonder "page" wordt het een pauzescherm van de website; zet het dan met "after_page" na een pagina',
   zwart: 'zwart scherm: GEEN paginanummer nodig',
   tussenstand: 'tussenstand: GEEN paginanummer nodig. Zet "mode" op order, top3, hidden of full',
-  indienmoment: 'indienmoment: GEEN paginanummer nodig. Zet de tekst in "message"',
+  indienmoment: 'indienmoment: met "page" wordt het de indienmoment-dia uit je PDF/PowerPoint (elk indienmoment heeft zo haar eigen dia). Zonder "page" wordt het een website-scherm; zet de tekst dan in "message"',
   prijsuitreiking: 'prijsuitreiking van de rondes (plaatsen 1, 2, 3, …): GEEN paginanummer nodig. Optioneel "prijzen" en "start"/"volgorde"',
   schiftingsvraag: 'prijsuitreiking schiftingsvraag: één scherm met wie het dichtst gokte + het juiste antwoord. Optioneel "prijs" en "animatie"',
   zuipbeker: 'prijsuitreiking zuipbeker (top 3): GEEN paginanummer nodig',
@@ -265,7 +265,10 @@ export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string
     if (!isObj(item)) { errors.push(`${label}: dit moet een object zijn met "type" (en "page" voor een dia, vraag of antwoord).`); return; }
     const type = normPageType(item.type);
     if (!type) { errors.push(`${label}: type “${String(item.type)}” is onbekend. Kies uit: ${PAGE_TYPES.join(', ')}.`); return; }
-    if (NO_PAGE_PAGE_TYPES.has(type)) {
+    // A pause or hand-in moment may also be a real slide in the PDF/PowerPoint. Then it has its own page,
+    // its own step and its own place in the plan — exactly like a question or answer row.
+    const pdfBackedScreen = (type === 'pauze' || type === 'indienmoment') && item.page != null;
+    if (NO_PAGE_PAGE_TYPES.has(type) && !pdfBackedScreen) {
       // These screens are not a PDF page: no number needed, nothing is used up, and they can never collide with a real page.
       for (const f of ['title', 'message', 'note', 'text', 'mode'] as const) if (item[f] != null && typeof item[f] !== 'string') { errors.push(`${label} (${type}): "${f}" moet tekst zijn.`); return; }
       let afterPage: number | undefined;
@@ -314,7 +317,7 @@ export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string
       });
       return;
     }
-    if (!PDF_PAGE_TYPES.has(type)) { errors.push(`${label}: type “${String(item.type)}” is onbekend.`); return; }
+    if (!PDF_PAGE_TYPES.has(type) && !pdfBackedScreen) { errors.push(`${label}: type “${String(item.type)}” is onbekend.`); return; }
     const n = asInt(item.page);
     if (n === null || n < 1) { errors.push(`${label}: "page" moet een heel getal van 1 of hoger zijn.`); return; }
     const ref = resolvePdf(pdfs, item.file ?? topFile, defaultId);
@@ -330,6 +333,9 @@ export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string
     if (item.question != null) { const q = asInt(item.question); if (q === null) { errors.push(`Pagina ${n}: "question" moet een getal zijn.`); return; } question = q; }
     if (round !== undefined && !roundByNumber.has(round)) { errors.push(`Pagina ${n}: ronde ${round} bestaat niet. Je hebt ${effectiveRounds.length} ronde(s) (nummer ${effectiveRounds.map((r) => r.round_order).join(', ') || '—'}). Voeg ze toe in "rounds" of bij Rondes.`); return; }
     if (item.note != null && typeof item.note !== 'string') { errors.push(`Pagina ${n}: "note" moet tekst zijn.`); return; }
+    if ((type === 'pauze' || type === 'indienmoment') && (item.after_page != null || item.afterPage != null)) {
+      warnings.push(`${label} (${type}): "after_page" wordt genegeerd; deze dia staat op haar eigen pagina en op haar plaats in de lijst.`);
+    }
     const title = typeof item.title === 'string' && item.title.trim() ? item.title.trim() : undefined;
     pages.push({ asset: ref.id, page: n, type, title, round, question, note: typeof item.note === 'string' ? item.note : typeof item.text === 'string' ? item.text : undefined });
   });
@@ -351,10 +357,14 @@ export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string
   const defaultTitle = (type: PageType, round?: Round) => (
     type === 'vraag' ? round?.name ?? 'Vraag'
       : type === 'antwoord' ? (round ? `Antwoorden ${round.name}` : 'Antwoord')
-        : 'Dia’s'
+        : type === 'pauze' ? 'Pauze'
+          : type === 'indienmoment' ? 'Indienmoment'
+            : 'Dia’s'
   );
   for (const p of pages) {
-    if (NO_PAGE_PAGE_TYPES.has(p.type)) {
+    // A pauze/indienmoment with a real page number is a slide of the PDF, not a website screen.
+    const ownPdfSlide = (p.type === 'pauze' || p.type === 'indienmoment') && p.page >= 1;
+    if (NO_PAGE_PAGE_TYPES.has(p.type) && !ownPdfSlide) {
       const note = p.note?.trim() ? { note: p.note } : {};
       if (p.type === 'pauze') segments.push({ id: newStepId(), type: 'break', title: p.title || 'Pauze', assetId: '', startPage: 0, endPage: 0, ...(p.message || p.title ? { message: p.message ?? p.title!.toUpperCase() } : {}), ...note });
       else if (p.type === 'zwart') segments.push({ id: newStepId(), type: 'black', title: p.title || 'Zwart scherm', assetId: '', startPage: 0, endPage: 0, ...note });
@@ -368,8 +378,10 @@ export function parsePagesJson(value: unknown, pdfs: PdfRef[], defaultId: string
     }
     pageTypes.set(`${p.asset}|${p.page}`, p.type);
     if (p.note !== undefined) notes.push({ assetId: p.asset, page: p.page, text: p.note });
-    const type: Segment['type'] = p.type === 'vraag' ? 'question' : p.type === 'antwoord' ? 'answer' : 'slide';
-    const key = `${type}:${p.round ?? ''}`;
+    const type: Segment['type'] = p.type === 'vraag' ? 'question' : p.type === 'antwoord' ? 'answer' : p.type === 'pauze' ? 'pdfPause' : p.type === 'indienmoment' ? 'pdfSubmission' : 'slide';
+    // A pause slide and a hand-in slide are always their own row: two pauses must never become one block of pages.
+    const ownSlide = type === 'pdfPause' || type === 'pdfSubmission';
+    const key = `${type}:${p.round ?? ''}${ownSlide ? `#${segments.length}` : ''}`;
     const round = p.round !== undefined ? roundByNumber.get(p.round) : undefined;
     const titleAllows = p.title === undefined || p.title === explicit.get(last as Segment);
     if (last && key === lastKey && last.assetId === p.asset && p.page === last.endPage + 1 && titleAllows) {
@@ -415,8 +427,8 @@ export function exportPages(timeline: TimelineStep[], pdfs: PdfRef[], rounds: Ro
   const single = files.size <= 1;
   const name = (id?: string) => pdfs.find((a) => a.id === id)?.name ?? '';
   const rows: Record<string, unknown>[] = [];
-  const pdfKindOf = (s: TimelineStep): 'vraag' | 'antwoord' | 'dia' => {
-    if (s.kind === 'pdf') return s.pdfKind === 'question' ? 'vraag' : s.pdfKind === 'answer' ? 'antwoord' : 'dia';
+  const pdfKindOf = (s: TimelineStep): 'vraag' | 'antwoord' | 'dia' | 'pauze' | 'indienmoment' => {
+    if (s.kind === 'pdf') return s.pdfKind === 'question' ? 'vraag' : s.pdfKind === 'answer' ? 'antwoord' : s.pdfKind === 'pause' ? 'pauze' : s.pdfKind === 'submission' ? 'indienmoment' : 'dia';
     if (s.kind === 'music' && s.segment === 'question') return 'vraag';
     return 'dia';
   };
@@ -490,12 +502,13 @@ export const PAGES_EXAMPLE = JSON.stringify({
     { page: 2, type: 'vraag', round: 1, title: 'Ronde 1: Actualiteit' },
     { page: 3, type: 'vraag', round: 1, title: 'Ronde 1: Actualiteit' },
     { page: 4, type: 'vraag', round: 1, title: 'Ronde 1: Actualiteit' },
-    { type: 'indienmoment', title: 'Indienen ronde 1', message: 'NU INDIENEN AUB' },
-    { page: 5, type: 'dia', title: 'Pauze (dia in PDF)' },
+    { page: 5, type: 'indienmoment', title: 'Indienen ronde 1' },
+    { page: 6, type: 'pauze', title: 'Pauze 1' },
     { type: 'tussenstand', title: 'Tussenstand na ronde 1', mode: 'order' },
-    { page: 6, type: 'antwoord', round: 1, title: 'Antwoorden ronde 1' },
-    { page: 7, type: 'vraag', title: 'Schiftingsvraag' },
-    { page: 8, type: 'antwoord', title: 'Antwoord op de schiftingsvraag' },
+    { page: 7, type: 'antwoord', round: 1, title: 'Antwoorden ronde 1' },
+    { page: 8, type: 'pauze', title: 'Pauze 2' },
+    { page: 9, type: 'vraag', title: 'Schiftingsvraag' },
+    { page: 10, type: 'antwoord', title: 'Antwoord op de schiftingsvraag' },
     { type: 'prijsuitreiking', title: 'Prijsuitreiking rondes' },
     { type: 'schiftingsvraag', title: 'Prijsuitreiking schiftingsvraag', prijs: 'Extra consumptie' },
     { type: 'zuipbeker', title: 'Prijsuitreiking zuipbeker' },

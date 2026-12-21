@@ -100,7 +100,12 @@ export const STEP_LABEL: Record<TimelineKind, string> = {
   ceremony: 'Prijsuitreiking rondes', tiebreakCeremony: 'Prijsuitreiking schiftingsvraag', sponsors: 'Sponsorscherm',
 };
 
-export const pdfKindLabel = (kind?: PdfKind): string => (kind === 'question' ? 'Vraag' : kind === 'answer' ? 'Antwoord' : 'Dia');
+export const pdfKindLabel = (kind?: PdfKind): string =>
+  kind === 'question' ? 'Vraag'
+    : kind === 'answer' ? 'Antwoord'
+      : kind === 'pause' ? 'Pauze'
+        : kind === 'submission' ? 'Indienmoment'
+          : 'Dia';
 /** Human label for one step in lists (a PDF step shows whether it is a question, answer or slide). */
 export const stepLabel = (step: Pick<TimelineStep, 'kind' | 'pdfKind' | 'zuipbeker'>): string => {
   if (step.kind === 'pdf') return pdfKindLabel(step.pdfKind);
@@ -114,7 +119,7 @@ export const isZuipbekerStep = (step: TimelineStep): boolean => step.kind === 's
 let counter = 0;
 export const newStepId = () => `step-${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
-export type SegmentType = 'question' | 'answer' | 'slide' | 'break' | 'black' | 'standings' | 'zuipbeker' | 'submission' | 'ceremony' | 'tiebreakCeremony';
+export type SegmentType = 'question' | 'answer' | 'slide' | 'pdfPause' | 'pdfSubmission' | 'break' | 'black' | 'standings' | 'zuipbeker' | 'submission' | 'ceremony' | 'tiebreakCeremony';
 /** One block of pages in a PDF ("pages 3–12 are a question row") or one screen without pages. */
 export interface Segment {
   id: string;
@@ -140,7 +145,12 @@ export type EndingKind = 'ceremony' | 'standings' | 'none';
 export interface LayoutOptions { submissionText: string; ending: EndingKind }
 
 const pdfKindOfSegment = (type: SegmentType): PdfKind | null =>
-  type === 'question' ? 'question' : type === 'answer' ? 'answer' : type === 'slide' ? 'slide' : null;
+  type === 'question' ? 'question'
+    : type === 'answer' ? 'answer'
+      : type === 'slide' ? 'slide'
+        : type === 'pdfPause' ? 'pause'
+          : type === 'pdfSubmission' ? 'submission'
+            : null;
 
 const noteOf = (seg: Segment) => (seg.note?.trim() ? { notes: { step: seg.note } } : {});
 
@@ -174,7 +184,7 @@ export function buildTimelineFromSegments(segments: Segment[], options: LayoutOp
     if (!pdfKind || !seg.assetId) continue;
     const start = clampPage(seg.startPage);
     const end = Math.max(start, clampPage(seg.endPage, start));
-    const base = { segment: seg.type, pdfKind, ...(seg.roundId ? { roundId: seg.roundId } : {}) };
+    const base = { segment: pdfKind, pdfKind, ...(seg.roundId ? { roundId: seg.roundId } : {}) };
     if (seg.type === 'question' && seg.audioAssetId) {
       steps.push({ id: newStepId(), kind: 'music', title: `${seg.title} · muziek`, ...base, assetId: seg.assetId, page: start, endPage: start, audioAssetId: seg.audioAssetId, autoPlayMusic: true });
       if (end > start) steps.push({ id: newStepId(), kind: 'pdf', title: seg.title, ...base, assetId: seg.assetId, page: start + 1, endPage: end });
@@ -247,9 +257,10 @@ export function segmentsFromTimeline(timeline: TimelineStep[], roundNames: Map<s
     if ((s.kind === 'pdf' || (s.kind === 'music' && s.assetId)) && s.assetId) {
       const start = clampPage(s.page); const end = Math.max(start, clampPage(s.endPage, start));
       const pdfKind: PdfKind = s.pdfKind ?? (s.kind === 'music' ? 'question' : 'slide');
+      const segType: SegmentType = pdfKind === 'pause' ? 'pdfPause' : pdfKind === 'submission' ? 'pdfSubmission' : pdfKind;
       // A music step that plays the first page of a question row is folded back into that row.
       if (s.kind === 'music') {
-        segments.push({ id: newStepId(), type: pdfKind, title: s.title.replace(/ · muziek$/, '') || (pdfKind === 'question' ? 'Vraag' : pdfKind === 'answer' ? 'Antwoord' : 'Dia’s'), assetId: s.assetId, startPage: start, endPage: end, roundId: s.roundId, audioAssetId: s.audioAssetId, submission: false, standings: false });
+        segments.push({ id: newStepId(), type: segType, title: s.title.replace(/ · muziek$/, '') || (pdfKind === 'question' ? 'Vraag' : pdfKind === 'answer' ? 'Antwoord' : pdfKind === 'pause' ? 'Pauze' : pdfKind === 'submission' ? 'Indienmoment' : 'Dia’s'), assetId: s.assetId, startPage: start, endPage: end, roundId: s.roundId, audioAssetId: s.audioAssetId, submission: false, standings: false });
         continue;
       }
       if (last && last.audioAssetId && last.assetId === s.assetId && last.endPage === last.startPage && start === last.startPage + 1 && last.roundId === s.roundId) {
@@ -257,8 +268,8 @@ export function segmentsFromTimeline(timeline: TimelineStep[], roundNames: Map<s
         continue;
       }
       const roundName = s.roundId ? roundNames.get(s.roundId) : undefined;
-      const fallbackTitle = pdfKind === 'question' ? roundName ?? 'Vraag' : pdfKind === 'answer' ? (roundName ? `Antwoorden ${roundName}` : 'Antwoord') : 'Dia’s';
-      segments.push({ id: newStepId(), type: pdfKind, title: s.title || fallbackTitle, assetId: s.assetId, startPage: start, endPage: end, roundId: s.roundId, submission: false, standings: false });
+      const fallbackTitle = pdfKind === 'question' ? roundName ?? 'Vraag' : pdfKind === 'answer' ? (roundName ? `Antwoorden ${roundName}` : 'Antwoord') : pdfKind === 'pause' ? 'Pauze' : pdfKind === 'submission' ? (roundName ? `Indienen ${roundName}` : 'Indienmoment') : 'Dia’s';
+      segments.push({ id: newStepId(), type: segType, title: s.title || fallbackTitle, assetId: s.assetId, startPage: start, endPage: end, roundId: s.roundId, submission: false, standings: false });
     }
   }
   const lastStep = [...timeline].reverse().find((s) => s.kind !== 'sponsors');
@@ -324,6 +335,29 @@ export function checkTimeline(
         checkPdfRange(step, stepIndex, `“${step.title}”`);
       }
     }
+  });
+  // Every pause and every hand-in moment must be its own slide: if another step shows the same page,
+  // then two pauses (or a pause and a chapter) point at the same slide. Report it on the pause step.
+  const slideUsers = new Map<string, number[]>();
+  timeline.forEach((step, stepIndex) => {
+    if (step.kind === 'sponsors' || !step.assetId || !stepPageRange(step, pageCount)) return;
+    const range = stepPageRange(step, pageCount)!;
+    for (let p = range.start; p <= range.end; p++) {
+      const key = `${step.assetId}|${p}`;
+      const users = slideUsers.get(key);
+      if (users) users.push(stepIndex); else slideUsers.set(key, [stepIndex]);
+    }
+  });
+  timeline.forEach((step, stepIndex) => {
+    if (step.kind !== 'pdf' || (step.pdfKind !== 'pause' && step.pdfKind !== 'submission') || !step.assetId) return;
+    const range = stepPageRange(step, pageCount);
+    if (!range) return;
+    const shared: number[] = [];
+    for (let p = range.start; p <= range.end; p++) {
+      const users = slideUsers.get(`${step.assetId}|${p}`) ?? [];
+      if (users.some((u) => u !== stepIndex)) shared.push(p);
+    }
+    if (shared.length) problems.push({ stepIndex, text: `“${step.title}”: pagina ${shared.join(', ')} wordt ook al door een andere stap getoond. Elke pauze en elk indienmoment heeft een eigen dia nodig.` });
   });
   return problems;
 }
