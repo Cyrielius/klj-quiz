@@ -120,7 +120,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
     <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{k === 0 ? 'Prijsuitreiking' : 'De uitslag'}</h1></div>
     {k === 0 && <div className="ceremony-intro"><div className="ceremony-trophy"><Trophy size={42} strokeWidth={1.8} /></div><p>En de winnaars zijn…</p></div>}
     {k > 0 && (podiumActive ? <div className="cer2-podium" aria-label="Podium">
-      {[3, 2, 1].map((place) => {
+      {[2, 1, 3].map((place) => {
         const row = standings[place - 1];
         if (!row) return null;
         const visible = shown.has(place);
