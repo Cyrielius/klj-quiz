@@ -275,7 +275,10 @@ export default function App() {
 
   const livePageRaw = Math.max(1, Math.floor(Number(bundle?.event.current_slide_index) || 1));
   const livePage = sponsorCfg ? sponsorPage(sponsorCfg, sponsorTick) : livePageRaw;
-  const { strokes: drawStrokes, testing: beamerTesting } = useBeamerViewer(bundle?.event.id, (bundle?.event.presentation_mode ?? 'slides') === 'slides' && !parseSponsors(bundle?.event.presentation_message) && selectedAsset ? frameKey(selectedAsset.id, bundle?.event.current_slide_index) : '');
+  const { strokes: drawStrokes, testing: beamerTesting, sendSponsorPage } = useBeamerViewer(bundle?.event.id, (bundle?.event.presentation_mode ?? 'slides') === 'slides' && !parseSponsors(bundle?.event.presentation_message) && selectedAsset ? frameKey(selectedAsset.id, bundle?.event.current_slide_index) : '');
+  useEffect(() => {
+    if (sponsorCfg) sendSponsorPage(livePage);
+  }, [sponsorCfg?.seconds, sponsorCfg?.start, sponsorCfg?.end, livePage, sendSponsorPage]);
   const liveIndex = currentRound ? orderedRounds.findIndex((round) => round.id === currentRound.id) + 1 : 0;
   const standings = useMemo(() => {
     if (!bundle) return [];
