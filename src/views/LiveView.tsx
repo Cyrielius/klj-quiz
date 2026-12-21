@@ -3,7 +3,7 @@ import type { Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
 import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
 import { parseDirectOverlay } from '../lib/direct';
-import { encodeZuipbeker, parseZuipbeker, zuipbekerRankBy, zuipbekerRanking, zuipbekerRevealSequence } from '../lib/zuipbeker';
+import { encodeZuipbeker, parseZuipbeker, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
 import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
@@ -376,16 +376,10 @@ function NextPreview({ bundle, timeline, frame }: { bundle: Bundle; timeline: Ti
   const currentStep = timeline[Number(event.current_timeline_step ?? -1)];
   const currentCeremony = event.presentation_mode === 'standings' && currentStep?.kind === 'ceremony'
     ? parseCeremony(event.presentation_message) : null;
-  const currentZuipbeker = event.presentation_mode === 'standings' && currentStep?.kind === 'standings' && currentStep.zuipbeker
-    ? parseZuipbeker(event.presentation_message) : null;
   const showPrivateTopTwo = currentCeremony
     ? hasRevealedPlace(ceremonyEvents(rows.length, currentCeremony.cfg), currentCeremony.k, 3)
-    : currentZuipbeker
-      ? hasRevealedPlace(zuipbekerRevealSequence(currentZuipbeker.rows.length, currentZuipbeker.revealOrder ?? 'winnerFirst').map((place) => [place]), currentZuipbeker.reveal ?? 0, 3)
-      : false;
-  const topTwo = currentZuipbeker
-    ? currentZuipbeker.rows.slice(0, 2).map((row, i) => ({ name: row.name, winner: i === 0 }))
-    : rows.slice(0, 2).map((row, i) => ({ name: row.team.name, winner: i === 0 }));
+    : false;
+  const topTwo = rows.slice(0, 2).map((row, i) => ({ name: row.team.name, winner: i === 0 }));
 
   let nextEvent: Parameters<typeof PresentationStage>[0]['event'];
   let nextAsset: (typeof bundle.assets)[number] | null = null;
