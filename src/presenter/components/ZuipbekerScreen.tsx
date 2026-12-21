@@ -10,7 +10,7 @@ interface Row { table: number; name: string; total: number; largestOrder: number
  * title screen → third place → second place → winner. Places 4, 5, … are never shown.
  * The winner gets the same confetti and fireworks as the quiz ceremony.
  */
-export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPrize, rankBy = 'money', revealOrder = 'winnerFirst' }: {
+export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPrize, rankBy = 'money', revealOrder = 'winnerFirst', revealMode = 'top3' }: {
   title: string;
   rows: Row[];
   format: (n: number) => string;
@@ -18,12 +18,13 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
   winnerPrize?: string;
   rankBy?: 'money' | 'drinks';
   revealOrder?: 'winnerFirst' | 'classic';
+  revealMode?: 'top3' | 'winnerOnly';
 }) {
-  const top = rows.slice(0, 3);
+  const top = rows.slice(0, revealMode === 'winnerOnly' ? 1 : 3);
   const metric = (row: Row) => rankBy === 'drinks' ? row.drinks : row.total;
   const total = top.length;
   // Older saves have no reveal index: show the finished top 3 instead of pretending it is a live reveal.
-  const sequence = useMemo(() => zuipbekerRevealSequence(total, revealOrder), [total, revealOrder]);
+  const sequence = useMemo(() => zuipbekerRevealSequence(total, revealOrder, revealMode), [total, revealOrder, revealMode]);
   const k = typeof reveal === 'number' ? Math.max(0, Math.min(sequence.length, Math.floor(reveal))) : sequence.length;
   const shown = useMemo(() => new Set(sequence.slice(0, k)), [sequence, k]);
   // The place that was just revealed gets the big card.
@@ -55,7 +56,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
     {total === 0
       ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>Nog geen bestellingen geteld.</p></div>
       : k === 0
-        ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>En de top 3 van de zuipbeker is…</p></div>
+        ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>{revealMode === 'winnerOnly' ? 'En de winnaar van de Colabeker is…' : 'En de top 3 van de Colabeker is…'}</p></div>
         : <div className="cer2-body">
           <div className="cer2-table" style={{ gap: '0.9vh' }}>{Array.from({ length: total }, (_, i) => i + 1).map((place) => {
             const row = top[place - 1];
@@ -67,7 +68,22 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
             </div>;
           })}</div>
           <div className="cer2-stage">
-            {fresh !== null && <div key={`zb-stage-${k}`} ref={cardRef} className={`cer2-card anim-pop ${fresh === 1 ? 'is-winner' : ''}`}>
+            {fresh === 2 && winnerShown && top[0] && <div className="cer2-stage-stack">
+              <div key="zb-winner-retained" className="cer2-card cer2-card-compact anim-pop is-winner">
+                <small>De winnaar!</small>
+                <div className="cer2-bigplace">1</div>
+                <h2>{top[0].name}</h2>
+                <div className="cer2-bigpoints">{format(metric(top[0]))}</div>
+                {winnerPrize?.trim() && <div className="cer2-prize">{winnerPrize}</div>}
+              </div>
+              <div key={`zb-stage-${k}`} ref={cardRef} className="cer2-card cer2-card-compact anim-pop">
+                <small>Plaats 2</small>
+                <div className="cer2-bigplace">2</div>
+                <h2>{top[1].name}</h2>
+                <div className="cer2-bigpoints">{format(metric(top[1]))}</div>
+              </div>
+            </div>}
+            {fresh !== null && !(fresh === 2 && winnerShown) && <div key={`zb-stage-${k}`} ref={cardRef} className={`cer2-card anim-pop ${fresh === 1 ? 'is-winner' : ''}`}>
               <small>{caption}</small>
               <div className="cer2-bigplace">{fresh}</div>
               <h2>{top[fresh - 1].name}</h2>
