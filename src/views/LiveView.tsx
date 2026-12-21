@@ -4,7 +4,7 @@ import type { Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
 import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
 import { parseDirectOverlay, presentationMessageText } from '../lib/direct';
-import { parseZuipbeker } from '../lib/zuipbeker';
+import { parseZuipbeker, zuipbekerRanking } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
 import { ceremonyConfigOf, ceremonyEvents, parseCeremony, parseTiebreakCard, placeWord, prizeFor } from '../lib/ceremony';
 import type { Prize } from '../lib/ceremony';
@@ -83,6 +83,12 @@ export function LiveView(p: LiveProps) {
   const submissionSteps = timeline.flatMap((s, i) => (isSubmissionStep(s) ? [{ step: s, index: i }] : []));
   const directOverlay = parseDirectOverlay(event.presentation_message);
   const zuipbekerMessage = parseZuipbeker(event.presentation_message);
+  const activeFinalistsStep = step?.kind === 'ceremony' ? step : nextStep?.kind === 'ceremony' ? nextStep : undefined;
+  const activeZuipbekerStep = step?.kind === 'standings' && step.zuipbeker ? step : nextStep?.kind === 'standings' && nextStep.zuipbeker ? nextStep : undefined;
+  const ceremonyFinalists = activeFinalistsStep ? standing.slice(0, 2) : [];
+  const zuipbekerFinalists = activeZuipbekerStep
+    ? (zuipbekerMessage?.rows ?? zuipbekerRanking(bundle.teams.filter((t) => event.attendance_confirmed !== true || t.is_present === true), event.zuipbeker)).slice(0, 2)
+    : [];
   const directStep = directOverlay?.stepId ? timeline.find((s) => s.id === directOverlay.stepId) : undefined;
   const directLabel = directOverlay ? (directStep?.title ?? (directOverlay.kind === 'pause' ? 'Pauzescherm' : 'Indienmoment')) : '';
   const showingPause = !finished && started && !p.overlayActive && Boolean(step && isPauseStep(step));
@@ -181,6 +187,12 @@ export function LiveView(p: LiveProps) {
         </section>}
 
         <NextPreview bundle={bundle} timeline={timeline} frame={nextF ?? (started ? null : frames[0] ?? null)} started={started} />
+
+        {(ceremonyFinalists.length === 2 || zuipbekerFinalists.length === 2) && <section className="panel live-finalists" aria-label="Privéoverzicht finalisten">
+          <div className="panel-heading"><div><h2><Trophy size={18} /> Finalisten</h2></div><span className="subtle-label">Alleen host &amp; bediening</span></div>
+          <p className="subtle-label">Deze namen zijn privé en verschijnen niet op de beamer.</p>
+          <ol>{(ceremonyFinalists.length === 2 ? ceremonyFinalists.map((row) => row.team.name) : zuipbekerFinalists.map((row) => row.name)).map((name, i) => <li key={`${i}-${name}`}><b>{i + 1}.</b> {name}</li>)}</ol>
+        </section>}
 
 
         <section className="panel live-direct">
