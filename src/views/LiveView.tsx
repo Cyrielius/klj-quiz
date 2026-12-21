@@ -86,7 +86,7 @@ export function LiveView(p: LiveProps) {
   const activeFinalistsStep = step?.kind === 'ceremony' ? step : nextStep?.kind === 'ceremony' ? nextStep : undefined;
   const activeZuipbekerStep = step?.kind === 'standings' && step.zuipbeker ? step : nextStep?.kind === 'standings' && nextStep.zuipbeker ? nextStep : undefined;
   const ceremonyFinalists = activeFinalistsStep ? standing.slice(0, 2) : [];
-  const zuipbekerFinalists = activeZuipbekerStep
+  const zuipbekerFinalists = activeZuipbekerStep && event.zuipbeker && Object.keys(event.zuipbeker.tables ?? {}).length > 0
     ? ((step?.kind === 'standings' && step.zuipbeker ? zuipbekerMessage?.rows : undefined)
       ?? zuipbekerRanking(bundle.teams.filter((t) => event.attendance_confirmed !== true || t.is_present === true), event.zuipbeker)).slice(0, 2)
     : [];
