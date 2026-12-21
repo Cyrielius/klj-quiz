@@ -140,7 +140,7 @@ export function zuipbekerRanking(teams: Team[], data: ZuipbekerData | null | und
   return rows.sort((a, b) => rankBy === 'drinks'
     // When consumption count is selected, money must not affect the result,
     // including ties. Equal counts are kept in a stable, readable name order.
-    ? b.drinks - a.drinks || a.name.localeCompare(b.name, 'nl')
+    ? (b.drinks ?? 0) - (a.drinks ?? 0) || a.name.localeCompare(b.name, 'nl')
     : b.total - a.total || b.largestOrder - a.largestOrder || a.name.localeCompare(b.name, 'nl'));
 }
 
