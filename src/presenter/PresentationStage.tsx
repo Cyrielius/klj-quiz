@@ -3,8 +3,8 @@ import type { ReactNode } from 'react';
 import { LoaderCircle, MonitorPlay, WifiOff } from 'lucide-react';
 import { resolvePresentationScreenState } from './presentationState';
 import PdfViewer from './components/PdfViewer';
-import CeremonyScreen, { TiebreakCardScreen } from './components/CeremonyScreen';
-import { parseCeremony, parseTiebreakCard, type Prize } from './lib/ceremony';
+import CeremonyScreen, { TiebreakAnnouncementScreen, TiebreakCardScreen } from './components/CeremonyScreen';
+import { parseCeremony, parseTiebreakAnnouncement, parseTiebreakCard, type Prize } from './lib/ceremony';
 import { parseSponsors, parseStandings, sponsorPage } from '../lib/sponsors';
 import { presentationMessageText } from '../lib/direct';
 import StandingsScreen from './components/StandingsScreen';
@@ -95,6 +95,8 @@ export default function PresentationStage({
   const ceremony = event.status !== 'finished' && presentationMode === 'standings'
     ? parseCeremony(event.presentation_message)
     : null;
+  const showTiebreakAnnouncement = event.status !== 'finished' && presentationMode === 'standings' &&
+    !ceremony && !zuipbeker && parseTiebreakAnnouncement(event.presentation_message);
   const showTiebreakCard = event.status !== 'finished' && presentationMode === 'standings' &&
     !ceremony && !zuipbeker && parseTiebreakCard(event.presentation_message);
   const ceremonyPrizes = event.quiz_timeline?.[Number(event.current_timeline_step ?? -1)]?.ceremonyPrizes;
@@ -120,7 +122,10 @@ export default function PresentationStage({
       reveal={zuipbeker.reveal}
       winnerPrize={zuipbeker.winnerPrize}
       revealOrder={zuipbeker.revealOrder ?? 'winnerFirst'}
+      revealMode={zuipbeker.revealMode ?? 'top3'}
     />;
+  } else if (showTiebreakAnnouncement) {
+    content = <TiebreakAnnouncementScreen eventName={event.name} />;
   } else if (showTiebreakCard) {
     content = <TiebreakCardScreen
       eventName={event.name}
