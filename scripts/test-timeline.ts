@@ -356,7 +356,7 @@ test('de drie prijsuitreiking-stappen staan los in het draaiboek en bewegen vrij
   const frames = buildFrames(order, pc, 3);
   assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.reveal ?? '-'}`), ['0:0', '0:1', '0:2', '0:3', '1:0', '1:1', '1:2', '1:3', '2:-']);
 });
-test('privé Top 2 start pas vóór plaats 3 en blijft daarna actief, ook bij tijdelijke overlay', () => {
+test('privé Top 2 start pas wanneer plaats 3 verschijnt en blijft daarna actief, ook bij tijdelijke overlay', () => {
   const events = ceremonyEvents(5, { start: 0, order: 'winnerFirst' });
   assert.equal(hasRevealedPlace(events, 2, 3), false); // plaats 5 en 4 zijn getoond
   assert.equal(hasRevealedPlace(events, 3, 3), true);  // plaats 3 is net getoond
