@@ -52,6 +52,8 @@ export interface LiveProps {
 }
 
 const teamAt = (rows: ReturnType<typeof computeStandings>, place: number) => rows[place - 1];
+const presentationAssetCacheKey = (asset: Bundle['assets'][number] | null) =>
+  asset ? `${asset.id}|${asset.storage_path ?? ''}|${asset.created_at ?? ''}` : '';
 const MODE_TEXT: Record<PresentationMode, string> = { slides: 'Dia’s', black: 'Zwart scherm', standings: 'Tussenstand', waiting: 'Pauze', message: 'Indienmelding' };
 
 export function LiveView(p: LiveProps) {
@@ -187,7 +189,7 @@ export function LiveView(p: LiveProps) {
           <SpeakerNote frame={noteFrame} started={started} timeline={timeline} onSave={p.onNote} />
         </section>}
 
-        <NextPreview bundle={bundle} timeline={timeline} frame={nextPreviewFrame} currentFrame={frame} overlayActive={p.overlayActive} />
+        <NextPreview bundle={bundle} timeline={timeline} frame={nextPreviewFrame} currentFrame={frame} overlayActive={p.overlayActive} started={started} />
 
         {(ceremonyFinalists.length === 2 || zuipbekerFinalists.length === 2) && <section className="panel live-finalists" aria-label="Privéoverzicht finalisten">
           <div className="panel-heading"><div><h2><Trophy size={18} /> Finalisten</h2></div><span className="subtle-label">Alleen host &amp; bediening</span></div>
@@ -331,7 +333,7 @@ export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }
   drawing: LiveProps['drawing'];
 }) {
   const event = bundle.event!;
-  const asset = bundle.assets.find((a) => a.id === event.current_asset_id) ?? null;
+  const asset = bundle.assets.find((a) => a.id === event.current_asset_id && /\.(pdf|pptx?)$/i.test(a.original_name)) ?? null;
   const mirrorEvent = {
     ...event,
     status: started || event.status === 'finished' ? event.status : 'setup',
@@ -344,7 +346,7 @@ export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }
       rounds={bundle.rounds}
       selectedAsset={asset}
       standings={standing}
-      pdfCacheKey={asset?.id ?? ''}
+      pdfCacheKey={presentationAssetCacheKey(asset)}
       sponsorPageOverride={parseSponsors(mirrorEvent.presentation_message) ? drawing.sponsorPage ?? undefined : undefined}
       pdfOverlay={<AnnotationLayer strokes={drawing.strokes} interactive={drawing.enabled} color={drawing.color} width={drawing.width} onBegin={drawing.begin} onExtend={drawing.extend} onEnd={drawing.end} />}
     />
@@ -370,7 +372,7 @@ function DrawToolbar({ d, canDraw }: { d: LiveProps['drawing']; canDraw: boolean
 }
 
 /** Exact rendering of the next audience screen, except for the private Top 2 during the final ceremony reveals. */
-function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null; currentFrame: Frame | null; overlayActive: boolean }) {
+function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, started }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null; currentFrame: Frame | null; overlayActive: boolean; started: boolean }) {
   const event = bundle.event!;
   const rows = computeStandings(bundle);
   const step = frame ? timeline[frame.stepIndex] : undefined;
@@ -392,7 +394,11 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive }: {
   let nextAsset: (typeof bundle.assets)[number] | null = null;
   let nextPage = Math.max(1, Number(frame?.page ?? 1));
   if (!frame || !step) {
-    nextEvent = { ...event, status: 'finished', presentation_mode: 'standings', presentation_message: '' };
+    // At the end of a started quiz, the next action is the final ranking.
+    // With no timeline yet, the next screen is still the ordinary waiting screen.
+    nextEvent = started || event.status === 'finished'
+      ? { ...event, status: 'finished', presentation_mode: 'standings', presentation_message: '' }
+      : { ...event, status: 'setup', presentation_mode: 'waiting', presentation_message: '' };
   } else {
     let presentation_mode: PresentationMode = 'slides';
     let presentation_message = '';
@@ -440,7 +446,7 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive }: {
     }
 
     const assetId = step.assetId ?? (step.kind === 'music' ? event.current_asset_id : undefined);
-    nextAsset = assetId ? bundle.assets.find((a) => a.id === assetId) ?? null : null;
+    nextAsset = assetId ? bundle.assets.find((a) => a.id === assetId && /\.(pdf|pptx?)$/i.test(a.original_name)) ?? null : null;
     nextEvent = {
       ...event,
       status: 'live',
@@ -462,12 +468,12 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive }: {
         rounds={bundle.rounds}
         selectedAsset={nextAsset}
         standings={rows}
-        pdfCacheKey={nextAsset?.id ?? ''}
+        pdfCacheKey={presentationAssetCacheKey(nextAsset)}
         sponsorPageOverride={nextPage}
       />;
 
   return <section className="panel live-next-preview">
-    <div className="panel-heading"><div><h2>{step ? step.title + (frame?.page != null ? ' · pagina ' + frame.page : '') + (frame?.reveal ? ' · stap ' + frame.reveal : '') : 'Einde van de quiz'}</h2></div></div>
+    <div className="panel-heading"><div><h2>{step ? step.title + (frame?.page != null ? ' · pagina ' + frame.page : '') + (frame?.reveal ? ' · stap ' + frame.reveal : '') : started || event.status === 'finished' ? 'Einde van de quiz' : 'Nog geen volgende stap'}</h2></div></div>
     <div className="beamer-mirror" aria-label={showPrivateTopTwo ? 'Privévoorbeeld Top 2' : 'Volgende beamerscherm'}>
       <div className="beamer-mirror-inner">{body}</div>
     </div>
