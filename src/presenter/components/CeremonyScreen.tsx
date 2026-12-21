@@ -117,6 +117,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
   return <section className={`ceremony cer2 ${winnerShown ? 'ceremony-final' : ''}`}>
     <div className="ceremony-glow" />
     {!podiumActive && focus !== undefined && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
+    {podiumActive && fresh.includes(1) && <><Confetti key={`podium-winner-confetti-${k}`} /><Fireworks key={`podium-winner-fireworks-${k}`} /></>}
     <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{k === 0 ? 'Prijsuitreiking' : 'De uitslag'}</h1></div>
     {podiumActive ? <div className="cer2-podium" aria-label="Podium">
       {[2, 1, 3].map((place) => {
@@ -128,7 +129,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
         return <div key={`podium-slot-${place}`} className={`cer2-podium-slot place-${place}`}>
           <div key={`podium-card-${place}`} className={`cer2-card cer2-podium-card ${visible ? 'is-visible' : 'is-hidden'} ${isNew ? 'is-new' : ''} ${place === 1 && visible ? 'is-winner' : ''} anim-${visible ? animationFor(prizes, place, teamCount) : 'pop'}`}>
             {visible ? <>
-              {isNew && <Effect key={`podium-effect-${place}-${k}`} type={p.hasPrize ? animationFor(prizes, place, teamCount) : 'pop'} light={!p.hasPrize} />}
+              {isNew && place !== 1 && <Effect key={`podium-effect-${place}-${k}`} type={p.hasPrize ? animationFor(prizes, place, teamCount) : 'pop'} light={!p.hasPrize} />}
               <small>{place === 1 ? 'De winnaar!' : `Plaats ${place}`}</small>
               <div className="cer2-bigplace">{place}</div>
               <h2>{row.name}</h2>
