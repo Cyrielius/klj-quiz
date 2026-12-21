@@ -57,3 +57,16 @@
 .presentation-stage .cer2-podium-slot.place-1 .cer2-podium-base{background:var(--klj-ink)}
 .presentation-stage .cer2-podium-card.is-new{animation:stage-cer-in .8s cubic-bezier(.2,1.3,.4,1) both,stage-cer-flash 1.4s ease-out both}
 .presentation-stage .cer2-podium-table{display:block;font-size:.45em;letter-spacing:0;margin-top:.25em;color:var(--klj-red);font-weight:800}
+
+/* Podium reveals: keep previously revealed places completely still; animate only the new card. */
+.presentation-stage .cer2-podium-card{position:relative}
+.presentation-stage .cer2-podium-card.is-new{animation:stage-cer-in .78s cubic-bezier(.16,1.35,.35,1) both,stage-cer-flash 1.1s ease-out both}
+.presentation-stage .cer2-podium-slot.place-2 .cer2-podium-card.is-new{animation:stage-cer-in .72s cubic-bezier(.16,1.35,.35,1) both,stage-cer-flash 1.1s ease-out both}
+.presentation-stage .cer2-podium-slot.place-3 .cer2-podium-card.is-new{animation:stage-cer-in .72s cubic-bezier(.16,1.35,.35,1) both,stage-cer-flash 1.1s ease-out both}
+.presentation-stage .cer2-podium-slot.place-1 .cer2-podium-card.is-new{animation:stage-winner-reveal 1.35s cubic-bezier(.12,1.2,.25,1) both,stage-winner-glow 2.2s ease-out both;z-index:3}
+@keyframes stage-winner-reveal{0%{opacity:0;transform:translateY(7cqh) scale(.72);filter:brightness(2.2) blur(1.2cqh)}48%{opacity:1;transform:translateY(-1.2cqh) scale(1.08);filter:brightness(1.5)}75%{transform:translateY(.3cqh) scale(.99)}100%{opacity:1;transform:translateY(0) scale(1);filter:none}}
+@keyframes stage-winner-glow{0%{box-shadow:0 0 0 .28cqh #ffffff55,0 0 0 0 rgba(255,230,110,0)}35%{box-shadow:0 0 0 .5cqh #ffe66e,0 0 7cqh 2cqh rgba(255,230,110,.9)}100%{box-shadow:0 0 0 .28cqh #ffffff55,0 0 3cqh .3cqh rgba(255,230,110,.2)}}
+/* The tiebreak announcement is typography-led, not a large white card. */
+.presentation-stage .ceremony-tiebreak-announcement .cer2-tiebreak-announcement{background:transparent!important;box-shadow:none!important;border:0!important;color:#fff!important;padding:2cqh 3cqw}
+.presentation-stage .ceremony-tiebreak-announcement .cer2-tiebreak-announcement h2{color:#fff!important;text-shadow:0 1cqh 3cqh #8b000055}
+.presentation-stage .ceremony-tiebreak-announcement .cer2-tiebreak-mark{color:#fff!important;opacity:.9}
