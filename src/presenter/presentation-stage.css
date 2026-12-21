@@ -38,7 +38,7 @@
 .presentation-stage .cer2-stage-stack-three .cer2-card-compact>small{font-size:clamp(.85cqh,1cqw,1.3cqh);letter-spacing:.16em}
 .presentation-stage .cer2-stage-stack-three .cer2-card-compact .cer2-prize{font-size:clamp(.9cqh,1.2cqw,1.5cqh);margin-top:0}
 
-/* Shared horizontal podium for the three top places. Left-to-right: 3rd, 2nd, 1st. */
+/* Shared horizontal podium for the three top places. Left-to-right: 2nd, 1st, 3rd. */
 .presentation-stage .cer2-podium{flex:1;min-height:0;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:clamp(1cqh,2.2cqw,3cqh);padding:1cqh 3cqw 2.2cqh}
 .presentation-stage .cer2-podium-slot{height:100%;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch}
 .presentation-stage .cer2-podium-card{width:100%;max-width:none;max-height:none;min-height:12cqh;height:var(--podium-height);flex:0 0 auto;padding:1.6cqh 1.4cqw;gap:.8cqh;justify-content:center;text-align:center;background:#fff!important;color:var(--klj-ink);border:0!important;border-radius:0!important;box-shadow:0 0 0 .28cqh #ffffff55;overflow:hidden}
@@ -77,4 +77,4 @@
 .presentation-stage .klj-final .klj-row.is-first .klj-badge{font-size:3.2em;min-width:1.55em;height:1.55em}
 .presentation-stage .klj-final .klj-row.is-first .klj-name{flex:none;white-space:normal;overflow:visible;text-overflow:clip;font-size:1.45em;line-height:1.05}
 .presentation-stage .klj-final .klj-row.is-first .klj-pts{font-size:1.25em}
-@container projector (max-width:700px){.presentation-stage .klj-final .klj-list{grid-template-columns:repeat(2,minmax(0,1fr))}.presentation-stage .klj-final .klj-row.is-first{grid-column:2;grid-row:1 / span var(--rows);font-size:min(calc(66cqh / var(--rows)),5cqw)}}
+@container projector (max-width:700px){.presentation-stage .klj-final .klj-row.is-first{font-size:min(calc(66cqh / var(--rows)),5cqw)}}
