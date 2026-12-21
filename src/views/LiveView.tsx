@@ -1,17 +1,15 @@
-import type { ReactNode } from 'react';
 import { Eraser, Pencil, Presentation, RotateCcw, Undo2, AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, FileText, ListChecks, LockKeyhole, MonitorPlay, Pause, RefreshCw, Trophy, Users, X } from 'lucide-react';
 import type { Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
 import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
-import { parseDirectOverlay, presentationMessageText } from '../lib/direct';
+import { parseDirectOverlay } from '../lib/direct';
 import { encodeZuipbeker, parseZuipbeker, zuipbekerRankBy, zuipbekerRanking, zuipbekerRevealSequence } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
-import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakCard, parseCeremony, parseTiebreakCard, placeWord, prizeFor } from '../lib/ceremony';
-import type { Prize } from '../lib/ceremony';
+import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakCard, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
 import { fmtPoints, isPdfAsset, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { encodeSponsors, encodeStandings, STANDINGS_MODES, parseSponsors, parseStandings } from '../lib/sponsors';
+import { encodeSponsors, encodeStandings } from '../lib/sponsors';
 import type { StandingsMode } from '../lib/sponsors';
 import PdfViewer from '../components/PdfViewer';
 import AnnotationLayer from '../components/AnnotationLayer';
@@ -189,7 +187,7 @@ export function LiveView(p: LiveProps) {
           <SpeakerNote frame={noteFrame} started={started} timeline={timeline} onSave={p.onNote} />
         </section>}
 
-        <NextPreview bundle={bundle} timeline={timeline} frame={nextPreviewFrame} started={started} />
+        <NextPreview bundle={bundle} timeline={timeline} frame={nextPreviewFrame} />
 
         {(ceremonyFinalists.length === 2 || zuipbekerFinalists.length === 2) && <section className="panel live-finalists" aria-label="Privéoverzicht finalisten">
           <div className="panel-heading"><div><h2><Trophy size={18} /> Finalisten</h2></div><span className="subtle-label">Alleen host &amp; bediening</span></div>
@@ -372,7 +370,7 @@ function DrawToolbar({ d, canDraw }: { d: LiveProps['drawing']; canDraw: boolean
 }
 
 /** Exact rendering of the next audience screen, except for the private Top 2 during the final ceremony reveals. */
-function NextPreview({ bundle, timeline, frame }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null; started: boolean }) {
+function NextPreview({ bundle, timeline, frame }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null }) {
   const event = bundle.event!;
   const rows = computeStandings(bundle);
   const step = frame ? timeline[frame.stepIndex] : undefined;
