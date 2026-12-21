@@ -345,7 +345,6 @@ export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }
       selectedAsset={asset}
       standings={standing}
       pdfCacheKey={asset?.id ?? ''}
-      sponsorPageOverride={Math.max(1, Number(frame?.page ?? event.current_slide_index ?? 1))}
       pdfOverlay={<AnnotationLayer strokes={drawing.strokes} interactive={drawing.enabled} color={drawing.color} width={drawing.width} onBegin={drawing.begin} onExtend={drawing.extend} onEnd={drawing.end} />}
     />
   </div>;
