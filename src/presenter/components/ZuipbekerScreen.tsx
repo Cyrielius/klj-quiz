@@ -9,27 +9,27 @@ interface Row { table: number; name: string; total: number; largestOrder: number
  * title screen → third place → second place → winner. Places 4, 5, … are never shown.
  * The winner gets the same confetti and fireworks as the quiz ceremony.
  */
-export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPrize, rankBy = 'money' }: {
+export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPrize, rankBy = 'money', revealOrder = 'winnerFirst' }: {
   title: string;
   rows: Row[];
   format: (n: number) => string;
   reveal?: number;
   winnerPrize?: string;
   rankBy?: 'money' | 'drinks';
+  revealOrder?: 'winnerFirst' | 'classic';
 }) {
   const top = rows.slice(0, 3);
   const metric = (row: Row) => rankBy === 'drinks' ? row.drinks : row.total;
   const total = top.length;
   // Older saves have no reveal index: show the finished top 3 instead of pretending it is a live reveal.
-  const k = typeof reveal === 'number' ? Math.max(0, Math.min(total, Math.floor(reveal))) : total;
-  const shown = useMemo(() => {
-    const set = new Set<number>();
-    // Worst place first: reveal 1 -> place 3, reveal 2 -> 3 + 2, reveal 3 -> 1 + 2 + 3.
-    for (let place = total + 1 - k; place <= total; place++) set.add(place);
-    return set;
-  }, [k, total]);
+  const sequence = useMemo(() => [
+    ...Array.from({ length: Math.max(0, total - 2) }, (_, i) => total - i),
+    ...(revealOrder === 'classic' ? [2, 1] : [1, 2]).filter((place) => place <= total),
+  ], [total, revealOrder]);
+  const k = typeof reveal === 'number' ? Math.max(0, Math.min(sequence.length, Math.floor(reveal))) : sequence.length;
+  const shown = useMemo(() => new Set(sequence.slice(0, k)), [sequence, k]);
   // The place that was just revealed gets the big card.
-  const fresh = k > 0 ? total + 1 - k : null;
+  const fresh = k > 0 ? sequence[k - 1] : null;
   const winnerShown = total > 0 && shown.has(1);
   const caption = fresh === 1 ? 'De winnaar!' : fresh ? `Plaats ${fresh}` : '';
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -47,7 +47,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
     const timer = window.setTimeout(fit, 120);
     window.addEventListener('resize', fit);
     return () => { window.clearTimeout(timer); window.removeEventListener('resize', fit); };
-  }, [k, fresh, winnerPrize]);
+  }, [k, fresh, winnerPrize, revealOrder]);
 
   return <section className={`ceremony cer2 zuipbeker-screen ${winnerShown ? 'ceremony-final' : ''}`}>
     <div className="ceremony-glow" />
