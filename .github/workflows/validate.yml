@@ -9,6 +9,7 @@ on:
     branches:
       - main
 
+ # Keep the validation pipeline aligned with package.json scripts.
 jobs:
   validate:
     runs-on: ubuntu-latest
