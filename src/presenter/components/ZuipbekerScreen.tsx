@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Wine } from 'lucide-react';
-import { Confetti, Fireworks } from './CeremonyScreen';
+import { Confetti, CountUp, Fireworks } from './CeremonyScreen';
 import { zuipbekerRevealSequence } from '../../lib/zuipbeker';
 
 interface Row { table: number; name: string; total: number; largestOrder: number; orders: number; drinks: number }
@@ -81,7 +81,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
                       <small>{place === 1 ? 'De winnaar!' : `Plaats ${place}`}</small>
                       <div className="cer2-bigplace">{place}</div>
                       <h2>{row.name}{row.table ? <small className="cer2-podium-table">Tafel {row.table}</small> : null}</h2>
-                      <div className="cer2-bigpoints">{format(metric(row))}</div>
+                      <div className="cer2-bigpoints"><CountUp value={metric(row)} format={format} delay={300} /></div>
                       {place === 1 && winnerPrize?.trim() && <div className="cer2-prize">{winnerPrize}</div>}
                     </> : <div className="cer2-podium-hidden" aria-hidden="true" />}
                   </div>
