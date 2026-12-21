@@ -66,6 +66,13 @@ export function ceremonyEvents(teamCount: number, cfg: CeremonyConfig = DEFAULT_
 export const revealedPlaces = (events: number[][], k: number): number[] => events.slice(0, Math.max(0, k)).flat();
 /** True once a particular place has appeared; stays true for later reveal steps. */
 export const hasRevealedPlace = (events: number[][], k: number, place: number): boolean => revealedPlaces(events, k).includes(place);
+/** The private preview reads the persisted podium message normally, but must fall back
+ * to the current frame's reveal counter while a temporary host overlay is active. */
+export const ceremonyRevealCountForPreview = (
+  messageReveal: number | null,
+  overlayActive: boolean,
+  frameReveal: number | null,
+): number | null => overlayActive ? frameReveal : messageReveal;
 
 export const encodeCeremony = (k: number, cfg: CeremonyConfig) => `podium:${k}:${cfg.start}:${cfg.order === 'classic' ? 'c' : 'w'}`;
 export function parseCeremony(message: string | undefined | null): { k: number; cfg: CeremonyConfig } | null {
