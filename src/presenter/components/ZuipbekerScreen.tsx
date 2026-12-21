@@ -68,7 +68,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
             </div>;
           })}</div>
           <div className="cer2-stage">
-            {fresh === 2 && winnerShown && top[0] && <div className="cer2-stage-stack">
+            {fresh === 2 && winnerShown && top[0] && <div className="cer2-stage-stack cer2-stage-stack-three">
               <div key="zb-winner-retained" className="cer2-card cer2-card-compact anim-pop is-winner">
                 <small>De winnaar!</small>
                 <div className="cer2-bigplace">1</div>
@@ -76,12 +76,18 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
                 <div className="cer2-bigpoints">{format(metric(top[0]))}</div>
                 {winnerPrize?.trim() && <div className="cer2-prize">{winnerPrize}</div>}
               </div>
-              <div key={`zb-stage-${k}`} ref={cardRef} className="cer2-card cer2-card-compact anim-pop">
+              <div key="zb-runner-up-retained" className="cer2-card cer2-card-compact anim-pop">
                 <small>Plaats 2</small>
                 <div className="cer2-bigplace">2</div>
                 <h2>{top[1].name}</h2>
                 <div className="cer2-bigpoints">{format(metric(top[1]))}</div>
               </div>
+              {top[2] && <div key="zb-third-retained" className="cer2-card cer2-card-compact anim-pop">
+                <small>Plaats 3</small>
+                <div className="cer2-bigplace">3</div>
+                <h2>{top[2].name}</h2>
+                <div className="cer2-bigpoints">{format(metric(top[2]))}</div>
+              </div>}
             </div>}
             {fresh !== null && !(fresh === 2 && winnerShown) && <div key={`zb-stage-${k}`} ref={cardRef} className={`cer2-card anim-pop ${fresh === 1 ? 'is-winner' : ''}`}>
               <small>{caption}</small>
