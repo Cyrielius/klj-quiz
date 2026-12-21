@@ -27,7 +27,7 @@ export interface ZuipbekerRow {
   largestOrder: number;
   orders: number;
   /** Number of counted drinks ordered. */
-  drinks: number;
+  drinks?: number;
 }
 
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
@@ -134,7 +134,7 @@ export function zuipbekerRanking(teams: Team[], data: ZuipbekerData | null | und
       total: stat?.total ?? 0,
       largestOrder: stat?.largestOrder ?? 0,
       orders: stat?.orders ?? 0,
-      drinks: stat?.drinks ?? 0,
+      drinks: typeof stat?.drinks === 'number' ? stat.drinks : undefined,
     });
   }
   return rows.sort((a, b) => rankBy === 'drinks'
@@ -202,7 +202,7 @@ export function parseZuipbeker(message: string | null | undefined): ZuipbekerMes
         total: Number(row.total) || 0,
         largestOrder: Number(row.largestOrder) || 0,
         orders: Number(row.orders) || 0,
-        drinks: Number(row.drinks) || 0,
+        drinks: typeof row.drinks === 'number' && Number.isFinite(row.drinks) ? row.drinks : undefined,
       }));
     const reveal = Number(parsed.reveal);
     const rankBy = parsed.rankBy === 'drinks' || parsed.rankBy === 'money' ? parsed.rankBy : undefined;
