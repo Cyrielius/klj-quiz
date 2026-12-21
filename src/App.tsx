@@ -1156,7 +1156,7 @@ export default function App() {
   type How = 'forward' | 'back' | 'jump' | 'restore';
 
   /** Put one frame (= one step, or one PDF page of a step) on the beamer. */
-  async function showFrame(target: Frame, how: How): Promise<boolean> {
+  async function showFrame(target: Frame, how: How, ceremonyConfigOverride?: ReturnType<typeof ceremonyConfigOf>): Promise<boolean> {
     const ev = bundleRef.current.event;
     if (!ev) return false;
     const tl = ev.quiz_timeline ?? [];
@@ -1203,7 +1203,7 @@ export default function App() {
     }
     else if (step.kind === 'ceremony') {
       patch.presentation_mode = 'standings';
-      patch.presentation_message = encodeCeremony(target.reveal ?? 0, ceremonyConfigOf(step));
+      patch.presentation_message = encodeCeremony(target.reveal ?? 0, ceremonyConfigOverride ?? ceremonyConfigOf(step));
       patch.current_slide_index = (target.reveal ?? 0) + 1; // database requires >= 1
     }
     else if (step.kind === 'tiebreakCeremony') {
@@ -1339,9 +1339,12 @@ export default function App() {
         void finishQuiz();
         return;
       }
-      const events = ceremonyEvents(participantCountRef.current, ceremonyConfigOf(step));
+      const config = ceremonyConfigOf(step);
+      // 'Alles tonen' must override a saved top-N limit and reveal every team.
+      const revealConfig = action === 'all' ? { ...config, start: 0 } : config;
+      const events = ceremonyEvents(participantCountRef.current, revealConfig);
       const reveal = action === 'all' ? events.length : 0;
-      await showFrame({ stepIndex, page: null, reveal }, 'jump');
+      await showFrame({ stepIndex, page: null, reveal }, 'jump', revealConfig);
     });
   }
   function startQuiz() {
