@@ -4,18 +4,19 @@ import type { Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
 import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
 import { parseDirectOverlay, presentationMessageText } from '../lib/direct';
-import { parseZuipbeker, zuipbekerRanking } from '../lib/zuipbeker';
+import { encodeZuipbeker, parseZuipbeker, zuipbekerRankBy, zuipbekerRanking, zuipbekerRevealSequence } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
-import { ceremonyConfigOf, ceremonyEvents, parseCeremony, parseTiebreakCard, placeWord, prizeFor } from '../lib/ceremony';
+import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakCard, parseCeremony, parseTiebreakCard, placeWord, prizeFor } from '../lib/ceremony';
 import type { Prize } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
 import { fmtPoints, isPdfAsset, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { STANDINGS_MODES, parseSponsors, parseStandings } from '../lib/sponsors';
+import { encodeSponsors, encodeStandings, STANDINGS_MODES, parseSponsors, parseStandings } from '../lib/sponsors';
 import type { StandingsMode } from '../lib/sponsors';
 import PdfViewer from '../components/PdfViewer';
 import AnnotationLayer from '../components/AnnotationLayer';
 import type { useBeamerLive } from '../lib/useBeamerLive';
+import PresentationStage from '../presenter/PresentationStage';
 
 export interface LiveProps {
   bundle: Bundle;
@@ -64,6 +65,7 @@ export function LiveView(p: LiveProps) {
   const step = frame ? timeline[frame.stepIndex] : undefined;
   const nextF = frameIndex + 1 < frames.length ? frames[frameIndex + 1] : null;
   const nextStep = nextF ? timeline[nextF.stepIndex] : undefined;
+  const nextPreviewFrame = p.overlayActive ? frame : nextF ?? (started ? null : frames[0] ?? null);
   const participating = bundle.teams.filter((t) => event.attendance_confirmed !== true || t.is_present === true);
   const standing = computeStandings(bundle);
   const presentCount = bundle.teams.filter((t) => t.is_present === true).length;
@@ -163,7 +165,7 @@ export function LiveView(p: LiveProps) {
     <div className="live-grid">
       <section className="panel live-stage-panel">
         <div className="panel-heading"><div><h2>{finished ? 'Quiz afgerond' : directOverlay ? `Direct: ${directLabel}` : started ? (step?.title ?? '') : 'Nog niets (wachtscherm)'}</h2></div><span className="max-points-pill">{p.sponsorsOnScreen ? 'Sponsors' : MODE_TEXT[p.mode]}</span></div>
-        <BeamerMirror bundle={bundle} frame={frame} mode={started || finished || p.sponsorsOnScreen || p.overlayActive ? p.mode : 'waiting'} started={started} standing={standing} drawing={p.drawing} ceremonyPrizes={timeline[frame?.stepIndex ?? -1]?.ceremonyPrizes} />
+        <BeamerMirror bundle={bundle} frame={frame} mode={started || finished || p.sponsorsOnScreen || p.overlayActive ? p.mode : 'waiting'} started={started} standing={standing} drawing={p.drawing} />
         <DrawToolbar d={p.drawing} canDraw={started && !finished && !p.overlayActive && p.mode === 'slides' && frame?.page != null} />
         <div className="live-position">{position}</div>
         <div className="live-nav">
@@ -187,7 +189,7 @@ export function LiveView(p: LiveProps) {
           <SpeakerNote frame={noteFrame} started={started} timeline={timeline} onSave={p.onNote} />
         </section>}
 
-        <NextPreview bundle={bundle} timeline={timeline} frame={nextF ?? (started ? null : frames[0] ?? null)} started={started} />
+        <NextPreview bundle={bundle} timeline={timeline} frame={nextPreviewFrame} started={started} />
 
         {(ceremonyFinalists.length === 2 || zuipbekerFinalists.length === 2) && <section className="panel live-finalists" aria-label="Privéoverzicht finalisten">
           <div className="panel-heading"><div><h2><Trophy size={18} /> Finalisten</h2></div><span className="subtle-label">Alleen host &amp; bediening</span></div>
@@ -321,41 +323,35 @@ function CheckRow({ ok, warn, text, action, onClick }: { ok: boolean; warn?: boo
   return <div className={`check-row ${ok ? 'check-ok' : warn ? 'check-warn' : 'check-bad'}`}><span className="check-dot">{ok ? <CheckCircle2 size={17} /> : <AlertTriangle size={17} />}</span><span className="check-text">{text}</span><button className="btn btn-secondary btn-small" onClick={onClick}>{action} →</button></div>;
 }
 
-/** A small copy of what the audience sees. */
-export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }: { bundle: Bundle; frame: Frame | null; mode: PresentationMode; started: boolean; standing: ReturnType<typeof computeStandings>; drawing?: LiveProps['drawing']; ceremonyPrizes?: Prize[] }) {
+/** Exact, scaled copy of the audience-facing beamer screen. */
+export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }: {
+  bundle: Bundle;
+  frame: Frame | null;
+  mode: PresentationMode;
+  started: boolean;
+  standing: ReturnType<typeof computeStandings>;
+  drawing: LiveProps['drawing'];
+}) {
   const event = bundle.event!;
-  const directOverlay = parseDirectOverlay(event.presentation_message);
-  const asset = bundle.assets.find((a) => a.id === event.current_asset_id);
-  const page = Math.max(1, Math.floor(Number(event.current_slide_index) || 1));
-  const messageText = (fallback: string) => presentationMessageText(event.presentation_message, fallback);
-  let content: ReactNode;
-  const cer = mode === 'standings' ? parseCeremony(event.presentation_message) : null;
-  const tiebreakCard = mode === 'standings' && !cer ? parseTiebreakCard(event.presentation_message) : false;
-  if (mode === 'black') content = <div className="mirror-black" />;
-  else if (cer) {
-    const ev = ceremonyEvents(standing.length, cer.cfg);
-    const places = ev.slice(0, cer.k).flat().sort((a, b) => a - b);
-    content = <div className={`mirror-text mirror-standings ${standing.length > 10 ? 'mirror-standings-many' : ''}`} style={{ ['--mirror-rows' as string]: Math.min(10, Math.max(3, standing.length)) }}><b>{cer.k === 0 ? 'PRIJSUITREIKING' : 'PRIJSUITREIKING · ONTHULD'}</b>{places.length ? <>{places.map((pl) => <div key={pl}><span>{pl}</span><em>{teamAt(standing, pl)?.team.name}</em><strong>{fmtPoints(teamAt(standing, pl)?.total ?? 0)}</strong></div>)}</> : <small><Trophy size={14} /> En de winnaars zijn…</small>}</div>;
-  }
-  else if (tiebreakCard) {
-    const tb = tiebreakWinner(standing);
-    const answer = tiebreakAnswer(bundle.rounds.find(isTiebreakRound));
-    content = <div className="mirror-text mirror-standings"><b>DE SCHIFTINGSVRAAG</b><div><span>1</span><em>{tb ? `${tb.team.name}${tb.guess != null ? ` · gokte ${fmtPoints(tb.guess)}` : ''}` : 'Nog geen winnaar'}</em></div><small>Het juiste antwoord: {answer != null ? fmtPoints(answer) : 'Nog niet ingevuld'}</small></div>;
-  }
-  else if (mode === 'standings') {
-    const sm = event.status === 'finished' ? 'full' : parseStandings(event.presentation_message);
-    content = sm === 'hidden'
-      ? <div className="mirror-text"><small>TUSSENSTAND</small><b><LockKeyhole size={14} /> De stand blijft geheim</b></div>
-      : <div className="mirror-text mirror-standings"><b>{event.status === 'finished' ? 'EINDSTAND' : 'TUSSENSTAND'}{sm !== 'full' ? ' · ZONDER PUNTEN' : ''}</b>{standing.slice(0, sm === 'top3' ? 3 : standing.length).map((r, i) => <div key={r.team.id}><span>{i + 1}</span><em>{r.team.name}</em>{sm === 'full' && <strong>{fmtPoints(r.total)}</strong>}</div>)}{!standing.length && <small>Nog geen teams</small>}</div>;
-  }
-  else if (mode === 'message') content = <div className="mirror-text"><small>KLJ QUIZ · QUIZMASTER</small><b>{messageText('NU INDIENEN AUB')}</b></div>;
-  else if (mode === 'waiting') content = <div className="mirror-text"><small>KLJ QUIZ</small><b>{started || directOverlay ? messageText('PAUZE') : 'We zijn er bijna.'}</b></div>;
-  else if (parseSponsors(event.presentation_message) && asset && asset.signed_url) content = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={parseSponsors(event.presentation_message)!.start} background="#000"><div className="mirror-badge">Sponsors · wisselen vanzelf</div></PdfViewer>;
-  else if (asset && isPdfAsset(asset) && asset.signed_url) content = <PdfViewer cacheKey={asset.id} url={asset.signed_url} page={directOverlay ? page : (frame?.page ?? page)} background="#000">{drawing && <AnnotationLayer strokes={drawing.strokes} interactive={drawing.enabled} color={drawing.color} width={drawing.width} onBegin={drawing.begin} onExtend={drawing.extend} onEnd={drawing.end} />}</PdfViewer>;
-  else content = <div className="mirror-text"><FileText size={28} /><b>Geen PDF om te tonen</b></div>;
-  return <div className="beamer-mirror" aria-label="Voorbeeld van het beamerscherm"><div className="beamer-mirror-inner">{content}</div></div>;
+  const asset = bundle.assets.find((a) => a.id === event.current_asset_id) ?? null;
+  const mirrorEvent = {
+    ...event,
+    status: started || event.status === 'finished' ? event.status : 'setup',
+    presentation_mode: mode,
+    current_slide_index: Math.max(1, Number(frame?.page ?? event.current_slide_index ?? 1)),
+  };
+  return <div className="beamer-mirror" aria-label="Exacte kopie van het beamerscherm">
+    <PresentationStage
+      event={mirrorEvent}
+      rounds={bundle.rounds}
+      selectedAsset={asset}
+      standings={standing}
+      pdfCacheKey={asset?.id ?? ''}
+      sponsorPageOverride={Math.max(1, Number(frame?.page ?? event.current_slide_index ?? 1))}
+      pdfOverlay={<AnnotationLayer strokes={drawing.strokes} interactive={drawing.enabled} color={drawing.color} width={drawing.width} onBegin={drawing.begin} onExtend={drawing.extend} onEnd={drawing.end} />}
+    />
+  </div>;
 }
-
 
 
 const PEN_COLORS = [['#e4007c', 'Roze'], ['#d90429', 'Rood'], ['#0057b8', 'Blauw'], ['#11120f', 'Zwart'], ['#ffd100', 'Geel']] as const;
