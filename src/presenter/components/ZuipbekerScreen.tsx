@@ -78,7 +78,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
                 return <div key={`zb-podium-slot-${place}`} className={`cer2-podium-slot place-${place}`}>
                   <div key={`zb-podium-card-${place}`} className={`cer2-card cer2-podium-card ${visible ? 'is-visible' : 'is-hidden'} ${isNew ? 'is-new' : ''} ${place === 1 && visible ? 'is-winner' : ''} anim-pop`}>
                     {visible ? <>
-                      {isNew && <>{place === 1 && <><Confetti key={`zb-new-confetti-${k}`} /><Fireworks key={`zb-new-fireworks-${k}`} /></>}</>}
+                      {isNew && place !== 1 && null}
                       <small>{place === 1 ? 'De winnaar!' : `Plaats ${place}`}</small>
                       <div className="cer2-bigplace">{place}</div>
                       <h2>{row.name}{row.table ? <small className="cer2-podium-table">Tafel {row.table}</small> : null}</h2>
