@@ -1,6 +1,6 @@
 // Run: npm run test:logic   (uses tsx)
 import assert from 'node:assert/strict';
-import { buildFrames, findFrameIndex, nextFrame, previousFrame, cursorAfterRemoval, buildTimelineFromSegments, segmentsFromTimeline, remapTimeline, checkTimeline, stepPageRange, stepLabel, pdfKindLabel, inheritCeremonyState, isZuipbekerStep, STEP_LABEL } from '../src/lib/timeline';
+import { buildFrames, findFrameIndex, nextFrame, previousFrame, cursorAfterRemoval, buildTimelineFromSegments, segmentsFromTimeline, remapTimeline, checkTimeline, stepPageRange, stepLabel, pdfKindLabel, inheritCeremonyState, isZuipbekerStep, isPauseStep, isSubmissionStep, STEP_LABEL } from '../src/lib/timeline';
 import type { Team, TimelineStep } from '../src/types';
 import { applyDrawMsg, frameKey } from '../src/lib/drawing';
 import type { DrawState } from '../src/lib/drawing';
@@ -88,6 +88,21 @@ test('stepLabel: Vraag, Antwoord, Dia en de drie prijsuitreiking-stappen', () =>
   assert.equal(isZuipbekerStep({ id: 'z', kind: 'standings', title: 'z' }), false);
   assert.equal(STEP_LABEL.ceremony, 'Prijsuitreiking rondes');
   assert.equal(STEP_LABEL.tiebreakCeremony, 'Prijsuitreiking schiftingsvraag');
+});
+test('pauze en indienmoment: zowel PDF-dia als website-scherm', () => {
+  assert.equal(isPauseStep({ kind: 'pause' }), true);
+  assert.equal(isPauseStep({ kind: 'pdf', pdfKind: 'pause' }), true);
+  assert.equal(isPauseStep({ kind: 'pdf', pdfKind: 'submission' }), false);
+  assert.equal(isSubmissionStep({ kind: 'submission' }), true);
+  assert.equal(isSubmissionStep({ kind: 'pdf', pdfKind: 'submission' }), true);
+  assert.equal(isSubmissionStep({ kind: 'pdf', pdfKind: 'pause' }), false);
+  const frames = buildFrames([
+    { id: 'p1', kind: 'pause', title: 'Pauze 1' },
+    { id: 's1', kind: 'submission', title: 'Indienmoment 1', message: 'NU INDIENEN AUB' },
+    { id: 'p2', kind: 'pdf', title: 'Pauze 2', assetId: 'B', page: 2, endPage: 2, pdfKind: 'pause' },
+    { id: 's2', kind: 'pdf', title: 'Indienmoment 2', assetId: 'B', page: 3, endPage: 3, pdfKind: 'submission' },
+  ], pc);
+  assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.page}`), ['0:null', '1:null', '2:2', '3:3']);
 });
 test('layout: rounds, slides, music and the ceremony become a full plan', () => {
   const opts = { submissionText: 'NU INDIENEN AUB', ending: 'ceremony' as const };

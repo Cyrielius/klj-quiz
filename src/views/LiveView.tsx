@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { Eraser, Pencil, Presentation, RotateCcw, Undo2, AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, FileText, ListChecks, LockKeyhole, MonitorPlay, Pause, RefreshCw, Trophy, Users, X } from 'lucide-react';
 import type { Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
-import { STEP_LABEL, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
+import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
 import { useEffect, useState } from 'react';
 import { ceremonyConfigOf, ceremonyEvents, parseCeremony, parseTiebreakCard, placeWord, prizeFor } from '../lib/ceremony';
 import type { Prize } from '../lib/ceremony';
@@ -38,7 +38,7 @@ export interface LiveProps {
   onPrev: () => void;
   onJump: (stepIndex: number) => void;
   onCeremonyAction: (action: 'all' | 'restart' | 'skip') => void;
-  onOverlay: (mode: 'black' | 'standings' | 'waiting' | 'sponsors') => void;
+  onOverlay: (mode: 'black' | 'standings' | 'waiting' | 'message' | 'sponsors') => void;
   onBackToQuiz: () => void;
   onFinish: () => void;
   onReopen: () => void;
@@ -74,11 +74,14 @@ export function LiveView(p: LiveProps) {
     return () => window.removeEventListener('keydown', onKey);
   }, [slidePicker]);
   const noteFrame = started ? frame : frames[0] ?? null;
-  const pauseSteps = timeline.flatMap((s, i) => (s.kind === 'pdf' && s.pdfKind === 'pause' ? [{ step: s, index: i }] : []));
-  const submissionSteps = timeline.flatMap((s, i) => (s.kind === 'pdf' && s.pdfKind === 'submission' ? [{ step: s, index: i }] : []));
-  const showingPauseSlide = !finished && started && !p.overlayActive && step?.kind === 'pdf' && step.pdfKind === 'pause';
-  const showingSubmissionSlide = !finished && started && !p.overlayActive && step?.kind === 'pdf' && step.pdfKind === 'submission';
-  const onScreenLabel = p.mode === 'black' && p.overlayActive ? 'zwart scherm' : (showingPauseSlide || showingSubmissionSlide) && step ? step.title : MODE_TEXT[p.mode];
+  // Every pause and hand-in moment, whether it is a PDF slide or a website screen, can be picked here.
+  const pauseSteps = timeline.flatMap((s, i) => (isPauseStep(s) ? [{ step: s, index: i }] : []));
+  const submissionSteps = timeline.flatMap((s, i) => (isSubmissionStep(s) ? [{ step: s, index: i }] : []));
+  const showingPause = !finished && started && !p.overlayActive && Boolean(step && isPauseStep(step));
+  const showingSubmission = !finished && started && !p.overlayActive && Boolean(step && isSubmissionStep(step));
+  const genericPauseOn = !finished && started && p.overlayActive && p.mode === 'waiting';
+  const genericSubmissionOn = !finished && started && p.overlayActive && p.mode === 'message';
+  const onScreenLabel = p.mode === 'black' && p.overlayActive ? 'zwart scherm' : (showingPause || showingSubmission) && step ? step.title : MODE_TEXT[p.mode];
 
   // What does the big button do?
   let nextLabel = 'Volgende';
@@ -131,8 +134,8 @@ export function LiveView(p: LiveProps) {
     <div className="live-quickbar">
       <span className="live-quickbar-label">Snel:</span>
       <button className={`btn btn-small ${p.mode === 'black' && p.overlayActive ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy} onClick={() => p.onOverlay('black')}><LockKeyhole size={14} /> Zwart scherm</button>
-      <button className={`btn btn-small ${showingPauseSlide ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy || finished} onClick={() => setSlidePicker('pause')} title={finished ? 'De quiz is afgerond' : pauseSteps.length ? 'Kies welke pauze-dia je op de beamer toont' : 'Nog geen pauze-dia’s in de pagina-indeling'}><Pause size={14} /> Pauze <ChevronDown size={13} /></button>
-      <button className={`btn btn-small ${showingSubmissionSlide ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy || finished} onClick={() => setSlidePicker('submission')} title={finished ? 'De quiz is afgerond' : submissionSteps.length ? 'Kies welk indienmoment je op de beamer toont' : 'Nog geen indienmoment-dia’s in de pagina-indeling'}><FileText size={14} /> Indienmoment <ChevronDown size={13} /></button>
+      <button className={`btn btn-small ${showingPause || genericPauseOn ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy || finished} onClick={() => setSlidePicker('pause')} title={finished ? 'De quiz is afgerond' : 'Kies een pauze: een website-scherm of een pauze-dia uit je PDF'}><Pause size={14} /> Pauze <ChevronDown size={13} /></button>
+      <button className={`btn btn-small ${showingSubmission || genericSubmissionOn ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy || finished} onClick={() => setSlidePicker('submission')} title={finished ? 'De quiz is afgerond' : 'Kies een indienmoment: een website-scherm of een indienmoment-dia uit je PDF'}><FileText size={14} /> Indienmoment <ChevronDown size={13} /></button>
       <button className={`btn btn-small ${p.mode === 'standings' && p.overlayActive ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy} onClick={() => p.onOverlay('standings')}><Trophy size={14} /> Tussenstand</button>
       {p.hasSponsors && <button className={`btn btn-small ${p.sponsorsOnScreen ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy} onClick={() => p.onOverlay('sponsors')}><Presentation size={14} /> Sponsors</button>}
       <span className="live-quickbar-state">Nu op de beamer: <b>{onScreenLabel}</b></span>
@@ -171,8 +174,8 @@ export function LiveView(p: LiveProps) {
           <div className="panel-heading"><div><h2><MonitorPlay size={18} /> Direct op de beamer</h2></div></div>
           <div className="live-direct-buttons">
             <button className={`btn btn-secondary ${p.mode === 'black' && p.overlayActive ? 'btn-active' : ''}`} disabled={p.busy} onClick={() => p.onOverlay('black')}><LockKeyhole size={15} /> Zwart scherm</button>
-            <button className={`btn btn-secondary ${showingPauseSlide ? 'btn-active' : ''}`} disabled={p.busy || finished} title={finished ? 'De quiz is afgerond' : pauseSteps.length ? 'Kies welke pauze-dia je toont' : 'Nog geen pauze-dia’s in de pagina-indeling'} onClick={() => setSlidePicker('pause')}><Pause size={15} /> Pauze <ChevronDown size={13} /></button>
-            <button className={`btn btn-secondary ${showingSubmissionSlide ? 'btn-active' : ''}`} disabled={p.busy || finished} title={finished ? 'De quiz is afgerond' : submissionSteps.length ? 'Kies welk indienmoment je toont' : 'Nog geen indienmoment-dia’s in de pagina-indeling'} onClick={() => setSlidePicker('submission')}><FileText size={15} /> Indienmoment <ChevronDown size={13} /></button>
+            <button className={`btn btn-secondary ${showingPause || genericPauseOn ? 'btn-active' : ''}`} disabled={p.busy || finished} title={finished ? 'De quiz is afgerond' : 'Kies een pauze: een website-scherm of een pauze-dia uit je PDF'} onClick={() => setSlidePicker('pause')}><Pause size={15} /> Pauze <ChevronDown size={13} /></button>
+            <button className={`btn btn-secondary ${showingSubmission || genericSubmissionOn ? 'btn-active' : ''}`} disabled={p.busy || finished} title={finished ? 'De quiz is afgerond' : 'Kies een indienmoment: een website-scherm of een indienmoment-dia uit je PDF'} onClick={() => setSlidePicker('submission')}><FileText size={15} /> Indienmoment <ChevronDown size={13} /></button>
             <button className={`btn btn-secondary ${p.mode === 'standings' && p.overlayActive ? 'btn-active' : ''}`} disabled={p.busy} onClick={() => p.onOverlay('standings')}><Trophy size={15} /> Tussenstand</button>
             <button className={`btn btn-secondary ${p.sponsorsOnScreen ? 'btn-active' : ''}`} disabled={p.busy || !p.hasSponsors} title={p.hasSponsors ? '' : 'Stel eerst een sponsor-PDF in (stap 5)'} onClick={() => p.onOverlay('sponsors')}><Presentation size={15} /> Sponsors</button>
           </div>
@@ -211,15 +214,17 @@ export function LiveView(p: LiveProps) {
       finished={finished}
       canPlan={p.canStart}
       liveStepIndex={started && !p.overlayActive ? frame?.stepIndex ?? -1 : -1}
+      genericLive={slidePicker === 'pause' ? genericPauseOn : genericSubmissionOn}
       onPick={(i) => { setSlidePicker(null); p.onJump(i); }}
+      onShowScreen={(mode) => { setSlidePicker(null); p.onOverlay(mode); }}
       onClose={() => setSlidePicker(null)}
       onGoPlan={() => { setSlidePicker(null); p.onGo('plan'); }}
     />}
   </div>;
 }
 
-/** Choose which pause or hand-in slide goes on the beamer. Every option is a real PDF page from the page layout. */
-function SlidePicker({ kind, items, count, busy, finished, canPlan, liveStepIndex, onPick, onClose, onGoPlan }: {
+/** Choose which pause or hand-in moment goes on the beamer: a PDF slide or a website screen. */
+function SlidePicker({ kind, items, count, busy, finished, canPlan, liveStepIndex, genericLive, onPick, onShowScreen, onClose, onGoPlan }: {
   kind: 'pause' | 'submission';
   items: { step: TimelineStep; index: number }[];
   count: (id?: string) => number | undefined;
@@ -227,12 +232,19 @@ function SlidePicker({ kind, items, count, busy, finished, canPlan, liveStepInde
   finished: boolean;
   canPlan: boolean;
   liveStepIndex: number;
+  genericLive: boolean;
   onPick: (stepIndex: number) => void;
+  onShowScreen: (mode: 'waiting' | 'message') => void;
   onClose: () => void;
   onGoPlan: () => void;
 }) {
-  const word = kind === 'pause' ? 'pauze' : 'indienmoment';
-  const title = kind === 'pause' ? 'Welke pauze wil je tonen?' : 'Welk indienmoment wil je tonen?';
+  const isPause = kind === 'pause';
+  const title = isPause ? 'Welke pauze wil je tonen?' : 'Welk indienmoment wil je tonen?';
+  const emptyText = isPause
+    ? 'In het draaiboek staan nog geen pauze-dia’s of website-pauzes.'
+    : 'In het draaiboek staan nog geen indienmoment-dia’s of website-indienmomenten.';
+  const genericTitle = isPause ? 'Standaard pauzescherm' : 'Standaard indienmoment';
+  const genericText = isPause ? 'PAUZE' : 'NU INDIENEN AUB';
   return <div className="live-picker-overlay" data-live-picker onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
     <div className="live-picker-card" role="dialog" aria-modal="true" aria-label={title}>
       <div className="live-picker-head">
@@ -240,24 +252,37 @@ function SlidePicker({ kind, items, count, busy, finished, canPlan, liveStepInde
         <button className="icon-button" onClick={onClose} title="Sluiten (Esc)" aria-label="Sluiten"><X size={16} /></button>
       </div>
       {finished
-        ? <p className="live-picker-empty">De quiz is afgerond. Heropen de quiz om nog een dia te tonen.</p>
-        : items.length === 0
-          ? <div className="live-picker-empty">
-            <p>Er zijn nog geen {word}-dia’s in de pagina-indeling. Voeg elke {word} toe als eigen dia met een eigen pagina; dan kies je ze hier.</p>
+        ? <p className="live-picker-empty">De quiz is afgerond. Heropen de quiz om nog een scherm te tonen.</p>
+        : <div className="live-picker-list">
+          {items.length === 0 && <div className="live-picker-empty" style={{ padding: '2px 2px 4px' }}>
+            <p>{emptyText}</p>
             {canPlan && <button className="btn btn-secondary btn-small" onClick={onGoPlan}>Naar het draaiboek →</button>}
-          </div>
-          : <div className="live-picker-list">{items.map(({ step, index }) => {
-            const range = stepPageRange(step, count);
-            const noPdf = !step.assetId;
+          </div>}
+          {items.map(({ step, index }) => {
+            const screen = step.kind === 'pause' || step.kind === 'submission';
+            const range = screen ? null : stepPageRange(step, count);
+            const noPdf = !screen && !step.assetId;
             const page = range?.start ?? step.page ?? '?';
-            return <button key={step.id} className={`live-picker-item ${liveStepIndex === index ? 'live-picker-item-on' : ''}`} disabled={busy || noPdf} onClick={() => onPick(index)} title={noPdf ? 'Deze dia heeft nog geen PDF.' : `Toon “${step.title}” als gewone dia op de beamer`}>
-              <span className="live-picker-num">p. {page}</span>
-              <span className="live-picker-text"><strong>{step.title}</strong><small>{noPdf ? 'Geen PDF gekozen' : `PowerPoint-dia · pagina ${range ? `${range.start}${range.end > range.start ? `–${range.end}` : ''}` : page}`}{liveStepIndex === index ? ' · staat nu op de beamer' : ''}</small></span>
-              {liveStepIndex === index && <span className="live-picker-live">LIVE</span>}
+            const live = liveStepIndex === index;
+            const screenText = step.kind === 'pause' ? (step.message?.trim() || 'PAUZE') : (step.message?.trim() || 'NU INDIENEN AUB');
+            const detail = screen
+              ? `Website-scherm · tekst “${screenText}”${live ? ' · staat nu op de beamer' : ''}`
+              : noPdf ? 'Geen PDF gekozen' : `PowerPoint-dia · pagina ${range ? `${range.start}${range.end > range.start ? `–${range.end}` : ''}` : page}${live ? ' · staat nu op de beamer' : ''}`;
+            return <button key={step.id} className={`live-picker-item ${live ? 'live-picker-item-on' : ''}`} disabled={busy || noPdf} onClick={() => onPick(index)} title={screen ? `Toon “${step.title}” als website-scherm op de beamer` : noPdf ? 'Deze dia heeft nog geen PDF.' : `Toon “${step.title}” als gewone dia op de beamer`}>
+              <span className="live-picker-num">{screen ? 'scherm' : `p. ${page}`}</span>
+              <span className="live-picker-text"><strong>{step.title}</strong><small>{detail}</small></span>
+              {live && <span className="live-picker-live">LIVE</span>}
             </button>;
-          })}</div>}
+          })}
+          <div className="live-picker-label">Of direct een scherm zonder dia:</div>
+          <button className={`live-picker-item ${genericLive ? 'live-picker-item-on' : ''}`} disabled={busy} onClick={() => onShowScreen(isPause ? 'waiting' : 'message')} title={`Toon meteen het standaard ${isPause ? 'pauzescherm' : 'indienmoment'} (website-scherm, zonder dia)`}>
+            <span className="live-picker-num">scherm</span>
+            <span className="live-picker-text"><strong>{genericTitle}</strong><small>Website-scherm · direct tonen met tekst “{genericText}”{genericLive ? ' · staat nu op de beamer' : ''}</small></span>
+            {genericLive && <span className="live-picker-live">LIVE</span>}
+          </button>
+        </div>}
       <div className="live-picker-foot">
-        <small>Elke pauze en elk indienmoment is een eigen dia uit je PDF.</small>
+        <small>{isPause ? 'Pauze-dia’s uit je PDF en website-schermen staan allebei in de lijst.' : 'Indienmoment-dia’s uit je PDF en website-schermen staan allebei in de lijst.'}</small>
         <button className="btn btn-secondary btn-small" onClick={onClose}>Sluiten</button>
       </div>
     </div>

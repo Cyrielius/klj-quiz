@@ -92,6 +92,14 @@ export function PlanView(props: Props) {
     const assetId = lastPdf?.assetId ?? pdfs[0]?.id;
     const lastEnd = lastPdf ? (stepPageRange(lastPdf, count)?.end ?? 0) : 0;
     const base: TimelineStep = { id: newStepId(), kind, title: kind === 'ceremony' ? 'Prijsuitreiking rondes' : kind === 'tiebreakCeremony' ? 'Prijsuitreiking schiftingsvraag' : STEP_LABEL[kind] };
+    /** "Pauze 1", "Pauze 2", … / "Indienmoment 1", "Indienmoment 2", … so each screen or slide has a clear name. */
+    const numberedTitle = (word: string) => {
+      let used = timeline.filter((s) => s.title.trim() === word).length;
+      for (const s of timeline) { const m = new RegExp(`^${word}\\s+(\\d+)$`).exec(s.title.trim()); if (m) used = Math.max(used, Number(m[1])); }
+      return `${word} ${used + 1}`;
+    };
+    const pauseTitle = numberedTitle('Pauze');
+    const submissionTitle = numberedTitle('Indienmoment');
     if (kind === 'pdf') {
       // Never reuse a page another step already shows: every pause or hand-in moment gets its own slide.
       const used = new Set<number>();
@@ -103,9 +111,10 @@ export function PlanView(props: Props) {
       let page = lastEnd + 1;
       const total = assetId ? count(assetId) : undefined;
       if (total) while (page <= total && used.has(page)) page++;
-      Object.assign(base, { title: pdfKind === 'question' ? 'Nieuwe vraag' : pdfKind === 'answer' ? 'Nieuwe antwoordpagina' : pdfKind === 'pause' ? 'Pauze' : pdfKind === 'submission' ? 'Indienmoment' : 'Nieuwe dia', assetId, page, endPage: page, pdfKind });
+      Object.assign(base, { title: pdfKind === 'question' ? 'Nieuwe vraag' : pdfKind === 'answer' ? 'Nieuwe antwoordpagina' : pdfKind === 'pause' ? pauseTitle : pdfKind === 'submission' ? submissionTitle : 'Nieuwe dia', assetId, page, endPage: page, pdfKind });
     }
-    if (kind === 'submission') Object.assign(base, { title: 'Indienmoment', message: 'NU INDIENEN AUB' });
+    if (kind === 'pause') Object.assign(base, { title: pauseTitle, message: 'PAUZE' });
+    if (kind === 'submission') Object.assign(base, { title: submissionTitle, message: 'NU INDIENEN AUB' });
     if (kind === 'music') Object.assign(base, { title: 'Muziekfragment', audioAssetId: audios[0]?.id, autoPlayMusic: true });
     if (kind === 'ceremony') Object.assign(base, { title: 'Prijsuitreiking rondes', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] });
     if (kind === 'tiebreakCeremony') Object.assign(base, { title: 'Prijsuitreiking schiftingsvraag', ceremonyPrizes: [] });
@@ -142,7 +151,7 @@ export function PlanView(props: Props) {
             <div className="plan-step-head">
               <span className="plan-step-num">{String(timeline.slice(0, i + 1).filter((x) => x.kind !== 'sponsors').length).padStart(2, '0')}</span>
               <span className={`plan-step-icon plan-kind-${step.kind}`}><Icon size={16} /></span>
-              <div className="plan-step-title"><TextField value={step.title} onCommit={(v) => update(i, { title: v.trim() || stepLabel(step) })} ariaLabel="Naam van de stap" /><small>{stepLabel(step)}{linkedRound ? ` · ronde ${linkedRound.round_order}. ${linkedRound.name}` : ''}{range ? ` · ${range.start === range.end ? `pagina ${range.start}` : `pagina’s ${range.start}–${range.end}`}` : ''}{i === props.currentStepIndex ? ' · NU LIVE' : ''}</small></div>
+              <div className="plan-step-title"><TextField value={step.title} onCommit={(v) => update(i, { title: v.trim() || stepLabel(step) })} ariaLabel="Naam van de stap" /><small>{stepLabel(step)}{(step.kind === 'pause' || step.kind === 'submission') ? ' · website-scherm' : ''}{linkedRound ? ` · ronde ${linkedRound.round_order}. ${linkedRound.name}` : ''}{range ? ` · ${range.start === range.end ? `pagina ${range.start}` : `pagina’s ${range.start}–${range.end}`}` : ''}{i === props.currentStepIndex ? ' · NU LIVE' : ''}</small></div>
               <div className="plan-step-actions">
                 {stepShowsPdf(step) && step.assetId && <button className="icon-button" title="Voorbeeld bekijken" onClick={() => setPreviewIndex(previewIndex === i ? null : i)}><Eye size={15} /></button>}
                 <span className="drag-handle" draggable={!props.busy} title="Sleep om deze stap te verplaatsen" onDragStart={(e) => { setDragIndex(i); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(i)); }}><GripVertical size={16} /></span>
@@ -163,7 +172,7 @@ export function PlanView(props: Props) {
               </>}
               {isZuipbekerStep(step) && <small className="plan-hint plan-wide">Deze stap toont de prijsuitreiking van de zuipbeker (top 3: titel → derde → tweede → winnaar). Sleep ze in deze lijst waar je ze wil (bv. voor of na de prijsuitreiking).</small>}
               {step.kind === 'standings' && !step.zuipbeker && <label className="plan-wide">Wat toont de beamer?<select className="input select-input" value={step.standingsMode ?? 'full'} onChange={(e) => update(i, { standingsMode: e.target.value as StandingsMode })}>{STANDINGS_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>}
-              {step.kind === 'submission' && <label className="plan-wide">Tekst op de beamer<TextField value={step.message ?? 'NU INDIENEN AUB'} onCommit={(v) => update(i, { message: v.trim() || 'NU INDIENEN AUB' })} /></label>}
+              {(step.kind === 'pause' || step.kind === 'submission') && <label className="plan-wide">Tekst op de beamer<TextField value={step.message ?? (step.kind === 'pause' ? 'PAUZE' : 'NU INDIENEN AUB')} onCommit={(v) => update(i, { message: v.trim() || (step.kind === 'pause' ? 'PAUZE' : 'NU INDIENEN AUB') })} /></label>}
               {step.kind === 'tiebreakCeremony' && <small className="plan-hint plan-wide">Eén scherm: wie het dichtst gokte (naam + gok) met daaronder het juiste antwoord. Prijs en animatie stel je in bij Prijzen → Schiftingsvraag.</small>}
               {rounds.length > 0 && (step.kind === 'pdf' || step.kind === 'music' || (step.kind === 'standings' && !step.zuipbeker) || step.kind === 'submission') && <label>Hoort bij ronde (optioneel)<select className="input select-input" value={step.roundId ?? ''} onChange={(e) => update(i, { roundId: e.target.value || undefined })}><option value="">— geen —</option>{rounds.map((r) => <option key={r.id} value={r.id}>{r.round_order}. {r.name}</option>)}</select></label>}
             </div>
@@ -178,6 +187,7 @@ export function PlanView(props: Props) {
         <button className="btn btn-secondary btn-small" onClick={() => add('pdf', 'answer')} disabled={!pdfs.length} title={pdfs.length ? 'Antwoordrij van een PDF' : 'Upload eerst een PDF'}><Plus size={13} /> Antwoord (PDF)</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('pdf', 'slide')} disabled={!pdfs.length} title={pdfs.length ? 'Gewone diarij van een PDF' : 'Upload eerst een PDF'}><Plus size={13} /> Dia (PDF)</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('pdf', 'pause')} disabled={!pdfs.length} title={pdfs.length ? 'Pauze-dia in de PDF (elke pauze krijgt een eigen pagina)' : 'Upload eerst een PDF'}><Plus size={13} /> Pauze (PDF)</button>
+        <button className="btn btn-secondary btn-small" onClick={() => add('pause')} title="Pauze als website-scherm (zonder PDF-dia, met eigen tekst op de beamer)"><Plus size={13} /> Pauze (scherm)</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('pdf', 'submission')} disabled={!pdfs.length} title={pdfs.length ? 'Indienmoment-dia in de PDF (elk indienmoment krijgt een eigen pagina)' : 'Upload eerst een PDF'}><Plus size={13} /> Indienmoment (PDF)</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('submission')} title="Indienmoment als website-scherm (zonder PDF-dia)"><Plus size={13} /> Indienmoment (scherm)</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('music')} disabled={!audios.length} title={audios.length ? '' : 'Upload eerst muziek'}><Plus size={13} /> Muziek</button>

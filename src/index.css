@@ -427,7 +427,7 @@ kbd{border:1px solid var(--ink);padding:0 5px;font-size:12px;background:var(--su
 .speaker-note-hint{margin:0;color:#747a70;font-size:13px}
 .speaker-note-edit{width:100%;font-size:16px;line-height:1.5;resize:vertical}.speaker-note-actions{display:flex;gap:8px;margin-top:8px}
 
-/* Keuzelijst: welke pauze- of indienmomentdia (echte PDF-dia) gaat op de beamer? */
+/* Keuzelijst: welke pauze of welk indienmoment (PDF-dia of website-scherm) gaat op de beamer? */
 .live-picker-overlay{position:fixed;inset:0;z-index:210;display:grid;place-items:center;padding:20px;background:#14150fd9}
 .live-picker-card{width:min(540px,100%);max-height:calc(100vh - 40px);display:flex;flex-direction:column;background:var(--surface);border:2px solid var(--ink);box-shadow:12px 12px 0 #00000033;overflow:hidden}
 .live-picker-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:14px 18px;border-bottom:1.5px solid var(--line)}
@@ -438,7 +438,8 @@ kbd{border:1px solid var(--ink);padding:0 5px;font-size:12px;background:var(--su
 .live-picker-item:hover:not(:disabled){border-color:var(--ink);background:#f5f7f1}
 .live-picker-item:disabled{opacity:.55;cursor:default}
 .live-picker-item-on{border-color:var(--ink);background:#fff7bd}
-.live-picker-num{display:grid;place-items:center;min-width:52px;height:36px;padding:0 6px;background:var(--ink);color:var(--accent-ink);font-size:12px;font-weight:900;flex:none}
+.live-picker-num{display:grid;place-items:center;min-width:64px;height:36px;padding:0 6px;background:var(--ink);color:var(--accent-ink);font-size:12px;font-weight:900;white-space:nowrap;flex:none}
+.live-picker-label{padding:6px 2px 0;font-size:11px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
 .live-picker-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
 .live-picker-text strong{font-size:15px;line-height:1.25;overflow-wrap:anywhere}
 .live-picker-text small{font-size:12px;color:var(--mute)}

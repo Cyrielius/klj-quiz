@@ -1308,7 +1308,7 @@ export default function App() {
       else await updateEvent({ presentation_mode: 'waiting', presentation_message: '' });
     });
   }
-  function showOverlay(mode: 'black' | 'standings' | 'waiting' | 'sponsors') {
+  function showOverlay(mode: 'black' | 'standings' | 'waiting' | 'message' | 'sponsors') {
     enqueue(async () => {
       const { ev, tl, fr, idx, overlay } = currentNav();
       const sponsorsNow = parseSponsors(ev.presentation_message) !== null;
@@ -1331,7 +1331,7 @@ export default function App() {
       }
       if (mode !== 'standings') stopMusic();
       const directMode = tl.find((st) => st.kind === 'standings' && st.roundId)?.standingsMode ?? 'order';
-      await updateEvent({ presentation_mode: mode, presentation_message: mode === 'waiting' ? (idx < 0 ? '' : 'PAUZE') : mode === 'standings' ? encodeStandings(directMode) : '' });
+      await updateEvent({ presentation_mode: mode, presentation_message: mode === 'waiting' ? (idx < 0 ? '' : 'PAUZE') : mode === 'message' ? 'NU INDIENEN AUB' : mode === 'standings' ? encodeStandings(directMode) : '' });
     });
   }
   /** Back to the very beginning: as if the quiz had not started yet (points can optionally be wiped too). */

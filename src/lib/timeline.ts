@@ -116,6 +116,14 @@ export const stepLabel = (step: Pick<TimelineStep, 'kind' | 'pdfKind' | 'zuipbek
 
 export const isZuipbekerStep = (step: TimelineStep): boolean => step.kind === 'standings' && step.zuipbeker === true;
 
+/** A pause: either a PDF pause slide or a website pause screen. */
+export const isPauseStep = (step: Pick<TimelineStep, 'kind' | 'pdfKind'>): boolean =>
+  step.kind === 'pause' || (step.kind === 'pdf' && step.pdfKind === 'pause');
+
+/** A hand-in moment: either a PDF hand-in slide or a website hand-in screen. */
+export const isSubmissionStep = (step: Pick<TimelineStep, 'kind' | 'pdfKind'>): boolean =>
+  step.kind === 'submission' || (step.kind === 'pdf' && step.pdfKind === 'submission');
+
 let counter = 0;
 export const newStepId = () => `step-${Date.now().toString(36)}-${(counter++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
