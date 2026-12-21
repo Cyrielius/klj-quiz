@@ -11,7 +11,7 @@ import { encodeDirectOverlay, parseDirectOverlay, presentationMessageText } from
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
 import { resolvePresentationScreenState } from '../src/presenter/presentationState';
 import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerRanking, zuipbekerRevealSequence } from '../src/lib/zuipbeker';
-import { animationFor, ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
+import { animationFor, ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasRevealedPlace, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
 const pc = (id?: string) => (id ? counts[id] : undefined);
@@ -352,6 +352,16 @@ test('de drie prijsuitreiking-stappen staan los in het draaiboek en bewegen vrij
   const order = [z, ceremony, tb];
   const frames = buildFrames(order, pc, 3);
   assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.reveal ?? '-'}`), ['0:0', '0:1', '0:2', '0:3', '1:0', '1:1', '1:2', '1:3', '2:-']);
+});
+test('privé Top 2 start pas avant plaats 3 en blijft daarna actief', () => {
+  const events = ceremonyEvents(5, { start: 0, order: 'winnerFirst' });
+  assert.equal(hasRevealedPlace(events, 2, 3), false); // place 5 and 4 are on screen
+  assert.equal(hasRevealedPlace(events, 3, 3), true);  // place 3 has just appeared
+  assert.equal(hasRevealedPlace(events, events.length, 3), true); // also after winner and second
+  const zuipbeker = zuipbekerRevealSequence(3, 'winnerFirst').map((place) => [place]);
+  assert.equal(hasRevealedPlace(zuipbeker, 0, 3), false);
+  assert.equal(hasRevealedPlace(zuipbeker, 1, 3), true);
+  assert.equal(hasRevealedPlace(zuipbeker, 3, 3), true);
 });
 test('schiftingsvraag-kaart: beamerbericht herkennen', () => {
   assert.equal(encodeTiebreakCard(), 'schifting:kaart');
