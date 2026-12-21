@@ -3,7 +3,7 @@ import type { Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
 import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
 import { parseDirectOverlay } from '../lib/direct';
-import { encodeZuipbeker, parseZuipbeker, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
+import { encodeZuipbeker, parseZuipbeker, zuipbekerHasRevealedPlace, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
 import { ceremonyConfigOf, ceremonyEvents, ceremonyRevealCountForPreview, encodeCeremony, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
@@ -40,7 +40,6 @@ export interface LiveProps {
   onJump: (stepIndex: number) => void;
   onShowPauseSubmission: (stepIndex: number) => void;
   onCeremonyAction: (action: 'all' | 'restart' | 'skip') => void;
-  onZuipbekerOrder: (order: 'winnerFirst' | 'classic') => void;
   onOverlay: (mode: 'black' | 'standings' | 'waiting' | 'message' | 'sponsors') => void;
   onBackToQuiz: () => void;
   onFinish: () => void;
@@ -165,7 +164,6 @@ export function LiveView(p: LiveProps) {
           <button className="btn btn-secondary live-prev" disabled={!started || frameIndex <= 0 || p.busy || finished} onClick={p.onPrev} title="Vorige (←)"><ChevronLeft size={20} /> Vorige</button>
           <button className="btn btn-primary live-next" disabled={nextDisabled} onClick={nextAction} title="Volgende (→ of spatie)">{p.busy ? <RefreshCw size={20} className="spin" /> : <ChevronRight size={22} />}<span><strong>{p.busy ? 'Bezig…' : nextLabel}</strong>{nextHint && <small>{nextHint}</small>}</span></button>
         </div>
-        {started && !finished && step?.kind === 'standings' && step.zuipbeker && zuipbekerMessage && <div className="live-ceremony-actions"><span>Zuipbeker-volgorde:</span><button className={`btn btn-small ${zuipbekerMessage.revealOrder !== 'classic' ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy} onClick={() => p.onZuipbekerOrder('winnerFirst')}>3 → 1 → 2</button><button className={`btn btn-small ${zuipbekerMessage.revealOrder === 'classic' ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy} onClick={() => p.onZuipbekerOrder('classic')}>3 → 2 → 1</button></div>}
         {started && !finished && step?.kind === 'ceremony' && frame?.reveal !== undefined && <div className="live-ceremony-actions">
           <span>Prijsuitreiking:</span>
           <button className="btn btn-secondary btn-small" disabled={p.busy || frame.reveal === 0} onClick={() => p.onCeremonyAction('restart')}><RotateCcw size={14} /> Opnieuw</button>
@@ -183,17 +181,6 @@ export function LiveView(p: LiveProps) {
         </section>}
 
         <NextPreview bundle={bundle} timeline={timeline} frame={nextPreviewFrame} currentFrame={frame} overlayActive={p.overlayActive} started={started} />
-
-        <section className="panel live-direct">
-          <div className="panel-heading"><div><h2><MonitorPlay size={18} /> Direct op de beamer</h2></div></div>
-          <div className="live-direct-buttons">
-            <button className={`btn btn-secondary ${p.mode === 'black' && p.overlayActive ? 'btn-active' : ''}`} disabled={p.busy} onClick={() => p.onOverlay('black')}><LockKeyhole size={15} /> Zwart scherm</button>
-            <button className={`btn btn-secondary ${pauseActive ? 'btn-active' : ''}`} disabled={p.busy || finished} title={finished ? 'De quiz is afgerond' : 'Kies een pauze: een website-scherm of een pauze-dia uit je PDF (wordt direct getoond, het draaiboek blijft staan)'} onClick={() => setSlidePicker('pause')}><Pause size={15} /> Pauze <ChevronDown size={13} /></button>
-            <button className={`btn btn-secondary ${submissionActive ? 'btn-active' : ''}`} disabled={p.busy || finished} title={finished ? 'De quiz is afgerond' : 'Kies een indienmoment: een website-scherm of een indienmoment-dia uit je PDF (wordt direct getoond, het draaiboek blijft staan)'} onClick={() => setSlidePicker('submission')}><FileText size={15} /> Indienmoment <ChevronDown size={13} /></button>
-            <button className={`btn btn-secondary ${p.mode === 'standings' && p.overlayActive ? 'btn-active' : ''}`} disabled={p.busy} onClick={() => p.onOverlay('standings')}><Trophy size={15} /> Tussenstand</button>
-            <button className={`btn btn-secondary ${p.sponsorsOnScreen ? 'btn-active' : ''}`} disabled={p.busy || !p.hasSponsors} title={p.hasSponsors ? '' : 'Stel eerst een sponsor-PDF in (stap 5)'} onClick={() => p.onOverlay('sponsors')}><Presentation size={15} /> Sponsors</button>
-          </div>
-        </section>
 
         <section className="panel live-tools">
           <div className="live-tool-row"><span className={`beamer-lamp ${p.drawing.beamers > 0 ? 'lamp-on' : 'lamp-off'}`}><i />{isSupabaseConfigured ? (p.drawing.beamers > 0 ? `Beamer verbonden${p.drawing.beamers > 1 ? ` (${p.drawing.beamers})` : ''}` : p.drawing.linked ? 'Geen beamer verbonden' : 'Verbinding maken…') : 'Demo: geen apart beamerscherm'}</span>{isSupabaseConfigured && <button className="btn btn-secondary btn-small" disabled={p.drawing.beamers === 0} onClick={p.drawing.sendTest} title="Zet 5 seconden een testbeeld op de beamer">Testbeeld op beamer</button>}</div>
@@ -366,15 +353,29 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
   const currentStep = timeline[currentStepIndex];
   const parsedCeremony = event.presentation_mode === 'standings' && currentStep?.kind === 'ceremony'
     ? parseCeremony(event.presentation_message) : null;
+  const parsedZuipbeker = event.presentation_mode === 'standings' && currentStep?.kind === 'standings' && currentStep.zuipbeker
+    ? parseZuipbeker(event.presentation_message) : null;
   const currentFrameReveal = currentFrame?.stepIndex === currentStepIndex && currentFrame.reveal !== undefined
     ? currentFrame.reveal : null;
   const ceremonyReveal = currentStep?.kind === 'ceremony' && event.status !== 'finished'
     ? ceremonyRevealCountForPreview(parsedCeremony?.k ?? null, overlayActive, currentFrameReveal)
     : null;
-  const showPrivateTopTwo = currentStep?.kind === 'ceremony' && ceremonyReveal !== null
+  const showPrivateCeremonyTopTwo = currentStep?.kind === 'ceremony' && ceremonyReveal !== null
     ? hasRevealedPlace(ceremonyEvents(rows.length, ceremonyConfigOf(currentStep)), ceremonyReveal, 3)
     : false;
-  const topTwo = rows.slice(0, 2).map((row, i) => ({ name: row.team.name, winner: i === 0 }));
+  const zuipbekerRows = currentStep?.kind === 'standings' && currentStep.zuipbeker
+    ? zuipbekerRanking(bundle.teams.filter((team) => event.attendance_confirmed !== true || team.is_present === true), event.zuipbeker)
+    : [];
+  const zuipbekerReveal = currentStep?.kind === 'standings' && currentStep.zuipbeker && event.status !== 'finished'
+    ? (overlayActive ? currentFrameReveal : parsedZuipbeker?.reveal ?? currentFrameReveal)
+    : null;
+  const zuipbekerRevealOrder = parsedZuipbeker?.revealOrder ?? event.zuipbeker?.revealOrder ?? 'winnerFirst';
+  const showPrivateZuipbekerTopTwo = currentStep?.kind === 'standings' && currentStep.zuipbeker && event.status !== 'finished'
+    && zuipbekerHasRevealedPlace(zuipbekerReveal, 3, Math.min(3, zuipbekerRows.length), zuipbekerRevealOrder);
+  const showPrivateTopTwo = showPrivateCeremonyTopTwo || showPrivateZuipbekerTopTwo;
+  const previewTopTwoRows = (showPrivateZuipbekerTopTwo ? zuipbekerRows : rows)
+    .slice(0, 2)
+    .map((row, i) => ({ name: 'team' in row ? row.team.name : row.name, winner: i === 0 }));
 
   let nextEvent: Parameters<typeof PresentationStage>[0]['event'];
   let nextAsset: (typeof bundle.assets)[number] | null = null;
@@ -447,7 +448,7 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
   const body = showPrivateTopTwo
     ? <div className="private-top-two">
         <small>TOP 2 — PRIVÉ VOOR HOST &amp; BEDIENING</small>
-        {topTwo.map((row, i) => <b key={i}>{row.winner ? '(' + row.name + ')' : row.name}</b>)}
+        {previewTopTwoRows.map((row, i) => <b key={i}>{row.winner ? '(' + row.name + ')' : row.name}</b>)}
       </div>
     : <PresentationStage
         event={nextEvent}
