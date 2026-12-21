@@ -325,7 +325,7 @@ for (const spec of [
   ok(st[2].title === 'Schifting' && st[2].ceremonyPrizes?.length === 1 && st[2].ceremonyPrizes?.[0].place === TIEBREAK_PLACE && st[2].ceremonyPrizes?.[0].prize === 'Extra consumptie' && st[2].ceremonyPrizes?.[0].animation === 'fireworks', 'schiftingsvraag bewaart de aparte prijs (-1)');
   ok(isZuipbekerStep(st[3]) && st[3].title === 'Zuipbeker' && st[3].kind === 'standings', 'zuipbeker wordt een zuipbeker-standingsstap');
   const frames = buildFrames(st, () => 4, 6);
-  ok(frames.filter((f) => f.stepIndex === 1).length === 3 && frames.filter((f) => f.stepIndex === 2).length === 1 && frames.filter((f) => f.stepIndex === 3).length === 4, 'frames: rondes 3 (start 2, klassiek), schifting 1, zuipbeker 4');
+  ok(frames.filter((f) => f.stepIndex === 1).length === 3 && frames.filter((f) => f.stepIndex === 2).length === 2 && frames.filter((f) => f.stepIndex === 3).length === 4, 'frames: rondes 3 (start 2, klassiek), schifting 2, zuipbeker 4');
   const ex = exportPages(st, pdfs, rounds, () => 4);
   const re = parsePagesJson(parseJsonText(ex).value, pdfs, 'A', rounds);
   ok(re.errors.length === 0, 'export van prijsuitreiking-blokken is geldig: ' + re.errors.join('|'));
