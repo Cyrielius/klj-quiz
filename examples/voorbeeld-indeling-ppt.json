@@ -23,8 +23,8 @@
   ],
   "tiebreaker": {
     "question_id": "tiebreak-q1",
-    "question_page": 14,
-    "answer_page": 15,
+    "question_page": 16,
+    "answer_page": 17,
     "question": "Hoeveel kilometer bedraagt de afstand tussen Brussel en Antwerpen (hemelsbreed, afgerond)?",
     "answer": 42,
     "unit": "km",
@@ -136,6 +136,16 @@
     },
     {
       "page": 14,
+      "type": "pauze",
+      "title": "Pauze via PDF-dia"
+    },
+    {
+      "page": 15,
+      "type": "indienmoment",
+      "title": "Indienmoment via PDF-dia"
+    },
+    {
+      "page": 16,
       "type": "vraag",
       "question": 1,
       "question_id": "tiebreak-q1",
@@ -143,7 +153,7 @@
       "question_text": "Hoeveel kilometer bedraagt de afstand tussen Brussel en Antwerpen (hemelsbreed, afgerond)?"
     },
     {
-      "page": 15,
+      "page": 17,
       "type": "antwoord",
       "question_id": "tiebreak-q1",
       "title": "Antwoord schiftingsvraag",
