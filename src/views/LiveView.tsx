@@ -5,7 +5,7 @@ import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel,
 import { parseDirectOverlay } from '../lib/direct';
 import { encodeZuipbeker, parseZuipbeker, zuipbekerRankBy, zuipbekerRanking, zuipbekerRevealSequence } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
-import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakCard, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
+import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
 import { fmtPoints, isPdfAsset, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -378,12 +378,11 @@ function NextPreview({ bundle, timeline, frame }: { bundle: Bundle; timeline: Ti
     ? parseCeremony(event.presentation_message) : null;
   const currentZuipbeker = event.presentation_mode === 'standings' && currentStep?.kind === 'standings' && currentStep.zuipbeker
     ? parseZuipbeker(event.presentation_message) : null;
-  const currentCeremonyPlaces = currentCeremony
-    ? ceremonyEvents(rows.length, currentCeremony.cfg).slice(0, currentCeremony.k).flat()
+  const showPrivateTopTwo = currentCeremony
+    ? hasRevealedPlace(ceremonyEvents(rows.length, currentCeremony.cfg), currentCeremony.k, 3)
     : currentZuipbeker
-      ? zuipbekerRevealSequence(currentZuipbeker.rows.length, currentZuipbeker.revealOrder ?? 'winnerFirst').slice(0, currentZuipbeker.reveal ?? 0)
-      : [];
-  const showPrivateTopTwo = currentCeremonyPlaces.includes(3);
+      ? hasRevealedPlace(zuipbekerRevealSequence(currentZuipbeker.rows.length, currentZuipbeker.revealOrder ?? 'winnerFirst').map((place) => [place]), currentZuipbeker.reveal ?? 0, 3)
+      : false;
   const topTwo = currentZuipbeker
     ? currentZuipbeker.rows.slice(0, 2).map((row, i) => ({ name: row.name, winner: i === 0 }))
     : rows.slice(0, 2).map((row, i) => ({ name: row.team.name, winner: i === 0 }));
