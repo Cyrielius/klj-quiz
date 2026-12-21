@@ -1,0 +1,141 @@
+/* Shared audience-screen styling. Container units keep the projector and its small controller copy in proportion. */
+.presentation-stage {
+  --klj-red:#ef2d24;
+  --klj-ink:#1b1b1b;
+  --klj-font:Arial,'Liberation Sans','Helvetica Neue',Helvetica,sans-serif;
+  position:absolute;
+  inset:0;
+  width:100%;
+  height:100%;
+  overflow:hidden;
+  container-type:size;
+  container-name:presentation-screen;
+  color:#fff;
+  font-family:var(--klj-font);
+}
+.presentation-stage *{box-sizing:border-box}
+.presentation-stage .blackout-screen{position:absolute;inset:0;background:#000}
+.presentation-stage .presentation-load-error{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;gap:1.2cqh;padding:3cqw;background:#f3f5ef;color:#11120f}
+.presentation-stage .presentation-load-error h1{font-size:clamp(2cqw,5cqw,5.4cqw);margin:.8cqh 0 0;letter-spacing:-.05em}
+.presentation-stage .presentation-load-error p{max-width:68cqw;color:#656b61;font-size:1.5cqw;line-height:1.7;margin:0}
+.presentation-stage .file-warning-icon{display:grid;place-items:center;width:6cqw;height:6cqw;background:#fff0e1;border:2px solid #ff6b00;color:#9a4d00}
+.presentation-stage .file-warning-icon svg{width:2.5cqw;height:2.5cqw}
+
+/* PDF page and its optional drawing overlay */
+.presentation-stage .pdf-viewer{position:relative;display:flex;align-items:center;justify-content:center;overflow:hidden;width:100%;height:100%}
+.presentation-stage .pdf-viewer-canvas{display:block;width:100%;height:100%;max-width:none;max-height:none}
+.presentation-stage .pdf-viewer-stage{position:relative;flex:none}
+.presentation-stage .pdf-viewer-note{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.6cqh;color:#cfd4c8;font-weight:700;letter-spacing:.06em;text-align:center;padding:2cqw;pointer-events:none}
+.presentation-stage .pdf-viewer-error{color:#ffb3b3}
+.presentation-stage .pdf-viewer-error small{font-weight:400;opacity:.8}
+.presentation-stage .slide-frame{width:100%;height:100%;display:block;border:0;background:#fff}
+.presentation-stage .annotation-layer{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.presentation-stage .annotation-live{pointer-events:auto;cursor:crosshair;touch-action:none}
+
+/* Waiting and message screens */
+.presentation-stage .waiting-screen{position:absolute;inset:0;overflow:hidden;background:var(--klj-red);color:#fff}
+.presentation-stage .waiting-grid{display:none}
+.presentation-stage .waiting-screen .waiting-grid::before{content:"";position:absolute;left:-16cqh;top:-30cqh;width:62cqh;height:62cqh;border:max(2px,.35cqh) solid #ffffffb3;border-radius:50%}
+.presentation-stage .waiting-brand{position:absolute;top:4cqh;left:5cqw;display:flex;align-items:center;gap:1cqw;font-size:1.2cqw;font-weight:700;letter-spacing:.3em;color:#fff}
+.presentation-stage .waiting-brand .brand-mark{width:3.6cqw;height:3.6cqw;display:grid;place-items:center;background:#fff;border:0;box-shadow:none;border-radius:0}
+.presentation-stage .waiting-brand .brand-mark img{width:80%;height:80%;object-fit:contain}
+.presentation-stage .waiting-center{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:4cqw}
+.presentation-stage .waiting-rings{width:8cqw;height:8cqw;border:max(2px,.35cqh) solid #fff;border-radius:50%;display:grid;place-items:center;color:#fff;background:transparent;box-shadow:none;margin-bottom:3cqh}
+.presentation-stage .waiting-rings svg{width:3.6cqw;height:3.6cqw}
+.presentation-stage .waiting-center h1{font-size:clamp(2cqw,7cqw,11cqw);line-height:1.04;letter-spacing:-.02em;margin:2cqh 0 1.4cqh;max-width:90cqw;font-weight:700;text-transform:uppercase;color:#fff}
+.presentation-stage .waiting-center p{font-size:1.6cqw;color:#ffffffd9;line-height:1.7;max-width:65cqw;margin:0}
+.presentation-stage .waiting-progress{display:flex;align-items:center;gap:.8cqw;margin-top:3cqh}
+.presentation-stage .progress-dot{width:.6cqw;height:.6cqw;border-radius:50%;background:#ffffff66}
+.presentation-stage .progress-dot.active{background:#fff;box-shadow:none}
+.presentation-stage .progress-line{width:4cqw;height:1px;background:#ffffff66}
+.presentation-stage .waiting-preload{display:inline-flex;align-items:center;gap:.8cqw;margin-top:2cqh;font-weight:700;font-size:1.3cqw;letter-spacing:.14em;color:#fff;opacity:.9}
+.presentation-stage .waiting-preload svg{width:1.4cqw;height:1.4cqw}
+.presentation-stage .audience-message-screen{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:6cqw;background:var(--klj-red);color:#fff}
+.presentation-stage .audience-message-screen h1{font-size:clamp(2.2cqw,9cqw,12cqw);line-height:.98;letter-spacing:-.01em;font-weight:700;max-width:90cqw;margin:0;text-transform:uppercase;text-wrap:balance;overflow-wrap:anywhere}
+.presentation-stage .audience-message-screen h1::after{content:'';display:block;width:6cqw;height:.8cqh;background:#fff;margin:2.4cqh auto 0}
+
+/* KLJ standings: the complete ranking, distributed across columns when needed. */
+.presentation-stage .klj-screen{position:absolute;inset:0;overflow:hidden;background:var(--klj-red);color:#fff;display:flex;flex-direction:column;padding:4.2cqh 5cqw;font-family:var(--klj-font)}
+.presentation-stage .klj-circle{position:absolute;left:-14cqh;top:-26cqh;width:60cqh;height:60cqh;border:max(2px,.35cqh) solid #fff;border-radius:50%;pointer-events:none}
+.presentation-stage .klj-head{position:relative;flex:none;z-index:1}
+.presentation-stage .klj-head small{display:block;font-weight:700;font-size:1.5cqh;letter-spacing:.32em}
+.presentation-stage .klj-head h1{margin:.6cqh 0 0;font-size:clamp(2.3cqw,7cqw,11cqw);line-height:1;font-weight:700;letter-spacing:-.01em;text-transform:uppercase}
+.presentation-stage .klj-bar{display:block;width:6cqw;height:.9cqh;background:#fff;margin:1.6cqh 0 0}
+.presentation-stage .klj-head p{font-size:2.4cqh;margin:3cqh 0 0;font-weight:400}
+.presentation-stage .klj-list{position:relative;z-index:1;flex:1;min-height:0;list-style:none;margin:3cqh 0 0;padding:0;display:grid;grid-auto-flow:column;grid-template-rows:repeat(var(--rows),minmax(0,1fr));grid-template-columns:repeat(var(--cols),minmax(0,1fr));gap:1.1cqh 2.2cqw;align-content:stretch}
+.presentation-stage .klj-row{display:flex;align-items:center;gap:1.4cqw;min-height:0;padding:0 1.4cqw;background:#fff;color:var(--klj-ink);font-size:min(calc(62cqh / var(--rows) * .44),2.8cqw)}
+.presentation-stage .klj-badge{flex:none;height:1.55em;min-width:1.55em;padding:0 .3em;display:grid;place-items:center;border-radius:999px;background:var(--klj-red);color:#fff;font-weight:700;font-size:.78em;font-variant-numeric:tabular-nums}
+.presentation-stage .klj-row.is-first .klj-badge{background:var(--klj-ink)}
+.presentation-stage .klj-name{flex:1;min-width:0;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.presentation-stage .klj-pts{flex:none;color:var(--klj-red);font-weight:700;font-variant-numeric:tabular-nums}
+.presentation-stage .klj-pts small{font-size:.55em;color:var(--klj-ink);font-weight:400}
+.presentation-stage .klj-empty{position:relative;margin:auto;font-size:3cqh}
+.presentation-stage .klj-thanks{position:relative;z-index:1;margin:1.6cqh 0 0;flex:none;font-weight:700;font-size:2.4cqh;letter-spacing:.04em}
+.presentation-stage .klj-hidden{justify-content:center}
+.presentation-stage .klj-hidden .klj-head h1{font-size:clamp(3cqw,8cqw,13cqw)}
+.presentation-stage .klj-standings .klj-list:has(.klj-row:only-child){align-content:center}
+
+/* The prize ceremony and the Zuipbeker share the actual projector components. */
+.presentation-stage .ceremony{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:4cqh 8cqw;background:var(--klj-red);color:#fff;overflow:hidden;font-family:var(--klj-font)}
+.presentation-stage .ceremony-glow{position:absolute;inset:-20%;background:radial-gradient(circle at 50% 40%,rgba(255,255,255,.16),transparent 55%);animation:cer-pulse 3.2s ease-in-out infinite}
+.presentation-stage .ceremony-final .ceremony-glow{background:radial-gradient(circle at 50% 35%,rgba(255,255,255,.3),transparent 60%);animation-duration:1.6s}
+.presentation-stage .ceremony-head{position:relative;text-align:center;margin-bottom:2cqh;flex:none}
+.presentation-stage .ceremony-head small{letter-spacing:.3em;color:#fff;font-weight:700;font-size:1.5cqw}
+.presentation-stage .ceremony-head h1{margin:.4cqh 0 0;font-size:clamp(2cqw,min(6cqw,10cqh),9.2cqw);letter-spacing:-.04em;line-height:1;text-transform:uppercase;font-weight:700}
+.presentation-stage .ceremony-intro{position:relative;margin:auto;text-align:center}
+.presentation-stage .ceremony-trophy{font-size:18cqw;filter:drop-shadow(0 0 4cqw rgba(255,255,255,.35))}
+.presentation-stage .ceremony-trophy svg{width:5cqw;height:5cqw}
+.presentation-stage .ceremony-intro p{font-size:3.6cqw;color:#fff;font-weight:800;margin:0;animation:cer-blink 1.8s ease-in-out infinite}
+.presentation-stage .cer2-body{position:relative;display:grid;grid-template-columns:minmax(15cqw,36%) 1fr;gap:3cqw;flex:1;min-height:0;width:100%;overflow:hidden}
+.presentation-stage .cer2-body.cer2-solo{grid-template-columns:1fr}
+.presentation-stage .cer2-table{display:flex;flex-direction:column;gap:.7cqh;min-height:0;justify-content:center;overflow:hidden}
+.presentation-stage .cer2-row{display:flex;align-items:center;gap:1.2cqw;padding:.28em 1.2cqw;flex:0 0 auto;border:2px solid #ffffff22;background:#fff;color:var(--klj-ink);border-radius:0;font-size:inherit;overflow:hidden}
+.presentation-stage .cer2-table.medium .cer2-row{border-width:1.5px}
+.presentation-stage .cer2-table.dense .cer2-row{border-width:1px}
+.presentation-stage .cer2-row.is-hidden{opacity:.22}
+.presentation-stage .cer2-place{width:1.7em;height:1.7em;display:grid;place-items:center;font-size:.8em;font-weight:900;color:#fff;background:var(--klj-red);border-radius:999px;flex:none}
+.presentation-stage .cer2-name{flex:1;min-width:0;font-weight:800;overflow-wrap:anywhere;line-height:1.1;white-space:normal}
+.presentation-stage .cer2-points{font-weight:900;color:var(--klj-red);font-variant-numeric:tabular-nums;flex:none}
+.presentation-stage .cer2-gift{font-size:.9em;flex:none}
+.presentation-stage .cer2-gift svg{width:1.3cqw;height:1.3cqw}
+.presentation-stage .cer2-row.is-new{animation:cer-in .8s cubic-bezier(.2,1.3,.4,1) both,cer-flash 1.4s ease-out both}
+.presentation-stage .cer2-row.is-visible.place-1{box-shadow:0 0 0 .5cqh var(--klj-ink)}
+.presentation-stage .cer2-stage{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;min-height:0;overflow:hidden}
+.presentation-stage .cer2-card{width:100%;max-width:90cqw;max-height:100%;text-align:center;padding:2.4cqh 3cqw;border:0;border-radius:0;background:#fff;color:var(--klj-ink);animation:cer-in .9s cubic-bezier(.2,1.3,.4,1) both;position:relative;z-index:6;display:flex;flex-direction:column;justify-content:center;gap:.6cqh;overflow:hidden;box-shadow:none}
+.presentation-stage .cer2-card>*{flex:0 0 auto}
+.presentation-stage .cer2-card>small{display:block;letter-spacing:.3em;text-transform:uppercase;color:var(--klj-red);font-weight:900;font-size:2cqw}
+.presentation-stage .cer2-bigplace{font-size:clamp(5.6cqw,min(13cqw,20cqh),21cqw);font-weight:900;line-height:.95;letter-spacing:-.05em;color:var(--klj-red)}
+.presentation-stage .cer2-card h2{margin:0;font-size:clamp(2.6cqw,min(4.6cqw,7cqh),8.4cqw);letter-spacing:-.03em;line-height:1.05;overflow-wrap:anywhere}
+.presentation-stage .cer2-bigpoints{font-size:clamp(2.4cqw,min(4cqw,6.4cqh),7.6cqw);font-weight:900;color:var(--klj-red);margin-top:.6cqh;font-variant-numeric:tabular-nums}
+.presentation-stage .cer2-bigpoints small{font-size:.5em;color:var(--klj-ink)}
+.presentation-stage .cer2-prize{margin-top:1.2cqh;max-width:100%;padding:.35em .9em;background:var(--klj-ink);color:#fff;font-weight:900;font-size:clamp(1.8cqw,min(2.8cqw,4.6cqh),5.2cqw);border-radius:0;line-height:1.18;overflow-wrap:anywhere;align-self:center;animation:cer-blink 1.4s ease-in-out infinite}
+.presentation-stage .cer2-tiebreak-mark{font-size:7cqw;line-height:1;color:var(--klj-red);margin:.6cqh 0}
+.presentation-stage .cer2-tiebreak-mark svg{width:3.6cqw;height:3.6cqw}
+.presentation-stage .cer2-tiebreak-sub{font-size:2.1cqw;color:var(--klj-ink);opacity:.75;letter-spacing:.01em}
+.presentation-stage .cer2-tiebreak-sub b{color:var(--klj-red)}
+.presentation-stage .cer2-tiebreak-answer{margin-top:.8cqh;display:flex;flex-direction:column;gap:.2cqh}
+.presentation-stage .cer2-tiebreak-answer small{letter-spacing:.22em;text-transform:uppercase;font-weight:900;font-size:1.5cqw;color:var(--klj-ink);opacity:.65}
+.presentation-stage .cer2-tiebreak-answer b{font-size:clamp(3.4cqw,min(9cqw,14cqh),15cqw);line-height:1;font-weight:900;letter-spacing:-.03em;color:var(--klj-red)}
+.presentation-stage .cer2-card.is-winner{background:#fff;box-shadow:0 0 0 1.2cqh var(--klj-ink);animation:cer-win 1.2s cubic-bezier(.2,1.4,.4,1) both,cer-shine 1.6s ease-in-out 1.2s infinite alternate}
+.presentation-stage .cer2-card.anim-shine{overflow:hidden}
+.presentation-stage .cer2-card.anim-shine::after{content:'';position:absolute;top:0;bottom:0;width:30%;left:-40%;background:linear-gradient(100deg,transparent,rgba(255,255,255,.5),transparent);transform:skewX(-18deg);animation:cer-sweep 1.4s ease-in-out .8s 3}
+.presentation-stage .cer2-card.anim-spotlight{animation:cer-in .9s cubic-bezier(.2,1.3,.4,1) both,cer-shine 1.2s ease-in-out .9s 3 alternate}
+.presentation-stage .sparkles{position:absolute;inset:0;pointer-events:none;z-index:5}
+.presentation-stage .sparkles span{position:absolute;background:#fff;border-radius:50%;opacity:0;animation:cer-spark2 1.1s ease-out both}
+.presentation-stage .confetti{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+.presentation-stage .confetti span{position:absolute;top:-6cqh;opacity:0;animation:cer-fall linear infinite;width:.7cqw!important;height:.35cqw!important}
+.presentation-stage .fireworks{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5}
+.presentation-stage .burst{position:absolute;width:0;height:0}
+.presentation-stage .burst span{position:absolute;width:.6cqw;height:.6cqw;border-radius:50%;opacity:0;animation:cer-spark 1.5s ease-out infinite}
+.presentation-stage .zuipbeker-screen .cer2-table{gap:.9cqh!important}
+
+@keyframes cer-pulse{0%,100%{opacity:.6;transform:scale(1)}50%{opacity:1;transform:scale(1.06)}}
+@keyframes cer-blink{0%,100%{opacity:.55}50%{opacity:1}}
+@keyframes cer-bob{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-3cqh) rotate(3deg)}}
+@keyframes cer-in{0%{opacity:0;transform:translateY(8cqh) scale(.85)}60%{opacity:1;transform:translateY(-1cqh) scale(1.04)}100%{opacity:1;transform:none}}
+@keyframes cer-flash{0%{background:#ffd9d7}100%{background:#fff}}
+@keyframes cer-win{0%{opacity:0;transform:scale(.4) rotate(-4deg)}55%{opacity:1;transform:scale(1.14) rotate(1deg)}100%{opacity:1;transform:none}}
+@keyframes cer-shine{from{box-shadow:0 0 4cqw rgba(255,255,255,.35)}to{box-shadow:0 0 11cqw rgba(255,255,255,.8)}}
+@keyframes cer-fall{0%{opacity:1;transform:translate(0,0) rotate(0)}100%{opacity:1;transform:translate(var(--drift),112cqh) rotate(720deg)}}
+@keyframes cer-spark{0%{opacity:1;transform:translate(0,0) scale(1.1)}80%{opacity:1}100%{opacity:0;transform:translate(var(--dx),calc(var(--dy) + 4cqh)) scale(.3)}}
+@keyframes cer-spark2{0%{opacity:0;transform:scale(0)}30%{opacity:1;transform:scale(1.4)}100%{opacity:0;transform:scale(.2) translateY(-3cqh)}}
