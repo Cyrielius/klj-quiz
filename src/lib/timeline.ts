@@ -33,7 +33,7 @@ export function stepPageRange(step: TimelineStep, pageCount: PageCountLookup): {
   return { start, end: Math.max(start, end) };
 }
 
-export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup, teamCount = 5, zuipbekerCount?: number): Frame[] {
+export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup, teamCount = 5, zuipbekerCount?: number, zuipbekerRevealMode: 'top3' | 'winnerOnly' = 'top3'): Frame[] {
   const frames: Frame[] = [];
   timeline.forEach((step, stepIndex) => {
     if (step.kind === 'sponsors') return; // the sponsor screen is shown on request (before the start / "Direct op de beamer"), not as a step in the flow
@@ -44,8 +44,8 @@ export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup
       return;
     }
     if (step.kind === 'tiebreakCeremony') {
-      // One screen: who guessed closest, their guess, and the correct answer underneath.
-      frames.push({ stepIndex, page: null });
+      // Announce the winner first, then reveal the team and the correct answer.
+      frames.push({ stepIndex, page: null, reveal: 0 }, { stepIndex, page: null, reveal: 1 });
       return;
     }
     // The zuipbeker reveal is deliberately shorter than the normal ceremony:
@@ -54,7 +54,7 @@ export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup
       // Base the number of reveal moments on the actual ranking (all teams), not only on
       // the teams that are present: otherwise the winner can be unreachable.
       const count = zuipbekerCount != null ? zuipbekerCount : teamCount;
-      const top = Math.min(3, Math.max(1, count));
+      const top = Math.min(zuipbekerRevealMode === 'winnerOnly' ? 1 : 3, Math.max(1, count));
       for (let r = 0; r <= top; r++) frames.push({ stepIndex, page: null, reveal: r });
       return;
     }
