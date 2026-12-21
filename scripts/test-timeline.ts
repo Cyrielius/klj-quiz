@@ -626,7 +626,7 @@ test('zuipbeker: rangschikking kiest tussen meeste geld en aantal consumpties', 
   // Older tables without stored drink counts rank on 0 instead of crashing.
   const legacy = zuipbekerRanking(teams, { rankBy: 'drinks', tables: { '1': { total: 90, largestOrder: 30, orders: 2 } } });
   assert.equal(legacy[0].name, 'Team A');
-  assert.equal(legacy[0].drinks, 0);
+  assert.equal(legacy[0].drinks, undefined); // missing legacy counts are unknown, not zero
 });
 
 test('zuipbeker: enkel de top 3 krijgt onthullingsframes', () => {
@@ -668,7 +668,7 @@ test('zuipbeker: JSON-bericht bewaart onthulling, prijs en berekeningswijze; oud
   assert.equal(legacy?.reveal, undefined);
   assert.equal(legacy?.winnerPrize, undefined);
   assert.equal(legacy?.rankBy, undefined);
-  assert.equal(legacy?.rows[0].drinks, 0);
+  assert.equal(legacy?.rows[0].drinks, undefined); // don't invent a zero for old messages
 });
 
 test('zuipbeker: segment komt als stap in het draaiboek en blijft bij heropbouwen bewaard', () => {
