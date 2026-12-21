@@ -147,7 +147,8 @@ export default function PresentationStage({
     content = <StandingsScreen
       rows={standings.map((row) => ({ id: row.team.id, name: row.team.name, points: row.total }))}
       mode={standingsMode}
-      title="De tussenstand"
+      final={standingsMode === 'full'}
+      title={standingsMode === 'full' ? 'Eindstand' : 'De tussenstand'}
       subtitle={event.name}
       format={fmtPoints}
     />;
