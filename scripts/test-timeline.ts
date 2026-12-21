@@ -9,7 +9,7 @@ import { rankTeams, tiebreakAnswer, tiebreakWinner, isTiebreakRound, tiebreakDes
 import { encodeSponsors, parseSponsors, sponsorPage, parseStandings, encodeStandings } from '../src/lib/sponsors';
 import { encodeDirectOverlay, parseDirectOverlay, presentationMessageText } from '../src/lib/direct';
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
-import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerRanking } from '../src/lib/zuipbeker';
+import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerRanking, zuipbekerRevealSequence } from '../src/lib/zuipbeker';
 import { animationFor, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
@@ -33,6 +33,14 @@ test('direct pause payload is decoded for the audience and metadata never leaks'
   assert.equal(presentationMessageText(reported, 'PAUZE'), 'PAUZE · TIEN MINUTEN');
   assert.equal(presentationMessageText('__klj-direct-v1__:kapot', 'PAUZE'), 'PAUZE');
   assert.equal(presentationMessageText('gewone boodschap', 'PAUZE'), 'gewone boodschap');
+});
+test('Zuipbeker reveal sequence supports both podium orders and smaller teams', () => {
+  assert.deepEqual(zuipbekerRevealSequence(3, 'winnerFirst'), [3, 1, 2]);
+  assert.deepEqual(zuipbekerRevealSequence(3, 'classic'), [3, 2, 1]);
+  assert.deepEqual(zuipbekerRevealSequence(5, 'winnerFirst'), [5, 4, 3, 1, 2]);
+  assert.deepEqual(zuipbekerRevealSequence(2, 'winnerFirst'), [1, 2]);
+  assert.deepEqual(zuipbekerRevealSequence(2, 'classic'), [2, 1]);
+  assert.deepEqual(zuipbekerRevealSequence(1, 'classic'), [1]);
 });
 test('frames: pdf ranges expand per page, other steps are one frame', () => {
   const f = buildFrames(plan, pc);
