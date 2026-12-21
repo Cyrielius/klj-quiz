@@ -11,7 +11,7 @@ import { encodeSponsors, parseSponsors, sponsorPage, parseStandings, encodeStand
 import { encodeDirectOverlay, parseDirectOverlay, presentationMessageText } from '../src/lib/direct';
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
 import { resolvePresentationScreenState } from '../src/presenter/presentationState';
-import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerRanking, zuipbekerRevealSequence } from '../src/lib/zuipbeker';
+import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerHasRevealedPlace, zuipbekerRanking, zuipbekerRevealSequence } from '../src/lib/zuipbeker';
 import { animationFor, ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasRevealedPlace, ceremonyRevealCountForPreview, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
@@ -54,6 +54,13 @@ test('Zuipbeker reveal sequence supports both podium orders and smaller teams', 
   assert.deepEqual(zuipbekerRevealSequence(2, 'winnerFirst'), [1, 2]);
   assert.deepEqual(zuipbekerRevealSequence(2, 'classic'), [2, 1]);
   assert.deepEqual(zuipbekerRevealSequence(1, 'classic'), [1]);
+});
+test('Zuipbeker privévoorbeeld start pas nadat plaats 3 echt onthuld is', () => {
+  assert.equal(zuipbekerHasRevealedPlace(0, 3, 3, 'winnerFirst'), false);
+  assert.equal(zuipbekerHasRevealedPlace(1, 3, 3, 'winnerFirst'), true);
+  assert.equal(zuipbekerHasRevealedPlace(1, 3, 3, 'classic'), true);
+  assert.equal(zuipbekerHasRevealedPlace(2, 3, 5, 'classic'), false);
+  assert.equal(zuipbekerHasRevealedPlace(3, 3, 5, 'classic'), true);
 });
 test('frames: pdf ranges expand per page, other steps are one frame', () => {
   const f = buildFrames(plan, pc);
