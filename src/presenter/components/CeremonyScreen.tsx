@@ -118,7 +118,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
     <div className="ceremony-glow" />
     {!podiumActive && focus !== undefined && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
     {podiumActive && fresh.includes(1) && <><Confetti key={`podium-winner-confetti-${k}`} /><Fireworks key={`podium-winner-fireworks-${k}`} /></>}
-    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{k === 0 ? 'Prijsuitreiking' : 'De uitslag'}</h1></div>
+    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{k === 0 ? 'Eindstanden' : 'De uitslag'}</h1></div>
     {podiumActive ? <div className="cer2-podium" aria-label="Podium">
       {[2, 1, 3].map((place) => {
         const row = standings[place - 1];
@@ -140,7 +140,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
           <div className="cer2-podium-base" aria-hidden="true" />
         </div>;
       })}
-    </div> : k === 0 ? <div className="ceremony-intro"><div className="ceremony-trophy"><Trophy size={42} strokeWidth={1.8} /></div><p>En de winnaars zijn…</p></div> : <div className="cer2-body">
+    </div> : <div className="cer2-body">
       <div ref={tableRef} className={`cer2-table ${dense}`} style={{ gap: slots.length > 18 ? '0.2vh' : slots.length > 12 ? '0.4vh' : '0.7vh' }}>{slots.map((place) => {
         const row = standings[place - 1];
         const visible = shown.has(place) && Boolean(row);
