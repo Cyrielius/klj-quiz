@@ -10,7 +10,7 @@ import { ceremonyConfigOf, ceremonyEvents } from './ceremony';
 import type { CeremonyOrder, Prize } from './ceremony';
 import type { StandingsMode } from './sponsors';
 
-export interface Frame { stepIndex: number; page: number | null; /** ceremony: number of reveal moments already shown (0 = title screen) */ reveal?: number }
+export interface Frame { stepIndex: number; page: number | null; /** ceremony: number of reveal moments already shown (0 = title screen) */ reveal?: number; /** A separate blank-podium pause after place four and before place three. */ podiumIntro?: boolean; /** Unique cursor for repeated reveal counts within a ceremony step. */ cursor?: number; /** After a normal ceremony, show the full ranking once more. */ finalRanking?: boolean }
 
 export type PageCountLookup = (assetId: string | undefined) => number | undefined;
 
@@ -33,19 +33,25 @@ export function stepPageRange(step: TimelineStep, pageCount: PageCountLookup): {
   return { start, end: Math.max(start, end) };
 }
 
-export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup, teamCount = 5, zuipbekerCount?: number): Frame[] {
+export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup, teamCount = 5, zuipbekerCount?: number, zuipbekerRevealMode: 'top3' | 'winnerOnly' = 'top3'): Frame[] {
   const frames: Frame[] = [];
   timeline.forEach((step, stepIndex) => {
     if (step.kind === 'sponsors') return; // the sponsor screen is shown on request (before the start / "Direct op de beamer"), not as a step in the flow
     if (step.kind === 'ceremony') {
       // Only the normal places (1, 2, 3, …); the schiftingsvraag is its own step.
       const events = ceremonyEvents(teamCount, ceremonyConfigOf(step));
-      for (let r = 0; r <= events.length; r++) frames.push({ stepIndex, page: null, reveal: r });
+      for (let r = 0; r <= events.length; r++) {
+        // Keep the original cursor values for all existing reveal screens.
+        frames.push({ stepIndex, page: null, reveal: r, cursor: r + 1 });
+        if (r > 0 && events[r - 1]?.includes(4)) frames.push({ stepIndex, page: null, reveal: r, podiumIntro: true, cursor: 1000 + r });
+      }
+      // One extra click after the last podium reveal returns to the complete ranking.
+      frames.push({ stepIndex, page: null, reveal: events.length + 1, finalRanking: true, cursor: events.length + 2 });
       return;
     }
     if (step.kind === 'tiebreakCeremony') {
-      // One screen: who guessed closest, their guess, and the correct answer underneath.
-      frames.push({ stepIndex, page: null });
+      // Announce the winner first, then reveal the team and the correct answer.
+      frames.push({ stepIndex, page: null, reveal: 0 }, { stepIndex, page: null, reveal: 1 });
       return;
     }
     // The zuipbeker reveal is deliberately shorter than the normal ceremony:
@@ -54,7 +60,7 @@ export function buildFrames(timeline: TimelineStep[], pageCount: PageCountLookup
       // Base the number of reveal moments on the actual ranking (all teams), not only on
       // the teams that are present: otherwise the winner can be unreachable.
       const count = zuipbekerCount != null ? zuipbekerCount : teamCount;
-      const top = Math.min(3, Math.max(1, count));
+      const top = Math.min(zuipbekerRevealMode === 'winnerOnly' ? 1 : 3, Math.max(1, count));
       for (let r = 0; r <= top; r++) frames.push({ stepIndex, page: null, reveal: r });
       return;
     }
@@ -70,7 +76,7 @@ export function findFrameIndex(frames: Frame[], stepIndex: number, page: number)
   if (stepIndex < 0) return -1;
   const inStep = frames.map((f, i) => ({ f, i })).filter(({ f }) => f.stepIndex === stepIndex);
   if (!inStep.length) return -1;
-  const exact = inStep.find(({ f }) => (f.reveal !== undefined ? f.reveal + 1 === page : f.page === null || f.page === page));
+  const exact = inStep.find(({ f }) => (f.cursor !== undefined ? f.cursor === page : f.reveal !== undefined ? f.reveal + 1 === page : f.page === null || f.page === page));
   if (exact) return exact.i;
   if (inStep[0].f.reveal !== undefined || inStep[0].f.page === null) return inStep[0].i;
   // The live page is outside the step's range: snap to the nearest page of that step.

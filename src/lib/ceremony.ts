@@ -66,6 +66,13 @@ export function ceremonyEvents(teamCount: number, cfg: CeremonyConfig = DEFAULT_
 export const revealedPlaces = (events: number[][], k: number): number[] => events.slice(0, Math.max(0, k)).flat();
 /** True once a particular place has appeared; stays true for later reveal steps. */
 export const hasRevealedPlace = (events: number[][], k: number, place: number): boolean => revealedPlaces(events, k).includes(place);
+
+/** Keep the private finalists preview only while the next preview frame still belongs to this reveal step. */
+export const shouldShowPrivateTopTwoPreview = (
+  placeThreeRevealed: boolean,
+  currentStepIndex: number,
+  previewFrame?: { stepIndex: number; finalRanking?: boolean } | null,
+): boolean => Boolean(placeThreeRevealed && previewFrame && previewFrame.stepIndex === currentStepIndex && !previewFrame.finalRanking);
 /** The private preview reads the persisted podium message normally, but must fall back
  * to the current frame's reveal counter while a temporary host overlay is active. */
 export const ceremonyRevealCountForPreview = (
@@ -74,16 +81,19 @@ export const ceremonyRevealCountForPreview = (
   frameReveal: number | null,
 ): number | null => overlayActive ? frameReveal : messageReveal;
 
-export const encodeCeremony = (k: number, cfg: CeremonyConfig) => `podium:${k}:${cfg.start}:${cfg.order === 'classic' ? 'c' : 'w'}`;
-export function parseCeremony(message: string | undefined | null): { k: number; cfg: CeremonyConfig } | null {
-  const m = /^podium:(\d+):(\d+):([wc])$/.exec(message ?? '');
-  return m ? { k: Number(m[1]), cfg: { start: Number(m[2]), order: m[3] === 'c' ? 'classic' : 'winnerFirst' } } : null;
+export const encodeCeremony = (k: number, cfg: CeremonyConfig, podiumIntro = false) => `podium:${k}:${cfg.start}:${cfg.order === 'classic' ? 'c' : 'w'}${podiumIntro ? ':i' : ''}`;
+export function parseCeremony(message: string | undefined | null): { k: number; cfg: CeremonyConfig; podiumIntro: boolean } | null {
+  const m = /^podium:(\d+):(\d+):([wc])(:i)?$/.exec(message ?? '');
+  return m ? { k: Number(m[1]), cfg: { start: Number(m[2]), order: m[3] === 'c' ? 'classic' : 'winnerFirst' }, podiumIntro: Boolean(m[4]) } : null;
 }
 export const placeWord = (place: number, teamCount: number): string => {
   if (isTiebreakPlace(place)) return 'de schiftingsvraag';
   return place === 1 ? 'de winnaar' : isLastPlace(place, teamCount) ? 'de laatste plaats' : `plaats ${place}`;
 };
 
-/** Beamer message for the single schiftingsvraag-card screen (its own draaiboek step). */
+/** First screen announcing that the schiftingsvraag winner is about to be revealed. */
+export const encodeTiebreakAnnouncement = () => 'schifting:aankondiging';
+export const parseTiebreakAnnouncement = (message: string | undefined | null): boolean => message === 'schifting:aankondiging';
+/** The second screen reveals the winner and the correct answer. */
 export const encodeTiebreakCard = () => 'schifting:kaart';
 export const parseTiebreakCard = (message: string | undefined | null): boolean => /^schifting:(kaart|1)$/.test(message ?? '');

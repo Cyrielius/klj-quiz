@@ -15,7 +15,7 @@ import type { StandingsMode } from './lib/sponsors';
 import { isTiebreakRound, tiebreakDescription } from './lib/tiebreak';
 import { errorText } from './lib/errors';
 import { keepAwake, onAwakeChange } from './lib/keepAwake';
-import { ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakCard } from './lib/ceremony';
+import { ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakAnnouncement, encodeTiebreakCard } from './lib/ceremony';
 import { useBeamerLive } from './lib/useBeamerLive';
 import {
   ACTIVE_EVENT_KEY, STORAGE_KEY, audioMimeType, blankBundle, cleanFileName, fmtPoints, isAudioAsset, isPdfAsset, keyScore,
@@ -949,7 +949,8 @@ export default function App() {
   const currentStepIndex = Number(bundle.event?.current_timeline_step ?? -1);
   const participantCount = bundle.teams.filter((t) => bundle.event?.attendance_confirmed !== true || t.is_present === true).length;
   participantCountRef.current = participantCount;
-  const frames = useMemo(() => buildFrames(timeline, pageCountOf, participantCount, bundle.teams.length), [timeline, pageCountOf, participantCount, bundle.teams.length]);
+  const zuipbekerRevealMode = bundle.event?.zuipbeker?.revealMode ?? 'top3';
+  const frames = useMemo(() => buildFrames(timeline, pageCountOf, participantCount, bundle.teams.length, zuipbekerRevealMode), [timeline, pageCountOf, participantCount, bundle.teams.length, zuipbekerRevealMode]);
   const directOverlay = parseDirectOverlay(bundle.event?.presentation_message);
   const cursorPage = directOverlay ? directOverlay.prevPage : Math.max(1, Number(bundle.event?.current_slide_index ?? 1));
   const frameIndex = findFrameIndex(frames, currentStepIndex, cursorPage);
@@ -1084,7 +1085,7 @@ export default function App() {
     const removedLive = cursor >= 0 && ev.current_timeline_step === cursor && next[safe]?.id !== ev.quiz_timeline?.[cursor]?.id && ev.status === 'live';
     await updateEvent({ quiz_timeline: next, current_timeline_step: safe });
     if (removedLive && safe >= 0) {
-      const f = buildFrames(next, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length).find((x) => x.stepIndex === safe);
+      const f = buildFrames(next, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length, bundleRef.current.event?.zuipbeker?.revealMode ?? 'top3').find((x) => x.stepIndex === safe);
       if (f) await showFrame(f, 'jump');
     }
   }
@@ -1189,10 +1190,11 @@ export default function App() {
         const rows = zuipbekerRanking(bundleRef.current.teams, data);
         const reveal = Math.max(0, target.reveal ?? 0);
         patch.presentation_message = encodeZuipbeker({
-          title: data?.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker',
+          title: data?.orderSessionName ? `Colabeker · ${data.orderSessionName}` : 'Colabeker',
           rows,
           reveal,
           rankBy: zuipbekerRankBy(data),
+          revealMode: data?.revealMode ?? 'top3',
           revealOrder: data?.revealOrder ?? 'winnerFirst',
           ...(data?.winnerPrize?.trim() ? { winnerPrize: data.winnerPrize.trim() } : {}),
         });
@@ -1203,13 +1205,16 @@ export default function App() {
     }
     else if (step.kind === 'ceremony') {
       patch.presentation_mode = 'standings';
-      patch.presentation_message = encodeCeremony(target.reveal ?? 0, ceremonyConfigOverride ?? ceremonyConfigOf(step));
-      patch.current_slide_index = (target.reveal ?? 0) + 1; // database requires >= 1
+      patch.presentation_message = target.finalRanking
+        ? encodeStandings('full')
+        : encodeCeremony(target.reveal ?? 0, ceremonyConfigOverride ?? ceremonyConfigOf(step), target.podiumIntro);
+      patch.current_slide_index = target.cursor ?? (target.reveal ?? 0) + 1; // database requires >= 1
     }
     else if (step.kind === 'tiebreakCeremony') {
       patch.presentation_mode = 'standings';
-      patch.presentation_message = encodeTiebreakCard();
-      patch.current_slide_index = 1;
+      const reveal = Math.max(0, target.reveal ?? 0);
+      patch.presentation_message = reveal === 0 ? encodeTiebreakAnnouncement() : encodeTiebreakCard();
+      patch.current_slide_index = reveal + 1;
     }
     else if (step.kind === 'music') {
       if (!step.audioAssetId) return fail(`Stap “${step.title}” heeft geen muziekbestand.`);
@@ -1234,7 +1239,7 @@ export default function App() {
   function currentNav() {
     const ev = bundleRef.current.event!;
     const tl = ev.quiz_timeline ?? [];
-    const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length);
+    const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length, bundleRef.current.event?.zuipbeker?.revealMode ?? 'top3');
     const direct = parseDirectOverlay(ev.presentation_message);
     const idx = findFrameIndex(fr, Number(ev.current_timeline_step ?? -1), direct ? direct.prevPage : Math.max(1, Number(ev.current_slide_index ?? 1)));
     const step = idx >= 0 ? tl[fr[idx].stepIndex] : undefined;
@@ -1456,6 +1461,7 @@ export default function App() {
             rows,
             reveal,
             rankBy: zuipbekerRankBy(data),
+            revealMode: data.revealMode ?? onScreen.revealMode ?? 'top3',
             revealOrder: data.revealOrder ?? onScreen.revealOrder ?? 'winnerFirst',
             ...(data.winnerPrize?.trim() ? { winnerPrize: data.winnerPrize.trim() } : {}),
           }),
@@ -1489,7 +1495,7 @@ export default function App() {
         noticeFn('Zuipbeker-stap toegevoegd aan het draaiboek.', 'info');
       }
       if (stepIndex >= 0) {
-        const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length);
+        const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length, bundleRef.current.event?.zuipbeker?.revealMode ?? 'top3');
         const first = fr.findIndex((f) => f.stepIndex === stepIndex);
         if (first >= 0) { await showFrame(fr[first], 'jump'); return; }
       }
@@ -1497,7 +1503,7 @@ export default function App() {
       stopMusic();
       const prize = bundleRef.current.event?.zuipbeker?.winnerPrize?.trim();
       const rankBy = zuipbekerRankBy(bundleRef.current.event?.zuipbeker);
-      const ok = await updateEvent({ presentation_mode: 'standings', presentation_message: encodeZuipbeker({ title, rows, reveal: 0, rankBy, revealOrder: bundleRef.current.event?.zuipbeker?.revealOrder ?? 'winnerFirst', ...(prize ? { winnerPrize: prize } : {}) }), current_slide_index: 1 });
+      const ok = await updateEvent({ presentation_mode: 'standings', presentation_message: encodeZuipbeker({ title, rows, reveal: 0, rankBy, revealMode: bundleRef.current.event?.zuipbeker?.revealMode ?? 'top3', revealOrder: bundleRef.current.event?.zuipbeker?.revealOrder ?? 'winnerFirst', ...(prize ? { winnerPrize: prize } : {}) }), current_slide_index: 1 });
       if (ok) noticeFn('Zuipbeker staat op de beamer.', 'info');
     });
   }
@@ -1908,7 +1914,7 @@ export default function App() {
           {tab === 'prizes' && <PrizesView bundle={bundle} step={ceremonyStep} teamCount={participantCount} onAdd={() => addPrizeStep('ceremony')} onChange={(ch) => changePrizeStep('ceremony', ch)} onRemove={removeCeremony} />}
           {tab === 'tiebreak' && <TiebreakView bundle={bundle} step={tiebreakCeremonyStep} onAdd={() => addPrizeStep('tiebreakCeremony')} onChange={(ch) => changePrizeStep('tiebreakCeremony', ch)} onGoRounds={() => setTab('rounds')} />}
           {tab === 'live' && <LiveView bundle={bundle} timeline={timeline} frames={frames} frameIndex={frameIndex} mode={presentationMode} overlayActive={overlayActive} busy={busy} problems={problems} pageCounts={pageCounts} scoreProgress={scoreProgress} drawing={drawing} hasSponsors={Boolean(sponsorStep)} sponsorsOnScreen={sponsorsOnScreen} directStandingsMode={directStandingsMode} awake={awake} canStart={isHostRole(role)} onResetQuiz={() => void resetQuiz()}
-            onStart={startQuiz} onNext={goNext} onPrev={goPrev} onJump={jumpTo} onShowPauseSubmission={showPauseOrSubmission} onCeremonyAction={ceremonyAction} onZuipbekerOrder={(order) => { const data = bundleRef.current.event?.zuipbeker; if (data) void saveZuipbeker({ ...data, revealOrder: order }); }} onOverlay={showOverlay} onBackToQuiz={backToQuiz} onFinish={() => void finishQuiz()} onReopen={reopenQuiz} onNote={saveNote}
+            onStart={startQuiz} onNext={goNext} onPrev={goPrev} onJump={jumpTo} onShowPauseSubmission={showPauseOrSubmission} onCeremonyAction={ceremonyAction} onOverlay={showOverlay} onBackToQuiz={backToQuiz} onFinish={() => void finishQuiz()} onReopen={reopenQuiz} onNote={saveNote}
             onGo={(t) => (t === 'teams' ? goToTeams('attendance') : setTab(t))} onOpenPresenter={openPresenterSite} onCopyPresenterLink={copyPresenterLink} />}
           {tab === 'scores' && <ScoringView bundle={bundle} selectedRoundId={selectedRoundId} setSelectedRoundId={setSelectedRoundId} scoreDrafts={scoreDrafts} setScoreDrafts={setScoreDrafts} saveScore={saveScore} saveAllScores={saveAllScores} savingScores={savingScores} />}
           {tab === 'zuipbeker' && <ZuipbekerView bundle={bundle} busy={busy} onSave={saveZuipbeker} onSaveTable={(team, table) => saveAttendance(team, team.is_present === true, table)} onShow={showZuipbeker} onSetMode={(on) => void updateEvent({ mode: on ? 'zuipbeker' : 'quiz' })} />}

@@ -66,6 +66,8 @@ export interface ZuipbekerData {
   rankBy?: ZuipbekerRankBy;
   /** What the winner gets. Shown on the top-3 reveal; may stay empty. */
   winnerPrize?: string;
+  /** Reveal either the top 3 podium places or only the winner. */
+  revealMode?: 'top3' | 'winnerOnly';
   /** Top-3 reveal order after third place. */
   revealOrder?: 'winnerFirst' | 'classic';
 }

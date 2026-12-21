@@ -1,16 +1,16 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Wine } from 'lucide-react';
-import { Confetti, Fireworks } from './CeremonyScreen';
+import { Confetti, CountUp, Fireworks } from './CeremonyScreen';
 import { zuipbekerRevealSequence } from '../../lib/zuipbeker';
 
-interface Row { table: number; name: string; total: number; largestOrder: number; orders: number; drinks: number }
+interface Row { table: number; name: string; total: number; largestOrder: number; orders: number; drinks?: number }
 
 /**
  * The zuipbeker reveal, deliberately shorter than the normal prize ceremony:
  * title screen → third place → second place → winner. Places 4, 5, … are never shown.
  * The winner gets the same confetti and fireworks as the quiz ceremony.
  */
-export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPrize, rankBy = 'money', revealOrder = 'winnerFirst' }: {
+export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPrize, rankBy = 'money', revealOrder = 'winnerFirst', revealMode = 'top3' }: {
   title: string;
   rows: Row[];
   format: (n: number) => string;
@@ -18,12 +18,13 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
   winnerPrize?: string;
   rankBy?: 'money' | 'drinks';
   revealOrder?: 'winnerFirst' | 'classic';
+  revealMode?: 'top3' | 'winnerOnly';
 }) {
-  const top = rows.slice(0, 3);
+  const top = rows.slice(0, revealMode === 'winnerOnly' ? 1 : 3);
   const metric = (row: Row) => rankBy === 'drinks' ? row.drinks : row.total;
   const total = top.length;
   // Older saves have no reveal index: show the finished top 3 instead of pretending it is a live reveal.
-  const sequence = useMemo(() => zuipbekerRevealSequence(total, revealOrder), [total, revealOrder]);
+  const sequence = useMemo(() => zuipbekerRevealSequence(total, revealOrder, revealMode), [total, revealOrder, revealMode]);
   const k = typeof reveal === 'number' ? Math.max(0, Math.min(sequence.length, Math.floor(reveal))) : sequence.length;
   const shown = useMemo(() => new Set(sequence.slice(0, k)), [sequence, k]);
   // The place that was just revealed gets the big card.
@@ -49,32 +50,44 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
 
   return <section className={`ceremony cer2 zuipbeker-screen ${winnerShown ? 'ceremony-final' : ''}`}>
     <div className="ceremony-glow" />
-    {winnerShown && <Confetti key={`zb-confetti-${k}`} />}
-    {winnerShown && <Fireworks key={`zb-fireworks-${k}`} />}
+    {winnerShown && fresh === 1 && <Confetti key={`zb-confetti-${k}`} />}
+    {winnerShown && fresh === 1 && <Fireworks key={`zb-fireworks-${k}`} />}
     <div className="ceremony-head"><small>{(title || 'KLJ QUIZ').toUpperCase()}</small><h1>{k === 0 ? 'Zuipbeker' : 'De uitslag'}</h1></div>
     {total === 0
       ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>Nog geen bestellingen geteld.</p></div>
-      : k === 0
-        ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>En de top 3 van de zuipbeker is…</p></div>
-        : <div className="cer2-body">
-          <div className="cer2-table" style={{ gap: '0.9vh' }}>{Array.from({ length: total }, (_, i) => i + 1).map((place) => {
-            const row = top[place - 1];
-            const visible = shown.has(place);
-            return <div key={`${place}-${visible ? k : 'x'}`} className={`cer2-row place-${Math.min(place, 4)} ${visible ? 'is-visible' : 'is-hidden'} ${place === fresh ? 'is-new' : ''}`}>
-              <span className="cer2-place">{place}</span>
-              <strong className="cer2-name">{visible ? `${row.name}${row.table ? ` · tafel ${row.table}` : ''}` : ''}</strong>
-              <b className="cer2-points">{visible ? format(metric(row)) : ''}</b>
-            </div>;
-          })}</div>
-          <div className="cer2-stage">
-            {fresh !== null && <div key={`zb-stage-${k}`} ref={cardRef} className={`cer2-card anim-pop ${fresh === 1 ? 'is-winner' : ''}`}>
-              <small>{caption}</small>
-              <div className="cer2-bigplace">{fresh}</div>
-              <h2>{top[fresh - 1].name}</h2>
-              <div className="cer2-bigpoints">{format(metric(top[fresh - 1]))}</div>
-              {fresh === 1 && winnerPrize?.trim() && <div className="cer2-prize">{winnerPrize}</div>}
+      : revealMode === 'winnerOnly'
+          ? k === 0
+            ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>En de winnaar van de Colabeker is…</p></div>
+            : <div className="cer2-body cer2-solo">
+                <div className="cer2-stage">
+                  {fresh !== null && <div key={`zb-stage-${k}`} ref={cardRef} className="cer2-card anim-pop is-winner">
+                    <small>De winnaar!</small>
+                    <div className="cer2-bigplace">1</div>
+                    <h2>{top[0].name}</h2>
+                    <div className="cer2-bigpoints">{rankBy === 'drinks' && top[0].drinks == null ? '—' : format(metric(top[0]) ?? 0)}</div>
+                    {winnerPrize?.trim() && <div className="cer2-prize">{winnerPrize}</div>}
+                  </div>}
+                </div>
+              </div>
+          : <div className="cer2-podium" aria-label="Podium Colabeker">
+              {[2, 1, 3].map((place) => {
+                const row = top[place - 1];
+                if (!row) return null;
+                const visible = shown.has(place);
+                const isNew = fresh === place;
+                return <div key={`zb-podium-slot-${place}`} className={`cer2-podium-slot place-${place}`}>
+                  <div key={`zb-podium-card-${place}`} className={`cer2-card cer2-podium-card ${visible ? 'is-visible' : 'is-hidden'} ${isNew ? 'is-new' : ''} ${place === 1 && visible ? 'is-winner' : ''} anim-pop`}>
+                    {visible ? <>
+                      <small>{place === 1 ? 'De winnaar!' : `Plaats ${place}`}</small>
+                      <div className="cer2-bigplace">{place}</div>
+                      <h2>{row.name}{row.table ? <small className="cer2-podium-table">Tafel {row.table}</small> : null}</h2>
+                      <div className="cer2-bigpoints">{rankBy === 'drinks' && row.drinks == null ? '—' : isNew ? <CountUp key={`zb-points-${place}-${k}`} value={metric(row) ?? 0} format={format} delay={300} /> : format(metric(row) ?? 0)}</div>
+                      {place === 1 && winnerPrize?.trim() && <div className="cer2-prize">{winnerPrize}</div>}
+                    </> : <div className="cer2-podium-hidden" aria-hidden="true" />}
+                  </div>
+                  <div className="cer2-podium-base" aria-hidden="true" />
+                </div>;
+              })}
             </div>}
-          </div>
-        </div>}
   </section>;
 }

@@ -5,7 +5,7 @@ import type { CeremonyConfig, Prize, PrizeAnimation } from '../lib/ceremony';
 
 interface Row { id: string; name: string; points: number }
 
-function CountUp({ value, format, delay = 0 }: { value: number; format: (n: number) => string; delay?: number }) {
+export function CountUp({ value, format, delay = 0 }: { value: number; format: (n: number) => string; delay?: number }) {
   const [shown, setShown] = useState(0);
   useEffect(() => {
     let raf = 0; let start = 0;
@@ -59,7 +59,7 @@ function Effect({ type, light }: { type: PrizeAnimation; light: boolean }) {
  * Prize ceremony. Left: a table that fills up as places are revealed (worst place first).
  * Right: the place that was just revealed, big, with its prize and animation.
  */
-export default function CeremonyScreen({ standings, cfg, k, eventName, format, prizes }: { standings: Row[]; cfg: CeremonyConfig; k: number; eventName: string; format: (n: number) => string; prizes?: Prize[] }) {
+export default function CeremonyScreen({ standings, cfg, k, eventName, format, prizes, podiumIntro = false }: { standings: Row[]; cfg: CeremonyConfig; k: number; eventName: string; format: (n: number) => string; prizes?: Prize[]; podiumIntro?: boolean }) {
   const teamCount = standings.length;
   const events = useMemo(() => ceremonyEvents(teamCount, cfg), [teamCount, cfg.start, cfg.order]);
   const shown = new Set(revealedPlaces(events, k));
@@ -68,6 +68,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
   const n = startPlaceOf(teamCount, cfg);
   const slots = Array.from({ length: n }, (_, i) => i + 1);
   const winnerShown = shown.has(1);
+  const podiumActive = teamCount >= 3 && (podiumIntro || shown.has(3));
   const focusTeam = focus !== undefined ? standings[focus - 1] : undefined;
   const prize = focus !== undefined ? prizeFor(prizes, focus, teamCount) : null;
   const anim = focus !== undefined ? animationFor(prizes, focus, teamCount) : 'pop';
@@ -115,10 +116,31 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
   }, [k, focus, prizeSig]);
   return <section className={`ceremony cer2 ${winnerShown ? 'ceremony-final' : ''}`}>
     <div className="ceremony-glow" />
-    {focus !== undefined && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
-    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{k === 0 ? 'Prijsuitreiking' : 'De uitslag'}</h1></div>
-    {k === 0 && <div className="ceremony-intro"><div className="ceremony-trophy"><Trophy size={42} strokeWidth={1.8} /></div><p>En de winnaars zijn…</p></div>}
-    {k > 0 && <div className="cer2-body">
+    {!podiumActive && focus !== undefined && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
+    {podiumActive && fresh.includes(1) && <><Confetti key={`podium-winner-confetti-${k}`} /><Fireworks key={`podium-winner-fireworks-${k}`} /></>}
+    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{k === 0 ? 'Eindstanden' : 'De uitslag'}</h1></div>
+    {podiumActive ? <div className="cer2-podium" aria-label="Podium">
+      {[2, 1, 3].map((place) => {
+        const row = standings[place - 1];
+        if (!row) return null;
+        const visible = shown.has(place);
+        const isNew = fresh.includes(place);
+        const p = prizeFor(prizes, place, teamCount);
+        return <div key={`podium-slot-${place}`} className={`cer2-podium-slot place-${place}`}>
+          <div key={`podium-card-${place}`} className={`cer2-card cer2-podium-card ${visible ? 'is-visible' : 'is-hidden'} ${isNew ? 'is-new' : ''} ${place === 1 && visible ? 'is-winner' : ''} anim-${visible ? animationFor(prizes, place, teamCount) : 'pop'}`}>
+            {visible ? <>
+              {isNew && place !== 1 && <Effect key={`podium-effect-${place}-${k}`} type={p.hasPrize ? animationFor(prizes, place, teamCount) : 'pop'} light={!p.hasPrize} />}
+              <small>{place === 1 ? 'De winnaar!' : `Plaats ${place}`}</small>
+              <div className="cer2-bigplace">{place}</div>
+              <h2>{row.name}</h2>
+              <div className="cer2-bigpoints">{isNew ? <CountUp key={`points-${place}-${k}`} value={row.points} format={format} delay={300} /> : format(row.points)} <small>pt</small></div>
+              {p.hasPrize && <div className="cer2-prize">{p.prize}</div>}
+            </> : <div className="cer2-podium-hidden" aria-hidden="true" />}
+          </div>
+          <div className="cer2-podium-base" aria-hidden="true" />
+        </div>;
+      })}
+    </div> : <div className="cer2-body">
       <div ref={tableRef} className={`cer2-table ${dense}`} style={{ gap: slots.length > 18 ? '0.2vh' : slots.length > 12 ? '0.4vh' : '0.7vh' }}>{slots.map((place) => {
         const row = standings[place - 1];
         const visible = shown.has(place) && Boolean(row);
@@ -132,7 +154,29 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
         </div>;
       })}</div>
       <div className="cer2-stage">
-        {focusTeam && <div key={`stage-${k}`} ref={cardRef} className={`cer2-card anim-${anim} ${focus === 1 ? 'is-winner' : ''}`}>
+        {focus === 2 && winnerShown && standings[0] && focusTeam ? <div className="cer2-stage-stack cer2-stage-stack-three">
+          <div key="stage-winner-retained" className={`cer2-card cer2-card-compact anim-${animationFor(prizes, 1, teamCount)} is-winner`}>
+            <small>De winnaar!</small>
+            <div className="cer2-bigplace">1</div>
+            <h2>{standings[0].name}</h2>
+            <div className="cer2-bigpoints">{format(standings[0].points)} <small>pt</small></div>
+            {prizeFor(prizes, 1, teamCount).hasPrize && <div className="cer2-prize">{prizeFor(prizes, 1, teamCount).prize}</div>}
+          </div>
+          <div key="stage-runner-up-retained" className={`cer2-card cer2-card-compact anim-${anim}`}>
+            <small>Plaats 2</small>
+            <div className="cer2-bigplace">2</div>
+            <h2>{focusTeam.name}</h2>
+            <div className="cer2-bigpoints">{format(focusTeam.points)} <small>pt</small></div>
+            {prize?.hasPrize && <div className="cer2-prize">{prize.prize}</div>}
+          </div>
+          {standings[2] && <div key="stage-third-retained" className="cer2-card cer2-card-compact anim-pop">
+            <small>Plaats 3</small>
+            <div className="cer2-bigplace">3</div>
+            <h2>{standings[2].name}</h2>
+            <div className="cer2-bigpoints">{format(standings[2].points)} <small>pt</small></div>
+            {prizeFor(prizes, 3, teamCount).hasPrize && <div className="cer2-prize">{prizeFor(prizes, 3, teamCount).prize}</div>}
+          </div>}
+        </div> : focusTeam && <div key={`stage-${k}`} ref={cardRef} className={`cer2-card anim-${anim} ${focus === 1 ? 'is-winner' : ''}`}>
           <small>{caption}</small>
           <div className="cer2-bigplace">{focus}</div>
           <h2>{focusTeam.name}</h2>
@@ -141,6 +185,22 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
         </div>}
       </div>
     </div>}
+  </section>;
+}
+
+/** First screen: announce the upcoming result without revealing the team's name yet. */
+export function TiebreakAnnouncementScreen({ eventName }: { eventName: string }) {
+  return <section className="ceremony cer2 ceremony-tiebreak-card ceremony-tiebreak-announcement">
+    <div className="ceremony-glow" />
+    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>De schiftingsvraag</h1></div>
+    <div className="cer2-body cer2-solo">
+      <div className="cer2-stage">
+        <div className="cer2-card cer2-tiebreak-announcement">
+          <div className="cer2-tiebreak-mark"><SparklesIcon size={44} strokeWidth={1.8} /></div>
+          <h2>En de winnaar van de schiftingsvraag is…</h2>
+        </div>
+      </div>
+    </div>
   </section>;
 }
 

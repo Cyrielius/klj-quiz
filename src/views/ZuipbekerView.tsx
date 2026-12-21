@@ -32,6 +32,8 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
   const [message, setMessage] = useState('');
   const [prizeDraft, setPrizeDraft] = useState(stored.winnerPrize ?? '');
   const [savingRankBy, setSavingRankBy] = useState(false);
+  const [savingRevealOrder, setSavingRevealOrder] = useState(false);
+  const [savingRevealMode, setSavingRevealMode] = useState(false);
 
   const rankBy = zuipbekerRankBy(data);
   const rows = useMemo(() => zuipbekerRanking(bundle.teams, data), [bundle.teams, data]);
@@ -181,6 +183,52 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
     else setMessage('Prijs voor de winnaar opgeslagen.');
   };
 
+  const changeRevealMode = async (nextMode: 'top3' | 'winnerOnly') => {
+    const currentMode = data.revealMode === 'winnerOnly' ? 'winnerOnly' : 'top3';
+    if (nextMode === currentMode || savingRevealMode) return;
+    const previous = data;
+    const next: ZuipbekerData = { ...data, revealMode: nextMode };
+    setData(next);
+    setSavingRevealMode(true);
+    setError('');
+    setMessage('');
+    try {
+      const ok = await onSave(next);
+      if (!ok) {
+        setData(previous);
+        setError('De onthulling van de Colabeker kon niet worden opgeslagen.');
+        return;
+      }
+      setMessage(nextMode === 'winnerOnly' ? 'De Colabeker toont enkel de winnaar.' : 'De Colabeker toont de volledige top 3.');
+    } finally {
+      setSavingRevealMode(false);
+    }
+  };
+
+  const changeRevealOrder = async (nextOrder: 'winnerFirst' | 'classic') => {
+    const currentOrder = data.revealOrder === 'classic' ? 'classic' : 'winnerFirst';
+    if (nextOrder === currentOrder || savingRevealOrder) return;
+    const previous = data;
+    const next: ZuipbekerData = { ...data, revealOrder: nextOrder };
+    setData(next);
+    setSavingRevealOrder(true);
+    setError('');
+    setMessage('');
+    try {
+      const ok = await onSave(next);
+      if (!ok) {
+        setData(previous);
+        setError('De volgorde van de Colabeker kon niet worden opgeslagen.');
+        return;
+      }
+      setMessage(nextOrder === 'classic'
+        ? 'Volgorde opgeslagen: 3 → 2 → 1.'
+        : 'Volgorde opgeslagen: 3 → 1 → 2.');
+    } finally {
+      setSavingRevealOrder(false);
+    }
+  };
+
   const changeRankBy = async (nextRankBy: ZuipbekerRankBy) => {
     if (nextRankBy === rankBy || savingRankBy) return;
     const previous = data;
@@ -224,7 +272,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
         <input type="checkbox" checked={isZuipbeker} disabled={busy} onChange={(e) => onSetMode(e.target.checked)} />
         <span><b>Zuipbeker</b></span>
       </label>
-      <p className="subtle-label zuipbeker-placement-hint">De prijsuitreiking van de zuipbeker (top 3) is een eigen stap in het draaiboek. Zet ze aan of uit en sleep ze waar je wil bij Draaiboek → Stappen in volgorde. Je kan ze ook altijd manueel tonen met “Toon op beamer”.</p>
+      <p className="subtle-label zuipbeker-placement-hint">De prijsuitreiking van de Colabeker is een eigen stap in het draaiboek. Zet ze aan of uit en sleep ze waar je wil bij Draaiboek → Stappen in volgorde. Je kan ze ook altijd manueel tonen met “Toon op beamer”.</p>
     </section>
     <section className="panel zuipbeker-metric">
       <div className="panel-heading"><div><h2><Trophy size={19} /> Waarop telt de zuipbeker?</h2></div></div>
@@ -253,6 +301,26 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
         />
         <small className="subtle-label">Dit verschijnt op de winnaarskaart van de zuipbeker. Laat leeg om geen prijs te tonen.</small>
       </label>
+    </section>
+    <section className="panel zuipbeker-prize-order">
+      <div className="panel-heading"><div><h2><Trophy size={19} /> Onthulling van de Colabeker</h2></div></div>
+      <label className="plan-wide">Wat tonen we op de beamer?
+        <select className="input select-input" value={data.revealMode === 'winnerOnly' ? 'winnerOnly' : 'top3'}
+          disabled={busy || loading || savingRevealMode}
+          onChange={(e) => void changeRevealMode(e.target.value as 'top3' | 'winnerOnly')}>
+          <option value="top3">Top 3 tonen</option>
+          <option value="winnerOnly">Enkel de winnaar tonen</option>
+        </select>
+      </label>
+      {data.revealMode !== 'winnerOnly' && <label className="plan-wide">Volgorde van het podium
+        <select className="input select-input" value={data.revealOrder === 'classic' ? 'classic' : 'winnerFirst'}
+          disabled={busy || loading || savingRevealOrder}
+          onChange={(e) => void changeRevealOrder(e.target.value as 'winnerFirst' | 'classic')}>
+          <option value="classic">3 → 2 → 1 (klassiek)</option>
+          <option value="winnerFirst">3 → 1 → 2 (winnaar eerst)</option>
+        </select>
+        <small className="subtle-label">Deze volgorde geldt wanneer je de Top 3 laat tonen.</small>
+      </label>}
     </section>
     <section className="panel zuipbeker-intro">
       <div className="panel-heading"><div><h2><Wine size={19} /> {rankBy === 'drinks' ? 'Wie heeft de meeste consumpties?' : 'Wie heeft het meest besteed?'}</h2></div>{data.syncedAt && <span className="subtle-label">Laatst bijgewerkt: {new Date(data.syncedAt).toLocaleString('nl-BE')}</span>}</div>
