@@ -12,7 +12,7 @@ import { encodeDirectOverlay, parseDirectOverlay, presentationMessageText } from
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
 import { resolvePresentationScreenState } from '../src/presenter/presentationState';
 import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerHasRevealedPlace, zuipbekerRanking, zuipbekerRevealSequence } from '../src/lib/zuipbeker';
-import { animationFor, ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasRevealedPlace, ceremonyRevealCountForPreview, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakAnnouncement, parseTiebreakAnnouncement, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
+import { animationFor, ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasRevealedPlace, ceremonyRevealCountForPreview, shouldShowPrivateTopTwoPreview, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakAnnouncement, parseTiebreakAnnouncement, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
 const pc = (id?: string) => (id ? counts[id] : undefined);
@@ -237,15 +237,16 @@ test('zuipbeker reveal order supports winner-first and classic podium order', ()
   assert.equal(classic?.revealOrder, 'classic');
   assert.equal(parseZuipbeker(encodeZuipbeker({ title: 'oud', rows }))?.revealOrder, 'winnerFirst');
 });
-test('ceremony frames: title + one frame per reveal; navigation finds them', () => {
+test('ceremony frames: title + one frame per reveal + full ranking; navigation finds them', () => {
   const all: TimelineStep[] = [{ id: 'c', kind: 'ceremony', title: 'Prijs' }];
-  assert.equal(buildFrames(all, pc, 8).length, 9); // title + 8 places (8,7,6,5,4,3,1,2)
+  assert.equal(buildFrames(all, pc, 8).length, 10); // title + 8 places + full ranking
   const top5: TimelineStep[] = [{ id: 'c', kind: 'ceremony', title: 'Prijs', ceremonyStart: 5 }];
   const f = buildFrames(top5, pc, 8);
-  assert.deepEqual(f.map((x) => x.reveal), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(f.map((x) => x.reveal), [0, 1, 2, 3, 4, 5, 6]);
   assert.equal(f[findFrameIndex(f, 0, 3)].reveal, 2);
-  assert.equal(buildFrames([{ id: 'c', kind: 'ceremony', title: 'P', ceremonyPlaces: 5 }], pc, 8).length, 6); // older plans (top 5)
-  assert.equal(buildFrames(top5, pc, 3).length, 4); // only 3 teams: title, 3, winner, 2
+  assert.equal(f.at(-1)?.finalRanking, true);
+  assert.equal(buildFrames([{ id: 'c', kind: 'ceremony', title: 'P', ceremonyPlaces: 5 }], pc, 8).length, 7); // older plans (top 5) + full ranking
+  assert.equal(buildFrames(top5, pc, 3).length, 5); // title, 3 podium reveals, full ranking
 });
 test('ceremony order: from the last place up, after 3 straight to the winner, then 2', () => {
   const w = { start: 0, order: 'winnerFirst' as const };
@@ -367,9 +368,11 @@ test('points input: 0..999999,99 with at most two decimals', () => {
 });
 
 test('de drie prijsuitreiking-stappen staan los in het draaiboek en bewegen vrij', () => {
-  // 1. rondes: title + places 3, winner, 2 for 3 teams (4 frames)
+  // 1. rondes: title + places 3, winner, 2 + a full-ranking frame.
   const ceremony: TimelineStep = { id: 'c', kind: 'ceremony', title: 'Prijsuitreiking rondes', ceremonyPrizes: [{ place: 1, prize: 'Beker', animation: 'pop' }] };
-  assert.deepEqual(buildFrames([ceremony], pc, 3).map((f) => f.reveal), [0, 1, 2, 3]);
+  const ceremonyFrames = buildFrames([ceremony], pc, 3);
+  assert.deepEqual(ceremonyFrames.map((f) => f.reveal), [0, 1, 2, 3, 4]);
+  assert.equal(ceremonyFrames.at(-1)?.finalRanking, true);
   // 2. schiftingsvraag: announcement screen followed by the winner card (place -1 prize)
   const tb: TimelineStep = { id: 't', kind: 'tiebreakCeremony', title: 'Prijsuitreiking schiftingsvraag', ceremonyPrizes: [{ place: TIEBREAK_PLACE, prize: 'Extra consumptie', animation: 'confetti' }] };
   const tf = buildFrames([tb], pc, 8);
@@ -383,13 +386,19 @@ test('de drie prijsuitreiking-stappen staan los in het draaiboek en bewegen vrij
   // Free order, no placement settings: just the timeline order.
   const order = [z, ceremony, tb];
   const frames = buildFrames(order, pc, 3);
-  assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.reveal ?? '-'}`), ['0:0', '0:1', '0:2', '0:3', '1:0', '1:1', '1:2', '1:3', '2:0', '2:1']);
+  assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.reveal ?? '-'}${f.finalRanking ? ':ranking' : ''}`), ['0:0', '0:1', '0:2', '0:3', '0:4:ranking', '1:0', '1:1', '1:2', '1:3', '1:4:ranking', '2:0', '2:1']);
 });
-test('privé Top 2 start pas wanneer plaats 3 verschijnt en blijft daarna actief, ook bij tijdelijke overlay', () => {
+test('privé Top 2 start bij plaats 3 maar verdwijnt zodra de volgende preview de volledige ranking toont', () => {
   const events = ceremonyEvents(5, { start: 0, order: 'winnerFirst' });
   assert.equal(hasRevealedPlace(events, 2, 3), false); // plaats 5 en 4 zijn getoond
   assert.equal(hasRevealedPlace(events, 3, 3), true);  // plaats 3 is net getoond
-  assert.equal(hasRevealedPlace(events, events.length, 3), true); // blijft actief na winnaar en tweede plaats
+  assert.equal(hasRevealedPlace(events, events.length, 3), true); // plaats 3 blijft onthuld in de uitslag
+  const frames = buildFrames([{ id: 'c', kind: 'ceremony', title: 'Prijs' }], pc, 5);
+  const beforeRanking = frames.find((frame) => frame.reveal === events.length)!;
+  const fullRanking = frames.find((frame) => frame.finalRanking)!;
+  assert.equal(shouldShowPrivateTopTwoPreview(true, 0, beforeRanking), true);
+  assert.equal(shouldShowPrivateTopTwoPreview(true, 0, fullRanking), false);
+  assert.equal(shouldShowPrivateTopTwoPreview(true, 0, { stepIndex: 1 }), false);
 
   // Een tijdelijke overlay overschrijft het podiumbericht; de actieve frame-teller blijft leidend.
   assert.equal(ceremonyRevealCountForPreview(null, true, 2), 2);
