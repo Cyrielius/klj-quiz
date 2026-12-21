@@ -17,7 +17,7 @@ export function resolvePresentationScreenState(
     showFinale,
     isBlackout: !showFinale && mode === 'black',
     isLiveStandings: !showFinale && mode === 'standings',
-    isMessageScreen: !showFinale && (mode === 'message' || (mode === 'waiting' && Boolean(message))),
+    isMessageScreen: !showFinale && (mode === 'message' || (mode === 'waiting' && (Boolean(message) || status === 'live'))),
     shouldShowSlides: !showFinale && mode === 'slides',
   };
 }
