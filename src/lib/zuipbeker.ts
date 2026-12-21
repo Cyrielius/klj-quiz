@@ -147,7 +147,7 @@ const PREFIX = 'zuipbeker:';
 export interface ZuipbekerMessage {
   title: string;
   rows: ZuipbekerRow[];
-  /** 0 = title screen, 1 = third place, 2 = second place, 3 = winner. Omit for the full list. */
+  /** 0 = title screen; following indexes use zuipbekerRevealSequence. Omit for the full list. */
   reveal?: number;
   /** What the winner gets, shown on the winner card. */
   winnerPrize?: string;
@@ -155,6 +155,15 @@ export interface ZuipbekerMessage {
   revealOrder?: 'winnerFirst' | 'classic';
   /** Which value the rows are ranked on. Omit for older messages (money). */
   rankBy?: ZuipbekerRankBy;
+}
+
+/** Places in the order they should be revealed, starting with the lowest available podium place. */
+export function zuipbekerRevealSequence(totalPlaces: number, order: 'winnerFirst' | 'classic' = 'winnerFirst'): number[] {
+  const total = Math.max(0, Math.floor(Number(totalPlaces) || 0));
+  return [
+    ...Array.from({ length: Math.max(0, total - 2) }, (_, i) => total - i),
+    ...(order === 'classic' ? [2, 1] : [1, 2]).filter((place) => place <= total),
+  ];
 }
 
 export function encodeZuipbeker(message: ZuipbekerMessage): string {
