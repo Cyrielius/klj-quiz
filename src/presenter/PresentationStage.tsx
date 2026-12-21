@@ -1,3 +1,4 @@
+import './presentation-stage.css';
 import type { ReactNode } from 'react';
 import { LoaderCircle, MonitorPlay, WifiOff } from 'lucide-react';
 import { resolvePresentationScreenState } from './presentationState';
