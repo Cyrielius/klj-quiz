@@ -661,7 +661,7 @@ test('zuipbeker: JSON-bericht bewaart onthulling, prijs en berekeningswijze; oud
   assert.equal(parsed?.winnerPrize, 'Een beker');
   assert.equal(parsed?.rankBy, 'drinks');
   assert.equal(parsed?.revealMode, 'top3');
-  const winnerOnlyMessage = parseZuipbeker(encodeZuipbeker({ title: 'Colabeker', rows: [], revealMode: 'winnerOnly' }));
+  const winnerOnlyMessage = parseZuipbeker(encodeZuipbeker({ title: 'Zuipbeker', rows: [], revealMode: 'winnerOnly' }));
   assert.equal(winnerOnlyMessage?.revealMode, 'winnerOnly');
   assert.equal(parsed?.rows[0].drinks, 5);
   const legacy = parseZuipbeker('zuipbeker:' + JSON.stringify({ title: 'Zuipbeker', rows: [{ table: 1, name: 'A', total: 10, largestOrder: 4, orders: 2 }] }));

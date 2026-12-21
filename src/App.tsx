@@ -1190,7 +1190,7 @@ export default function App() {
         const rows = zuipbekerRanking(bundleRef.current.teams, data);
         const reveal = Math.max(0, target.reveal ?? 0);
         patch.presentation_message = encodeZuipbeker({
-          title: data?.orderSessionName ? `Colabeker · ${data.orderSessionName}` : 'Colabeker',
+          title: data?.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker',
           rows,
           reveal,
           rankBy: zuipbekerRankBy(data),

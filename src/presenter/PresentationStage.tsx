@@ -4,7 +4,7 @@ import { LoaderCircle, MonitorPlay, WifiOff } from 'lucide-react';
 import { resolvePresentationScreenState } from './presentationState';
 import PdfViewer from './components/PdfViewer';
 import CeremonyScreen, { TiebreakAnnouncementScreen, TiebreakCardScreen } from './components/CeremonyScreen';
-import { parseCeremony, parseTiebreakAnnouncement, parseTiebreakCard, type Prize } from './lib/ceremony';
+import { DEFAULT_CEREMONY, parseCeremony, parseTiebreakAnnouncement, parseTiebreakCard, type Prize } from './lib/ceremony';
 import { parseSponsors, parseStandings, sponsorPage } from '../lib/sponsors';
 import { presentationMessageText } from '../lib/direct';
 import StandingsScreen from './components/StandingsScreen';
@@ -144,21 +144,22 @@ export default function PresentationStage({
       prizes={ceremonyPrizes}
       podiumIntro={ceremony?.podiumIntro ?? false}
     />;
+  } else if (showFinale || (isLiveStandings && standingsMode === 'full')) {
+    // Same layout as the prize ceremony, with every place filled in and the winner on the right.
+    content = <CeremonyScreen
+      final
+      standings={standings.map((row) => ({ id: row.team.id, name: row.team.name, points: row.total }))}
+      cfg={DEFAULT_CEREMONY}
+      k={0}
+      eventName={event.name}
+      format={fmtPoints}
+      prizes={ceremonyPrizes ?? event.quiz_timeline?.find((step) => step.ceremonyPrizes?.length)?.ceremonyPrizes}
+    />;
   } else if (isLiveStandings) {
     content = <StandingsScreen
       rows={standings.map((row) => ({ id: row.team.id, name: row.team.name, points: row.total }))}
       mode={standingsMode}
-      final={standingsMode === 'full'}
-      title={standingsMode === 'full' ? 'Eindstand' : 'De tussenstand'}
-      subtitle={event.name}
-      format={fmtPoints}
-    />;
-  } else if (showFinale) {
-    content = <StandingsScreen
-      rows={standings.map((row) => ({ id: row.team.id, name: row.team.name, points: row.total }))}
-      mode="full"
-      final
-      title="Eindstand"
+      title="De tussenstand"
       subtitle={event.name}
       format={fmtPoints}
     />;

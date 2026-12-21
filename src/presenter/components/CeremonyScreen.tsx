@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Gift, Sparkles as SparklesIcon, Trophy } from 'lucide-react';
+import { Gift, Trophy } from 'lucide-react';
 import { animationFor, ceremonyEvents, isLastPlace, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE } from '../lib/ceremony';
 import type { CeremonyConfig, Prize, PrizeAnimation } from '../lib/ceremony';
 
@@ -59,22 +59,23 @@ function Effect({ type, light }: { type: PrizeAnimation; light: boolean }) {
  * Prize ceremony. Left: a table that fills up as places are revealed (worst place first).
  * Right: the place that was just revealed, big, with its prize and animation.
  */
-export default function CeremonyScreen({ standings, cfg, k, eventName, format, prizes, podiumIntro = false }: { standings: Row[]; cfg: CeremonyConfig; k: number; eventName: string; format: (n: number) => string; prizes?: Prize[]; podiumIntro?: boolean }) {
+export default function CeremonyScreen({ standings, cfg, k, eventName, format, prizes, podiumIntro = false, final = false }: { standings: Row[]; cfg: CeremonyConfig; k: number; eventName: string; format: (n: number) => string; prizes?: Prize[]; podiumIntro?: boolean; final?: boolean }) {
   const teamCount = standings.length;
   const events = useMemo(() => ceremonyEvents(teamCount, cfg), [teamCount, cfg.start, cfg.order]);
   const shown = new Set(revealedPlaces(events, k));
   const fresh = k > 0 ? events[k - 1] ?? [] : [];
   const focus = fresh[0];
   const n = startPlaceOf(teamCount, cfg);
-  const slots = Array.from({ length: n }, (_, i) => i + 1);
   const winnerShown = shown.has(1);
   const podiumActive = teamCount >= 3 && (podiumIntro || shown.has(3));
-  const finalOverview = events.length > 0 && k > events.length && events.every((event) => event.every((place) => shown.has(place)));
+  // End screen: either the last step of the ceremony or the end of the quiz. It lists every team.
+  const finalOverview = final || (events.length > 0 && k > events.length && events.every((event) => event.every((place) => shown.has(place))));
+  const slots = Array.from({ length: finalOverview ? teamCount : n }, (_, i) => i + 1);
   const focusTeam = focus !== undefined ? standings[focus - 1] : undefined;
   const prize = focus !== undefined ? prizeFor(prizes, focus, teamCount) : null;
   const anim = focus !== undefined ? animationFor(prizes, focus, teamCount) : 'pop';
   const caption = focus === 1 ? 'De winnaar!' : focus && isLastPlace(focus, teamCount) ? 'De laatste plaats' : focus ? `Plaats ${focus}` : '';
-  const dense = n > 12 ? 'dense' : n > 8 ? 'medium' : '';
+  const dense = slots.length > 12 ? 'dense' : slots.length > 8 ? 'medium' : '';
   const cardRef = useRef<HTMLDivElement | null>(null);
   const tableRef = useRef<HTMLDivElement | null>(null);
   const prizeSig = (prizes ?? []).map((p) => p.prize).join('|');
@@ -85,7 +86,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
     const el = tableRef.current;
     if (!el) return;
     const fit = () => {
-      const base = Math.max(9, Math.min(30, (window.innerHeight * 0.66 / Math.max(1, slots.length)) * 0.45));
+      const base = Math.max(9, Math.min(30, ((el.closest('.ceremony')?.clientHeight ?? window.innerHeight) * 0.66 / Math.max(1, slots.length)) * 0.45));
       let size = base;
       el.style.fontSize = `${size}px`;
       for (let i = 0; i < 80 && el.scrollHeight > el.clientHeight + 1 && size > 7; i++) {
@@ -114,18 +115,18 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
     const timer = window.setTimeout(fit, 120); // after fonts/layout settle
     window.addEventListener('resize', fit);
     return () => { window.clearTimeout(timer); window.removeEventListener('resize', fit); };
-  }, [k, focus, prizeSig]);
-  return <section className={`ceremony cer2 ${winnerShown ? 'ceremony-final' : ''}`}>
+  }, [k, focus, finalOverview, namesSig, prizeSig]);
+  return <section className={`ceremony cer2 ${winnerShown && !finalOverview ? 'ceremony-final' : ''}`}>
     <div className="ceremony-glow" />
-    {!podiumActive && focus !== undefined && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
-    {podiumActive && fresh.includes(1) && <><Confetti key={`podium-winner-confetti-${k}`} /><Fireworks key={`podium-winner-fireworks-${k}`} /></>}
-    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{finalOverview ? 'Eindstand' : k === 0 ? 'Eindstanden' : 'De uitslag'}</h1></div>
+    {!podiumActive && focus !== undefined && focus !== 2 && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
+    {podiumActive && winnerShown && !finalOverview && <><Confetti key="podium-winner-confetti" /><Fireworks key="podium-winner-fireworks" /></>}
+    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{finalOverview ? 'De uitslag' : k === 0 ? 'Eindstanden' : 'De uitslag'}</h1></div>
     {podiumActive && !finalOverview ? <div className="cer2-podium" aria-label="Podium">
       {[2, 1, 3].map((place) => {
         const row = standings[place - 1];
         if (!row) return null;
         const visible = shown.has(place);
-        const isNew = fresh.includes(place);
+        const isNew = fresh.includes(place) && place !== 2; // second place appears without animation
         const p = prizeFor(prizes, place, teamCount);
         return <div key={`podium-slot-${place}`} className={`cer2-podium-slot place-${place}`}>
           <div key={`podium-card-${place}`} className={`cer2-card cer2-podium-card ${visible ? 'is-visible' : 'is-hidden'} ${isNew ? 'is-new' : ''} ${place === 1 && visible ? 'is-winner' : ''} anim-${visible ? animationFor(prizes, place, teamCount) : 'pop'}`}>
@@ -141,7 +142,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
           <div className="cer2-podium-base" aria-hidden="true" />
         </div>;
       })}
-    </div> : <div className={`cer2-body ${finalOverview ? 'cer2-final-overview' : ''}`}>
+    </div> : <div className="cer2-body">
       <div ref={tableRef} className={`cer2-table ${dense}`} style={{ gap: slots.length > 18 ? '0.2vh' : slots.length > 12 ? '0.4vh' : '0.7vh' }}>{slots.map((place) => {
         const row = standings[place - 1];
         const visible = Boolean(row) && (finalOverview || shown.has(place));
@@ -155,8 +156,8 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
         </div>;
       })}</div>
       <div className="cer2-stage">
-        {finalOverview && standings[0] ? <div key="stage-final-winner" className="cer2-card is-winner">
-          <small>De winnaar!</small>
+        {finalOverview && standings[0] ? <div key="stage-final-winner" ref={cardRef} className="cer2-card">
+          <small>Plaats 1</small>
           <div className="cer2-bigplace">1</div>
           <h2>{standings[0].name}</h2>
           <div className="cer2-bigpoints">{format(standings[0].points)} <small>pt</small></div>
@@ -203,7 +204,6 @@ export function TiebreakAnnouncementScreen({ eventName }: { eventName: string })
     <div className="cer2-body cer2-solo">
       <div className="cer2-stage">
         <div className="cer2-card cer2-tiebreak-announcement">
-          <div className="cer2-tiebreak-mark"><SparklesIcon size={44} strokeWidth={1.8} /></div>
           <h2>En de winnaar van de schiftingsvraag is…</h2>
         </div>
       </div>
@@ -244,7 +244,6 @@ export function TiebreakCardScreen({ eventName, format, tiebreak, answer, prizes
       <div className="cer2-stage">
         <div ref={cardRef} className={`cer2-card cer2-tiebreak anim-${anim}`}>
           <small>De schiftingsvraag</small>
-          <div className="cer2-tiebreak-mark"><SparklesIcon size={36} strokeWidth={1.8} /></div>
           <h2>{tiebreak?.name ?? 'Nog geen winnaar'}</h2>
           <div className="cer2-tiebreak-sub">{tiebreak?.guess != null ? <>Gokte <b>{format(tiebreak.guess)}</b></> : 'Vul de antwoorden in bij de schiftingsvraag'}</div>
           <div className="cer2-tiebreak-answer"><small>Het juiste antwoord</small><b>{answer != null ? format(answer) : 'Nog niet ingevuld'}</b></div>

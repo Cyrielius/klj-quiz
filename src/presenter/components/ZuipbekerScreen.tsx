@@ -50,14 +50,14 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
 
   return <section className={`ceremony cer2 zuipbeker-screen ${winnerShown ? 'ceremony-final' : ''}`}>
     <div className="ceremony-glow" />
-    {winnerShown && fresh === 1 && <Confetti key={`zb-confetti-${k}`} />}
-    {winnerShown && fresh === 1 && <Fireworks key={`zb-fireworks-${k}`} />}
-    <div className="ceremony-head"><small>{(title || 'KLJ QUIZ').toUpperCase()}</small><h1>{k === 0 ? 'Zuipbeker' : 'Eindstand'}</h1></div>
+    {winnerShown && <Confetti key="zb-confetti" />}
+    {winnerShown && <Fireworks key="zb-fireworks" />}
+    <div className="ceremony-head"><small>{(title || 'KLJ QUIZ').toUpperCase()}</small><h1>Zuipbeker</h1></div>
     {total === 0
       ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>Nog geen bestellingen geteld.</p></div>
       : revealMode === 'winnerOnly'
           ? k === 0
-            ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>En de winnaar van de Colabeker is…</p></div>
+            ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>En de winnaar van de Zuipbeker is…</p></div>
             : <div className="cer2-body cer2-solo">
                 <div className="cer2-stage">
                   {fresh !== null && <div key={`zb-stage-${k}`} ref={cardRef} className="cer2-card anim-pop is-winner">
@@ -69,12 +69,12 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
                   </div>}
                 </div>
               </div>
-          : <div className="cer2-podium" aria-label="Podium Colabeker">
+          : <div className="cer2-podium" aria-label="Podium Zuipbeker">
               {[2, 1, 3].map((place) => {
                 const row = top[place - 1];
                 if (!row) return null;
                 const visible = shown.has(place);
-                const isNew = fresh === place;
+                const isNew = fresh === place && place !== 2; // second place appears without animation
                 return <div key={`zb-podium-slot-${place}`} className={`cer2-podium-slot place-${place}`}>
                   <div key={`zb-podium-card-${place}`} className={`cer2-card cer2-podium-card ${visible ? 'is-visible' : 'is-hidden'} ${isNew ? 'is-new' : ''} ${place === 1 && visible ? 'is-winner' : ''} anim-pop`}>
                     {visible ? <>

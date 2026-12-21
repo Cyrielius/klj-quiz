@@ -196,10 +196,10 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
       const ok = await onSave(next);
       if (!ok) {
         setData(previous);
-        setError('De onthulling van de Colabeker kon niet worden opgeslagen.');
+        setError('De onthulling van de Zuipbeker kon niet worden opgeslagen.');
         return;
       }
-      setMessage(nextMode === 'winnerOnly' ? 'De Colabeker toont enkel de winnaar.' : 'De Colabeker toont de volledige top 3.');
+      setMessage(nextMode === 'winnerOnly' ? 'De Zuipbeker toont enkel de winnaar.' : 'De Zuipbeker toont de volledige top 3.');
     } finally {
       setSavingRevealMode(false);
     }
@@ -218,7 +218,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
       const ok = await onSave(next);
       if (!ok) {
         setData(previous);
-        setError('De volgorde van de Colabeker kon niet worden opgeslagen.');
+        setError('De volgorde van de Zuipbeker kon niet worden opgeslagen.');
         return;
       }
       setMessage(nextOrder === 'classic'
@@ -272,7 +272,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
         <input type="checkbox" checked={isZuipbeker} disabled={busy} onChange={(e) => onSetMode(e.target.checked)} />
         <span><b>Zuipbeker</b></span>
       </label>
-      <p className="subtle-label zuipbeker-placement-hint">De prijsuitreiking van de Colabeker is een eigen stap in het draaiboek. Zet ze aan of uit en sleep ze waar je wil bij Draaiboek → Stappen in volgorde. Je kan ze ook altijd manueel tonen met “Toon op beamer”.</p>
+      <p className="subtle-label zuipbeker-placement-hint">De prijsuitreiking van de Zuipbeker is een eigen stap in het draaiboek. Zet ze aan of uit en sleep ze waar je wil bij Draaiboek → Stappen in volgorde. Je kan ze ook altijd manueel tonen met “Toon op beamer”.</p>
     </section>
     <section className="panel zuipbeker-metric">
       <div className="panel-heading"><div><h2><Trophy size={19} /> Waarop telt de zuipbeker?</h2></div></div>
@@ -303,7 +303,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
       </label>
     </section>
     <section className="panel zuipbeker-prize-order">
-      <div className="panel-heading"><div><h2><Trophy size={19} /> Onthulling van de Colabeker</h2></div></div>
+      <div className="panel-heading"><div><h2><Trophy size={19} /> Onthulling van de Zuipbeker</h2></div></div>
       <label className="plan-wide">Wat tonen we op de beamer?
         <select className="input select-input" value={data.revealMode === 'winnerOnly' ? 'winnerOnly' : 'top3'}
           disabled={busy || loading || savingRevealMode}

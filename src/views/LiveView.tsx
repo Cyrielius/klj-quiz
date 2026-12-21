@@ -15,6 +15,7 @@ import PdfViewer from '../components/PdfViewer';
 import AnnotationLayer from '../components/AnnotationLayer';
 import type { useBeamerLive } from '../lib/useBeamerLive';
 import PresentationStage from '../presenter/PresentationStage';
+import ScaledStage from '../components/ScaledStage';
 
 export interface LiveProps {
   bundle: Bundle;
@@ -315,7 +316,7 @@ export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }
     current_slide_index: Math.max(1, Number(frame?.page ?? event.current_slide_index ?? 1)),
   };
   return <div className="beamer-mirror" aria-label="Exacte kopie van het beamerscherm">
-    <PresentationStage
+    <ScaledStage><PresentationStage
       event={mirrorEvent}
       rounds={bundle.rounds}
       selectedAsset={asset}
@@ -323,7 +324,7 @@ export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }
       pdfCacheKey={presentationAssetCacheKey(asset)}
       sponsorPageOverride={parseSponsors(mirrorEvent.presentation_message) ? drawing.sponsorPage ?? undefined : undefined}
       pdfOverlay={<AnnotationLayer strokes={drawing.strokes} interactive={drawing.enabled} color={drawing.color} width={drawing.width} onBegin={drawing.begin} onExtend={drawing.extend} onEnd={drawing.end} />}
-    />
+    /></ScaledStage>
   </div>;
 }
 
@@ -481,7 +482,7 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
   return <section className="panel live-next-preview">
     <div className="panel-heading"><div><h2>{step ? step.title + (frame?.finalRanking ? ' · Volledige ranking' : frame?.page != null ? ' · pagina ' + frame.page : frame?.reveal ? ' · stap ' + frame.reveal : '') : started || event.status === 'finished' ? 'Einde van de quiz' : 'Nog geen volgende stap'}</h2></div></div>
     <div className="beamer-mirror" aria-label={showPrivateTopTwo ? 'Privévoorbeeld Top 2' : 'Volgende beamerscherm'}>
-      <div className="beamer-mirror-inner">{body}</div>
+      <div className="beamer-mirror-inner">{showPrivateTopTwo ? body : <ScaledStage>{body}</ScaledStage>}</div>
     </div>
     <div className="live-keys">Alleen voor jou zichtbaar.</div>
   </section>;
