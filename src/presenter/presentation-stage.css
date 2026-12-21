@@ -70,3 +70,11 @@
 .presentation-stage .ceremony-tiebreak-announcement .cer2-tiebreak-announcement{background:transparent!important;box-shadow:none!important;border:0!important;color:#fff!important;padding:2cqh 3cqw}
 .presentation-stage .ceremony-tiebreak-announcement .cer2-tiebreak-announcement h2{color:#fff!important;text-shadow:0 1cqh 3cqh #8b000055}
 .presentation-stage .ceremony-tiebreak-announcement .cer2-tiebreak-mark{color:#fff!important;opacity:.9}
+
+/* Final overview: all other teams on the left, the winner larger on the right. */
+.presentation-stage .klj-final .klj-list{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(var(--rows),minmax(0,1fr));grid-auto-flow:column}
+.presentation-stage .klj-final .klj-row.is-first{grid-column:3;grid-row:1 / span var(--rows);flex-direction:column;justify-content:center;text-align:center;gap:2cqh;padding:2cqh;white-space:normal;font-size:min(calc(72cqh / var(--rows)),4.8cqw)}
+.presentation-stage .klj-final .klj-row.is-first .klj-badge{font-size:3.2em;min-width:1.55em;height:1.55em}
+.presentation-stage .klj-final .klj-row.is-first .klj-name{flex:none;white-space:normal;overflow:visible;text-overflow:clip;font-size:1.45em;line-height:1.05}
+.presentation-stage .klj-final .klj-row.is-first .klj-pts{font-size:1.25em}
+@container projector (max-width:700px){.presentation-stage .klj-final .klj-list{grid-template-columns:repeat(2,minmax(0,1fr))}.presentation-stage .klj-final .klj-row.is-first{grid-column:2;grid-row:1 / span var(--rows);font-size:min(calc(66cqh / var(--rows)),5cqw)}}
