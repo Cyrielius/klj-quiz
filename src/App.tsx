@@ -1193,6 +1193,7 @@ export default function App() {
           rows,
           reveal,
           rankBy: zuipbekerRankBy(data),
+          revealOrder: data?.revealOrder ?? 'winnerFirst',
           ...(data?.winnerPrize?.trim() ? { winnerPrize: data.winnerPrize.trim() } : {}),
         });
         patch.current_slide_index = reveal + 1; // database requires >= 1
@@ -1452,6 +1453,7 @@ export default function App() {
             rows,
             reveal,
             rankBy: zuipbekerRankBy(data),
+            revealOrder: data.revealOrder ?? onScreen.revealOrder ?? 'winnerFirst',
             ...(data.winnerPrize?.trim() ? { winnerPrize: data.winnerPrize.trim() } : {}),
           }),
           current_slide_index: reveal + 1,
@@ -1468,7 +1470,7 @@ export default function App() {
     enqueue(async () => {
       const ev = bundleRef.current.event;
       if (!ev) return;
-      // Prefer the zuipbeker step from the draaiboek: that one has reveal frames (title → 3 → 2 → winner).
+      // Prefer the zuipbeker step from the draaiboek: title → lower podium places → winner/second in the selected order.
       let tl = ev.quiz_timeline ?? [];
       let stepIndex = tl.findIndex(isZuipbekerStep);
       if (stepIndex < 0) {
@@ -1492,7 +1494,7 @@ export default function App() {
       stopMusic();
       const prize = bundleRef.current.event?.zuipbeker?.winnerPrize?.trim();
       const rankBy = zuipbekerRankBy(bundleRef.current.event?.zuipbeker);
-      const ok = await updateEvent({ presentation_mode: 'standings', presentation_message: encodeZuipbeker({ title, rows, reveal: 0, rankBy, ...(prize ? { winnerPrize: prize } : {}) }), current_slide_index: 1 });
+      const ok = await updateEvent({ presentation_mode: 'standings', presentation_message: encodeZuipbeker({ title, rows, reveal: 0, rankBy, revealOrder: bundleRef.current.event?.zuipbeker?.revealOrder ?? 'winnerFirst', ...(prize ? { winnerPrize: prize } : {}) }), current_slide_index: 1 });
       if (ok) noticeFn('Zuipbeker staat op de beamer.', 'info');
     });
   }
@@ -1903,7 +1905,7 @@ export default function App() {
           {tab === 'prizes' && <PrizesView bundle={bundle} step={ceremonyStep} teamCount={participantCount} onAdd={() => addPrizeStep('ceremony')} onChange={(ch) => changePrizeStep('ceremony', ch)} onRemove={removeCeremony} />}
           {tab === 'tiebreak' && <TiebreakView bundle={bundle} step={tiebreakCeremonyStep} onAdd={() => addPrizeStep('tiebreakCeremony')} onChange={(ch) => changePrizeStep('tiebreakCeremony', ch)} onGoRounds={() => setTab('rounds')} />}
           {tab === 'live' && <LiveView bundle={bundle} timeline={timeline} frames={frames} frameIndex={frameIndex} mode={presentationMode} overlayActive={overlayActive} busy={busy} problems={problems} pageCounts={pageCounts} scoreProgress={scoreProgress} drawing={drawing} hasSponsors={Boolean(sponsorStep)} sponsorsOnScreen={sponsorsOnScreen} directStandingsMode={directStandingsMode} awake={awake} canStart={isHostRole(role)} onResetQuiz={() => void resetQuiz()}
-            onStart={startQuiz} onNext={goNext} onPrev={goPrev} onJump={jumpTo} onShowPauseSubmission={showPauseOrSubmission} onCeremonyAction={ceremonyAction} onOverlay={showOverlay} onBackToQuiz={backToQuiz} onFinish={() => void finishQuiz()} onReopen={reopenQuiz} onNote={saveNote}
+            onStart={startQuiz} onNext={goNext} onPrev={goPrev} onJump={jumpTo} onShowPauseSubmission={showPauseOrSubmission} onCeremonyAction={ceremonyAction} onZuipbekerOrder={(order) => { const data = bundleRef.current.event?.zuipbeker; if (data) void saveZuipbeker({ ...data, revealOrder: order }); }} onOverlay={showOverlay} onBackToQuiz={backToQuiz} onFinish={() => void finishQuiz()} onReopen={reopenQuiz} onNote={saveNote}
             onGo={(t) => (t === 'teams' ? goToTeams('attendance') : setTab(t))} onOpenPresenter={openPresenterSite} onCopyPresenterLink={copyPresenterLink} />}
           {tab === 'scores' && <ScoringView bundle={bundle} selectedRoundId={selectedRoundId} setSelectedRoundId={setSelectedRoundId} scoreDrafts={scoreDrafts} setScoreDrafts={setScoreDrafts} saveScore={saveScore} saveAllScores={saveAllScores} savingScores={savingScores} />}
           {tab === 'zuipbeker' && <ZuipbekerView bundle={bundle} busy={busy} onSave={saveZuipbeker} onSaveTable={(team, table) => saveAttendance(team, team.is_present === true, table)} onShow={showZuipbeker} onSetMode={(on) => void updateEvent({ mode: on ? 'zuipbeker' : 'quiz' })} />}

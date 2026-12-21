@@ -46,6 +46,12 @@ export function parseDirectOverlay(message: string | undefined | null): DirectOv
 
 /** The text the audience sees on a pause/message screen, without direct-overlay metadata. */
 export function presentationMessageText(message: string | undefined | null, fallback: string): string {
-  const direct = parseDirectOverlay(message);
-  return direct ? (direct.text || fallback) : (message || fallback);
+  const raw = message ?? '';
+  const direct = parseDirectOverlay(raw);
+  if (direct) return direct.text || fallback;
+  // Internal overlay payloads are transport metadata, never audience copy.
+  // Fail closed for malformed/partial payloads too: displaying the raw value
+  // would expose strings such as __klj-direct-v1__:89:pause:... on the projector.
+  if (raw.includes(DIRECT_PREFIX)) return fallback;
+  return raw || fallback;
 }

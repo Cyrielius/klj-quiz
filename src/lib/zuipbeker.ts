@@ -147,12 +147,23 @@ const PREFIX = 'zuipbeker:';
 export interface ZuipbekerMessage {
   title: string;
   rows: ZuipbekerRow[];
-  /** 0 = title screen, 1 = third place, 2 = second place, 3 = winner. Omit for the full list. */
+  /** 0 = title screen; following indexes use zuipbekerRevealSequence. Omit for the full list. */
   reveal?: number;
   /** What the winner gets, shown on the winner card. */
   winnerPrize?: string;
+  /** Order after third place: reveal winner then second, or second then winner. */
+  revealOrder?: 'winnerFirst' | 'classic';
   /** Which value the rows are ranked on. Omit for older messages (money). */
   rankBy?: ZuipbekerRankBy;
+}
+
+/** Places in the order they should be revealed, starting with the lowest available podium place. */
+export function zuipbekerRevealSequence(totalPlaces: number, order: 'winnerFirst' | 'classic' = 'winnerFirst'): number[] {
+  const total = Math.max(0, Math.floor(Number(totalPlaces) || 0));
+  return [
+    ...Array.from({ length: Math.max(0, total - 2) }, (_, i) => total - i),
+    ...(order === 'classic' ? [2, 1] : [1, 2]).filter((place) => place <= total),
+  ];
 }
 
 export function encodeZuipbeker(message: ZuipbekerMessage): string {
@@ -162,7 +173,7 @@ export function encodeZuipbeker(message: ZuipbekerMessage): string {
 export function parseZuipbeker(message: string | null | undefined): ZuipbekerMessage | null {
   if (!message || !message.startsWith(PREFIX)) return null;
   try {
-    const parsed = JSON.parse(message.slice(PREFIX.length)) as { title?: unknown; rows?: unknown; reveal?: unknown; winnerPrize?: unknown; rankBy?: unknown };
+    const parsed = JSON.parse(message.slice(PREFIX.length)) as { title?: unknown; rows?: unknown; reveal?: unknown; winnerPrize?: unknown; revealOrder?: unknown; rankBy?: unknown };
     if (!Array.isArray(parsed.rows)) return null;
     const rows = parsed.rows
       .filter((row): row is ZuipbekerRow => Boolean(row) && typeof row === 'object')
@@ -181,6 +192,7 @@ export function parseZuipbeker(message: string | null | undefined): ZuipbekerMes
       rows,
       ...(Number.isInteger(reveal) && reveal >= 0 ? { reveal } : {}),
       ...(typeof parsed.winnerPrize === 'string' && parsed.winnerPrize.trim() ? { winnerPrize: parsed.winnerPrize.trim() } : {}),
+      revealOrder: parsed.revealOrder === 'classic' ? 'classic' : 'winnerFirst',
       ...(rankBy ? { rankBy } : {}),
     };
   } catch {

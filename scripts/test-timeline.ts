@@ -9,7 +9,7 @@ import { rankTeams, tiebreakAnswer, tiebreakWinner, isTiebreakRound, tiebreakDes
 import { encodeSponsors, parseSponsors, sponsorPage, parseStandings, encodeStandings } from '../src/lib/sponsors';
 import { encodeDirectOverlay, parseDirectOverlay, presentationMessageText } from '../src/lib/direct';
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
-import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerRanking } from '../src/lib/zuipbeker';
+import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerRanking, zuipbekerRevealSequence } from '../src/lib/zuipbeker';
 import { animationFor, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
@@ -25,6 +25,23 @@ const plan: TimelineStep[] = [
   { id: '5', kind: 'pdf', title: 'Hele B', assetId: 'B', page: 1 }, // no endPage -> whole PDF (4 pages)
 ];
 
+test('direct pause payload is decoded for the audience and metadata never leaks', () => {
+  const reported = '__klj-direct-v1__:89:pause:step-mxwmbqqy-7i-h5i3:PAUZE%20%C2%B7%20TIEN%20MINUTEN';
+  assert.deepEqual(parseDirectOverlay(reported), {
+    prevPage: 89, kind: 'pause', stepId: 'step-mxwmbqqy-7i-h5i3', text: 'PAUZE · TIEN MINUTEN',
+  });
+  assert.equal(presentationMessageText(reported, 'PAUZE'), 'PAUZE · TIEN MINUTEN');
+  assert.equal(presentationMessageText('__klj-direct-v1__:kapot', 'PAUZE'), 'PAUZE');
+  assert.equal(presentationMessageText('gewone boodschap', 'PAUZE'), 'gewone boodschap');
+});
+test('Zuipbeker reveal sequence supports both podium orders and smaller teams', () => {
+  assert.deepEqual(zuipbekerRevealSequence(3, 'winnerFirst'), [3, 1, 2]);
+  assert.deepEqual(zuipbekerRevealSequence(3, 'classic'), [3, 2, 1]);
+  assert.deepEqual(zuipbekerRevealSequence(5, 'winnerFirst'), [5, 4, 3, 1, 2]);
+  assert.deepEqual(zuipbekerRevealSequence(2, 'winnerFirst'), [1, 2]);
+  assert.deepEqual(zuipbekerRevealSequence(2, 'classic'), [2, 1]);
+  assert.deepEqual(zuipbekerRevealSequence(1, 'classic'), [1]);
+});
 test('frames: pdf ranges expand per page, other steps are one frame', () => {
   const f = buildFrames(plan, pc);
   assert.deepEqual(f.map((x) => `${x.stepIndex}:${x.page}`), ['0:1', '0:2', '1:3', '1:4', '1:5', '2:null', '3:null', '4:1', '4:2', '4:3', '4:4']);
@@ -173,6 +190,14 @@ test('layout round-trips: plan -> segments -> plan', () => {
   const again = buildTimelineFromSegments(back.segments, { submissionText: back.submissionText, ending: back.ending });
   const sig = (st: TimelineStep[]) => st.map((s) => `${s.kind}|${s.title}|${s.page ?? ''}-${s.endPage ?? ''}|${s.audioAssetId ?? ''}|${s.standingsMode ?? ''}`).join('\n');
   assert.equal(sig(again), sig(built));
+});
+test('zuipbeker reveal order supports winner-first and classic podium order', () => {
+  const rows = [{ table: 1, name: 'A', total: 3, largestOrder: 3, orders: 1, drinks: 1 }, { table: 2, name: 'B', total: 2, largestOrder: 2, orders: 1, drinks: 1 }, { table: 3, name: 'C', total: 1, largestOrder: 1, orders: 1, drinks: 1 }];
+  const winnerFirst = parseZuipbeker(encodeZuipbeker({ title: 'Zuipbeker', rows, reveal: 2, revealOrder: 'winnerFirst' }));
+  const classic = parseZuipbeker(encodeZuipbeker({ title: 'Zuipbeker', rows, reveal: 2, revealOrder: 'classic' }));
+  assert.equal(winnerFirst?.revealOrder, 'winnerFirst');
+  assert.equal(classic?.revealOrder, 'classic');
+  assert.equal(parseZuipbeker(encodeZuipbeker({ title: 'oud', rows }))?.revealOrder, 'winnerFirst');
 });
 test('ceremony frames: title + one frame per reveal; navigation finds them', () => {
   const all: TimelineStep[] = [{ id: 'c', kind: 'ceremony', title: 'Prijs' }];
