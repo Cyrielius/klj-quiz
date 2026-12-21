@@ -16,8 +16,8 @@ export default function StandingsScreen({ rows, mode, title, subtitle, final, fo
   }
   const shown = mode === 'top3' ? rows.slice(0, 3) : rows;
   const n = shown.length;
-  const cols = mode === 'top3' ? 1 : Math.max(1, Math.ceil(n / 10));
-  const perCol = Math.max(1, Math.ceil(n / cols));
+  const cols = final && n > 1 ? 3 : mode === 'top3' ? 1 : Math.max(1, Math.ceil(n / 10));
+  const perCol = final && n > 1 ? Math.max(1, Math.ceil((n - 1) / 2)) : Math.max(1, Math.ceil(n / cols));
   const style = { '--rows': Math.max(perCol, 3), '--cols': cols } as CSSProperties;
   const withPoints = mode === 'full' || final === true;
   return <section className={`klj-screen klj-standings ${final ? 'klj-final' : ''}`}>
