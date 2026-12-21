@@ -5,7 +5,7 @@ import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel,
 import { parseDirectOverlay } from '../lib/direct';
 import { encodeZuipbeker, parseZuipbeker, zuipbekerHasRevealedPlace, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
-import { ceremonyConfigOf, ceremonyEvents, ceremonyRevealCountForPreview, encodeCeremony, encodeTiebreakAnnouncement, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
+import { ceremonyConfigOf, ceremonyEvents, ceremonyRevealCountForPreview, shouldShowPrivateTopTwoPreview, encodeCeremony, encodeTiebreakAnnouncement, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
 import { fmtPoints, isPdfAsset, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
@@ -109,12 +109,16 @@ export function LiveView(p: LiveProps) {
   else if (p.overlayActive) { nextLabel = 'Terug naar de quiz'; nextAction = p.onBackToQuiz; nextHint = 'Het scherm toont nu iets tijdelijks (zwart, pauze, indienmoment of tussenstand).'; }
   else if (step?.kind === 'submission' && nextF) { nextLabel = 'Indienmoment afronden'; nextHint = `Daarna: ${nextStep?.title ?? ''}`; }
   else if (nextF && nextStep && nextStep.kind === 'ceremony' && nextF.reveal !== undefined) {
-    const ev = ceremonyEvents(standing.length, ceremonyConfigOf(nextStep));
-    const places = nextF.reveal === 0 ? [] : ev[nextF.reveal - 1] ?? [];
-    nextLabel = nextF.reveal === 0 ? 'Prijsuitreiking starten' : `Onthul ${places.map((pl) => placeWord(pl, standing.length)).join(' en ')}`;
-    const cfgStep = nextStep;
-    nextHint = places.length ? `Alleen voor jou: ${places.map((pl) => { const prize = prizeFor(cfgStep.ceremonyPrizes, pl, standing.length).prize; const who = teamAt(standing, pl)?.team.name ?? '?'; return `${who}${prize ? ` (${prize})` : ''}`; }).join(' · ')}${places.some((pl) => pl === 1 || pl === 2) && standing.length >= 2 ? ` · Finale tussen ${teamAt(standing, 1)?.team.name ?? '?'} en ${teamAt(standing, 2)?.team.name ?? '?'}` : ''}` : 'Toont de titel “Prijsuitreiking”.';
-  } else if (nextF && nextStep) {
+    if (nextF.finalRanking) {
+      nextLabel = 'Volledige ranking';
+      nextHint = 'Na de laatste onthulling verschijnen alle teams opnieuw in de volledige ranking.';
+    } else {
+      const ev = ceremonyEvents(standing.length, ceremonyConfigOf(nextStep));
+      const places = nextF.reveal === 0 ? [] : ev[nextF.reveal - 1] ?? [];
+      nextLabel = nextF.reveal === 0 ? 'Prijsuitreiking starten' : `Onthul ${places.map((pl) => placeWord(pl, standing.length)).join(' en ')}`;
+      const cfgStep = nextStep;
+      nextHint = places.length ? `Alleen voor jou: ${places.map((pl) => { const prize = prizeFor(cfgStep.ceremonyPrizes, pl, standing.length).prize; const who = teamAt(standing, pl)?.team.name ?? '?'; return `${who}${prize ? ` (${prize})` : ''}`; }).join(' · ')}${places.some((pl) => pl === 1 || pl === 2) && standing.length >= 2 ? ` · Finale tussen ${teamAt(standing, 1)?.team.name ?? '?'} en ${teamAt(standing, 2)?.team.name ?? '?'}` : ''}` : 'Toont de titel “Prijsuitreiking”.';
+    }  } else if (nextF && nextStep) {
     const samePdf = nextF.stepIndex === frame!.stepIndex && nextF.page !== null;
     nextLabel = samePdf ? `Volgende pagina (${nextF.page})` : `Volgende: ${nextStep.title}`;
     nextHint = samePdf ? `Nog ${frames.filter((f, i) => i > frameIndex && f.stepIndex === frame!.stepIndex).length} pagina’s in deze stap.` : stepLabel(nextStep);
@@ -359,9 +363,13 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
   const ceremonyReveal = currentStep?.kind === 'ceremony' && event.status !== 'finished'
     ? ceremonyRevealCountForPreview(parsedCeremony?.k ?? null, overlayActive, currentFrameReveal)
     : null;
-  const showPrivateCeremonyTopTwo = currentStep?.kind === 'ceremony' && ceremonyReveal !== null
-    ? hasRevealedPlace(ceremonyEvents(rows.length, ceremonyConfigOf(currentStep)), ceremonyReveal, 3)
-    : false;
+  const showPrivateCeremonyTopTwo = shouldShowPrivateTopTwoPreview(
+    currentStep?.kind === 'ceremony' && ceremonyReveal !== null
+      ? hasRevealedPlace(ceremonyEvents(rows.length, ceremonyConfigOf(currentStep)), ceremonyReveal, 3)
+      : false,
+    currentStepIndex,
+    frame,
+  );
   // Use the exact ordered rows already sent to the projector. Recomputing here
   // can produce different finalists (for example when attendance filtering differs).
   const zuipbekerRows = currentStep?.kind === 'standings' && currentStep.zuipbeker
@@ -371,9 +379,13 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
     ? (overlayActive ? currentFrameReveal : parsedZuipbeker?.reveal ?? currentFrameReveal)
     : null;
   const zuipbekerRevealOrder = parsedZuipbeker?.revealOrder ?? event.zuipbeker?.revealOrder ?? 'winnerFirst';
-  const showPrivateZuipbekerTopTwo = currentStep?.kind === 'standings' && currentStep.zuipbeker && event.status !== 'finished'
-    && (parsedZuipbeker?.revealMode ?? event.zuipbeker?.revealMode ?? 'top3') === 'top3'
-    && zuipbekerHasRevealedPlace(zuipbekerReveal, 3, Math.min(3, zuipbekerRows.length), zuipbekerRevealOrder, parsedZuipbeker?.revealMode ?? event.zuipbeker?.revealMode ?? 'top3');
+  const showPrivateZuipbekerTopTwo = shouldShowPrivateTopTwoPreview(
+    currentStep?.kind === 'standings' && currentStep.zuipbeker && event.status !== 'finished'
+      && (parsedZuipbeker?.revealMode ?? event.zuipbeker?.revealMode ?? 'top3') === 'top3'
+      && zuipbekerHasRevealedPlace(zuipbekerReveal, 3, Math.min(3, zuipbekerRows.length), zuipbekerRevealOrder, parsedZuipbeker?.revealMode ?? event.zuipbeker?.revealMode ?? 'top3'),
+    currentStepIndex,
+    frame,
+  );
   const showPrivateTopTwo = showPrivateCeremonyTopTwo || showPrivateZuipbekerTopTwo;
   const previewTopTwoRows = (showPrivateZuipbekerTopTwo ? zuipbekerRows : rows)
     .slice(0, 2)
@@ -418,7 +430,9 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
       }
     } else if (step.kind === 'ceremony') {
       presentation_mode = 'standings';
-      presentation_message = encodeCeremony(frame.reveal ?? 0, ceremonyConfigOf(step));
+      presentation_message = frame.finalRanking
+        ? encodeStandings('full')
+        : encodeCeremony(frame.reveal ?? 0, ceremonyConfigOf(step));
     } else if (step.kind === 'tiebreakCeremony') {
       presentation_mode = 'standings';
       presentation_message = (frame.reveal ?? 0) === 0 ? encodeTiebreakAnnouncement() : encodeTiebreakCard();
@@ -463,7 +477,7 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
       />;
 
   return <section className="panel live-next-preview">
-    <div className="panel-heading"><div><h2>{step ? step.title + (frame?.page != null ? ' · pagina ' + frame.page : '') + (frame?.reveal ? ' · stap ' + frame.reveal : '') : started || event.status === 'finished' ? 'Einde van de quiz' : 'Nog geen volgende stap'}</h2></div></div>
+    <div className="panel-heading"><div><h2>{step ? step.title + (frame?.finalRanking ? ' · Volledige ranking' : frame?.page != null ? ' · pagina ' + frame.page : frame?.reveal ? ' · stap ' + frame.reveal : '') : started || event.status === 'finished' ? 'Einde van de quiz' : 'Nog geen volgende stap'}</h2></div></div>
     <div className="beamer-mirror" aria-label={showPrivateTopTwo ? 'Privévoorbeeld Top 2' : 'Volgende beamerscherm'}>
       <div className="beamer-mirror-inner">{body}</div>
     </div>
