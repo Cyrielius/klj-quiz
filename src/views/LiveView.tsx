@@ -5,11 +5,11 @@ import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel,
 import { parseDirectOverlay } from '../lib/direct';
 import { encodeZuipbeker, parseZuipbeker, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
-import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
+import { ceremonyConfigOf, ceremonyEvents, ceremonyRevealCountForPreview, encodeCeremony, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
 import { fmtPoints, isPdfAsset, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { encodeSponsors, encodeStandings } from '../lib/sponsors';
+import { encodeSponsors, encodeStandings, parseSponsors } from '../lib/sponsors';
 import type { StandingsMode } from '../lib/sponsors';
 import PdfViewer from '../components/PdfViewer';
 import AnnotationLayer from '../components/AnnotationLayer';
@@ -63,7 +63,7 @@ export function LiveView(p: LiveProps) {
   const step = frame ? timeline[frame.stepIndex] : undefined;
   const nextF = frameIndex + 1 < frames.length ? frames[frameIndex + 1] : null;
   const nextStep = nextF ? timeline[nextF.stepIndex] : undefined;
-  const nextPreviewFrame = p.overlayActive ? frame : nextF ?? (started ? null : frames[0] ?? null);
+  const nextPreviewFrame = p.overlayActive ? (frame ?? (started ? null : frames[0] ?? null)) : nextF ?? (started ? null : frames[0] ?? null);
   const participating = bundle.teams.filter((t) => event.attendance_confirmed !== true || t.is_present === true);
   const standing = computeStandings(bundle);
   const presentCount = bundle.teams.filter((t) => t.is_present === true).length;
@@ -187,7 +187,7 @@ export function LiveView(p: LiveProps) {
           <SpeakerNote frame={noteFrame} started={started} timeline={timeline} onSave={p.onNote} />
         </section>}
 
-        <NextPreview bundle={bundle} timeline={timeline} frame={nextPreviewFrame} />
+        <NextPreview bundle={bundle} timeline={timeline} frame={nextPreviewFrame} currentFrame={frame} overlayActive={p.overlayActive} />
 
         {(ceremonyFinalists.length === 2 || zuipbekerFinalists.length === 2) && <section className="panel live-finalists" aria-label="Privéoverzicht finalisten">
           <div className="panel-heading"><div><h2><Trophy size={18} /> Finalisten</h2></div><span className="subtle-label">Alleen host &amp; bediening</span></div>
@@ -345,6 +345,7 @@ export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }
       selectedAsset={asset}
       standings={standing}
       pdfCacheKey={asset?.id ?? ''}
+      sponsorPageOverride={parseSponsors(mirrorEvent.presentation_message) ? drawing.sponsorPage ?? undefined : undefined}
       pdfOverlay={<AnnotationLayer strokes={drawing.strokes} interactive={drawing.enabled} color={drawing.color} width={drawing.width} onBegin={drawing.begin} onExtend={drawing.extend} onEnd={drawing.end} />}
     />
   </div>;
@@ -369,15 +370,21 @@ function DrawToolbar({ d, canDraw }: { d: LiveProps['drawing']; canDraw: boolean
 }
 
 /** Exact rendering of the next audience screen, except for the private Top 2 during the final ceremony reveals. */
-function NextPreview({ bundle, timeline, frame }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null }) {
+function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null; currentFrame: Frame | null; overlayActive: boolean }) {
   const event = bundle.event!;
   const rows = computeStandings(bundle);
   const step = frame ? timeline[frame.stepIndex] : undefined;
-  const currentStep = timeline[Number(event.current_timeline_step ?? -1)];
-  const currentCeremony = event.presentation_mode === 'standings' && currentStep?.kind === 'ceremony'
+  const currentStepIndex = Number(event.current_timeline_step ?? -1);
+  const currentStep = timeline[currentStepIndex];
+  const parsedCeremony = event.presentation_mode === 'standings' && currentStep?.kind === 'ceremony'
     ? parseCeremony(event.presentation_message) : null;
-  const showPrivateTopTwo = currentCeremony
-    ? hasRevealedPlace(ceremonyEvents(rows.length, currentCeremony.cfg), currentCeremony.k, 3)
+  const currentFrameReveal = currentFrame?.stepIndex === currentStepIndex && currentFrame.reveal !== undefined
+    ? currentFrame.reveal : null;
+  const ceremonyReveal = currentStep?.kind === 'ceremony' && event.status !== 'finished'
+    ? ceremonyRevealCountForPreview(parsedCeremony?.k ?? null, overlayActive, currentFrameReveal)
+    : null;
+  const showPrivateTopTwo = currentStep?.kind === 'ceremony' && ceremonyReveal !== null
+    ? hasRevealedPlace(ceremonyEvents(rows.length, ceremonyConfigOf(currentStep)), ceremonyReveal, 3)
     : false;
   const topTwo = rows.slice(0, 2).map((row, i) => ({ name: row.team.name, winner: i === 0 }));
 
