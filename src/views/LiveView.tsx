@@ -381,9 +381,9 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
     : null;
   const zuipbekerRevealOrder = parsedZuipbeker?.revealOrder ?? event.zuipbeker?.revealOrder ?? 'winnerFirst';
   const showPrivateZuipbekerTopTwo = shouldShowPrivateTopTwoPreview(
-    currentStep?.kind === 'standings' && currentStep.zuipbeker && event.status !== 'finished'
+    Boolean(currentStep?.kind === 'standings' && currentStep.zuipbeker && event.status !== 'finished'
       && (parsedZuipbeker?.revealMode ?? event.zuipbeker?.revealMode ?? 'top3') === 'top3'
-      && zuipbekerHasRevealedPlace(zuipbekerReveal, 3, Math.min(3, zuipbekerRows.length), zuipbekerRevealOrder, parsedZuipbeker?.revealMode ?? event.zuipbeker?.revealMode ?? 'top3'),
+      && zuipbekerHasRevealedPlace(zuipbekerReveal, 3, Math.min(3, zuipbekerRows.length), zuipbekerRevealOrder, parsedZuipbeker?.revealMode ?? event.zuipbeker?.revealMode ?? 'top3')),
     currentStepIndex,
     frame,
   );
