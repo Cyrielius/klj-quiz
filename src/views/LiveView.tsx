@@ -87,7 +87,8 @@ export function LiveView(p: LiveProps) {
   const activeZuipbekerStep = step?.kind === 'standings' && step.zuipbeker ? step : nextStep?.kind === 'standings' && nextStep.zuipbeker ? nextStep : undefined;
   const ceremonyFinalists = activeFinalistsStep ? standing.slice(0, 2) : [];
   const zuipbekerFinalists = activeZuipbekerStep
-    ? (zuipbekerMessage?.rows ?? zuipbekerRanking(bundle.teams.filter((t) => event.attendance_confirmed !== true || t.is_present === true), event.zuipbeker)).slice(0, 2)
+    ? ((step?.kind === 'standings' && step.zuipbeker ? zuipbekerMessage?.rows : undefined)
+      ?? zuipbekerRanking(bundle.teams.filter((t) => event.attendance_confirmed !== true || t.is_present === true), event.zuipbeker)).slice(0, 2)
     : [];
   const directStep = directOverlay?.stepId ? timeline.find((s) => s.id === directOverlay.stepId) : undefined;
   const directLabel = directOverlay ? (directStep?.title ?? (directOverlay.kind === 'pause' ? 'Pauzescherm' : 'Indienmoment')) : '';
