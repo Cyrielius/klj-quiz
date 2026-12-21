@@ -15,7 +15,7 @@ import type { StandingsMode } from './lib/sponsors';
 import { isTiebreakRound, tiebreakDescription } from './lib/tiebreak';
 import { errorText } from './lib/errors';
 import { keepAwake, onAwakeChange } from './lib/keepAwake';
-import { ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakCard } from './lib/ceremony';
+import { ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakCard } from './lib/ceremony';
 import { useBeamerLive } from './lib/useBeamerLive';
 import {
   ACTIVE_EVENT_KEY, STORAGE_KEY, audioMimeType, blankBundle, cleanFileName, fmtPoints, isAudioAsset, isPdfAsset, keyScore,
@@ -1341,7 +1341,7 @@ export default function App() {
       }
       const config = ceremonyConfigOf(step);
       // 'Alles tonen' must override a saved top-N limit and reveal every team.
-      const revealConfig = action === 'all' ? { ...config, start: 0 } : config;
+      const revealConfig = action === 'all' ? ceremonyConfigForRevealAll(config) : config;
       const events = ceremonyEvents(participantCountRef.current, revealConfig);
       const reveal = action === 'all' ? events.length : 0;
       await showFrame({ stepIndex, page: null, reveal }, 'jump', revealConfig);
