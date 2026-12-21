@@ -1,0 +1,49 @@
+{
+  "file": "quiz-voorbeeld.pdf",
+  "slides": [
+    {
+      "slide": 1,
+      "title": "Welkom",
+      "text": "Welkom allemaal! Fijn dat jullie er zijn. Zoek een plaatsje, we beginnen meteen."
+    },
+    {
+      "slide": 2,
+      "title": "Spelregels",
+      "text": "Geef kort de spelregels. Benadruk dat elk team één antwoordblad indient."
+    },
+    {
+      "slide": 3,
+      "title": "Ronde 1 — vraag 1",
+      "text": "Lees de vraag rustig voor. Herhaal ze indien nodig."
+    },
+    {
+      "slide": 8,
+      "title": "Antwoorden ronde 1",
+      "text": "Verbeter de antwoorden één voor één en geef de punten door."
+    },
+    {
+      "slide": 9,
+      "title": "Ronde 2 — vraag 1",
+      "text": "Welkom bij ronde twee. Deze ronde gaat over muziek."
+    },
+    {
+      "slide": 14,
+      "title": "Schiftingsvraag",
+      "question_id": "tiebreak-q1",
+      "text": "Dit is de schiftingsvraag. De vraag heeft ID tiebreak-q1. Lees ze duidelijk voor en geef nog geen hint over het juiste antwoord."
+    },
+    {
+      "slide": 15,
+      "title": "Antwoord schiftingsvraag",
+      "question_id": "tiebreak-q1",
+      "text": "Dit is de antwoorddia die bij schiftingsvraag tiebreak-q1 hoort. Het correcte antwoord is 42 kilometer. Onthul dit pas wanneer de antwoorden worden bekendgemaakt."
+    }
+  ],
+  "tiebreaker": {
+    "question_id": "tiebreak-q1",
+    "question_slide": 14,
+    "answer_slide": 15,
+    "answer": 42,
+    "unit": "km"
+  }
+}
