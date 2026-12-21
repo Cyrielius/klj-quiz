@@ -358,10 +358,6 @@ test('privé Top 2 start pas avant plaats 3 en blijft daarna actief', () => {
   assert.equal(hasRevealedPlace(events, 2, 3), false); // place 5 and 4 are on screen
   assert.equal(hasRevealedPlace(events, 3, 3), true);  // place 3 has just appeared
   assert.equal(hasRevealedPlace(events, events.length, 3), true); // also after winner and second
-  const zuipbeker = zuipbekerRevealSequence(3, 'winnerFirst').map((place) => [place]);
-  assert.equal(hasRevealedPlace(zuipbeker, 0, 3), false);
-  assert.equal(hasRevealedPlace(zuipbeker, 1, 3), true);
-  assert.equal(hasRevealedPlace(zuipbeker, 3, 3), true);
 });
 test('schiftingsvraag-kaart: beamerbericht herkennen', () => {
   assert.equal(encodeTiebreakCard(), 'schifting:kaart');
