@@ -1,0 +1,185 @@
+{
+  "file": "quiz-voorbeeld.pdf",
+  "rounds": [
+    {
+      "round": 1,
+      "name": "Ronde 1 — Algemene kennis",
+      "max_points": 10,
+      "description": "Vijf vragen over algemene kennis."
+    },
+    {
+      "round": 2,
+      "name": "Ronde 2 — Muziek",
+      "max_points": 10,
+      "description": "Vijf muziekvragen."
+    },
+    {
+      "round": 3,
+      "name": "Schiftingsvraag",
+      "tiebreak": true,
+      "answer": 42,
+      "description": "Schiftingsvraag: hoeveel kilometer is de afstand? Het juiste antwoord is 42."
+    }
+  ],
+  "tiebreaker": {
+    "question_id": "tiebreak-q1",
+    "question_page": 14,
+    "answer_page": 15,
+    "question": "Hoeveel kilometer bedraagt de afstand tussen Brussel en Antwerpen (hemelsbreed, afgerond)?",
+    "answer": 42,
+    "unit": "km",
+    "answer_type": "number",
+    "link_note": "De vraag op pagina 14 en het antwoord op pagina 15 horen bij dezelfde schiftingsvraag met ID tiebreak-q1. Gebruik answer=42 uitsluitend als correct antwoord."
+  },
+  "settings": {
+    "submission": false,
+    "submissionText": "NU INDIENEN AUB",
+    "standingsAfterRounds": [
+      1
+    ],
+    "standingsMode": "top3",
+    "ending": "ceremony"
+  },
+  "pages": [
+    {
+      "page": 1,
+      "type": "dia",
+      "title": "Welkom bij de KLJ Quiz"
+    },
+    {
+      "page": 2,
+      "type": "dia",
+      "title": "Spelregels"
+    },
+    {
+      "page": 3,
+      "type": "vraag",
+      "round": 1,
+      "question": 1,
+      "title": "Ronde 1 — Algemene kennis"
+    },
+    {
+      "page": 4,
+      "type": "vraag",
+      "round": 1,
+      "question": 2
+    },
+    {
+      "page": 5,
+      "type": "vraag",
+      "round": 1,
+      "question": 3
+    },
+    {
+      "page": 6,
+      "type": "vraag",
+      "round": 1,
+      "question": 4
+    },
+    {
+      "page": 7,
+      "type": "vraag",
+      "round": 1,
+      "question": 5
+    },
+    {
+      "type": "indienmoment",
+      "title": "Antwoorden indienen — ronde 1",
+      "message": "NU INDIENEN AUB"
+    },
+    {
+      "page": 8,
+      "type": "antwoord",
+      "round": 1,
+      "title": "Antwoorden ronde 1"
+    },
+    {
+      "type": "pauze",
+      "title": "Pauze na ronde 1",
+      "message": "PAUZE · TIEN MINUTEN"
+    },
+    {
+      "page": 9,
+      "type": "vraag",
+      "round": 2,
+      "question": 1,
+      "title": "Ronde 2 — Muziek"
+    },
+    {
+      "page": 10,
+      "type": "vraag",
+      "round": 2,
+      "question": 2
+    },
+    {
+      "page": 11,
+      "type": "vraag",
+      "round": 2,
+      "question": 3
+    },
+    {
+      "page": 12,
+      "type": "vraag",
+      "round": 2,
+      "question": 4
+    },
+    {
+      "page": 13,
+      "type": "vraag",
+      "round": 2,
+      "question": 5
+    },
+    {
+      "type": "indienmoment",
+      "title": "Antwoorden indienen — ronde 2",
+      "message": "NU INDIENEN AUB"
+    },
+    {
+      "page": 14,
+      "type": "vraag",
+      "question": 1,
+      "question_id": "tiebreak-q1",
+      "title": "Schiftingsvraag",
+      "question_text": "Hoeveel kilometer bedraagt de afstand tussen Brussel en Antwerpen (hemelsbreed, afgerond)?"
+    },
+    {
+      "page": 15,
+      "type": "antwoord",
+      "question_id": "tiebreak-q1",
+      "title": "Antwoord schiftingsvraag",
+      "answer": 42,
+      "answer_unit": "km"
+    },
+    {
+      "type": "schiftingsvraag",
+      "title": "Winnaar schiftingsvraag"
+    },
+    {
+      "type": "prijsuitreiking",
+      "title": "Prijsuitreiking",
+      "start": 3,
+      "volgorde": "winnerFirst",
+      "prijzen": [
+        {
+          "place": 1,
+          "prijs": "Hoofdprijs",
+          "animatie": "confetti"
+        },
+        {
+          "place": 2,
+          "prijs": "Tweede prijs",
+          "animatie": "spotlight"
+        },
+        {
+          "place": 3,
+          "prijs": "Derde prijs",
+          "animatie": "shine"
+        }
+      ]
+    },
+    {
+      "type": "zuipbeker",
+      "title": "Cola & Cola Zero — Zuipbeker"
+    }
+  ]
+}
