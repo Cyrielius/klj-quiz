@@ -3,14 +3,14 @@ import { LoaderCircle, MonitorPlay, WifiOff } from 'lucide-react';
 import { resolvePresentationScreenState } from './presentationState';
 import PdfViewer from './components/PdfViewer';
 import CeremonyScreen, { TiebreakCardScreen } from './components/CeremonyScreen';
-import { parseCeremony, type Prize } from './lib/ceremony';
+import { parseCeremony, parseTiebreakCard, type Prize } from './lib/ceremony';
 import { parseSponsors, parseStandings, sponsorPage } from '../lib/sponsors';
 import { presentationMessageText } from '../lib/direct';
 import StandingsScreen from './components/StandingsScreen';
 import ZuipbekerScreen from './components/ZuipbekerScreen';
 import { parseZuipbeker, formatEuro, formatConsumptions } from '../lib/zuipbeker';
 import { tiebreakWinner, isTiebreakRound, tiebreakAnswer } from '../lib/tiebreak';
-import { fmtPoints, isPdfAsset } from '../lib/helpers';
+import { fmtPoints } from '../lib/helpers';
 
 type EventStatus = 'setup' | 'live' | 'finished';
 type PresentationMode = 'slides' | 'black' | 'standings' | 'waiting' | 'message';
@@ -92,12 +92,12 @@ export default function PresentationStage({
     ? parseCeremony(event.presentation_message)
     : null;
   const showTiebreakCard = event.status !== 'finished' && presentationMode === 'standings' &&
-    !ceremony && !zuipbeker && presentationMessageText(event.presentation_message, '') === 'schifting:kaart';
+    !ceremony && !zuipbeker && parseTiebreakCard(event.presentation_message);
   const ceremonyPrizes = event.quiz_timeline?.[Number(event.current_timeline_step ?? -1)]?.ceremonyPrizes;
   const sponsorCfg = parseSponsors(event.presentation_message);
   const livePageRaw = Math.max(1, Math.floor(Number(event.current_slide_index) || 1));
   const livePage = sponsorPageOverride ?? (sponsorCfg ? sponsorPage(sponsorCfg, sponsorTick) : livePageRaw);
-  const viewerUrl = selectedAsset && isPdfAsset(selectedAsset) ? (selectedAsset.signed_url ?? '') : '';
+  const viewerUrl = selectedAsset && /\\.pdf$/i.test(selectedAsset.original_name) ? (selectedAsset.signed_url ?? '') : '';
   const hasDisplay = Boolean(viewerUrl) && shouldShowSlides && !assetNeedsHelp;
   const tiebreakTeam = tiebreakWinner(standings);
   const tiebreakCorrect = tiebreakAnswer(rounds.find(isTiebreakRound));
