@@ -3,7 +3,7 @@ import { Wine } from 'lucide-react';
 import { Confetti, CountUp, Fireworks } from './CeremonyScreen';
 import { zuipbekerRevealSequence } from '../../lib/zuipbeker';
 
-interface Row { table: number; name: string; total: number; largestOrder: number; orders: number; drinks: number }
+interface Row { table: number; name: string; total: number; largestOrder: number; orders: number; drinks?: number }
 
 /**
  * The zuipbeker reveal, deliberately shorter than the normal prize ceremony:
@@ -64,7 +64,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
                     <small>De winnaar!</small>
                     <div className="cer2-bigplace">1</div>
                     <h2>{top[0].name}</h2>
-                    <div className="cer2-bigpoints">{format(metric(top[0]))}</div>
+                    <div className="cer2-bigpoints">{rankBy === 'drinks' && top[0].drinks == null ? '—' : format(metric(top[0]) ?? 0)}</div>
                     {winnerPrize?.trim() && <div className="cer2-prize">{winnerPrize}</div>}
                   </div>}
                 </div>
@@ -81,7 +81,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
                       <small>{place === 1 ? 'De winnaar!' : `Plaats ${place}`}</small>
                       <div className="cer2-bigplace">{place}</div>
                       <h2>{row.name}{row.table ? <small className="cer2-podium-table">Tafel {row.table}</small> : null}</h2>
-                      <div className="cer2-bigpoints">{isNew ? <CountUp key={`zb-points-${place}-${k}`} value={metric(row)} format={format} delay={300} /> : format(metric(row))}</div>
+                      <div className="cer2-bigpoints">{rankBy === 'drinks' && row.drinks == null ? '—' : isNew ? <CountUp key={`zb-points-${place}-${k}`} value={metric(row) ?? 0} format={format} delay={300} /> : format(metric(row) ?? 0)}</div>
                       {place === 1 && winnerPrize?.trim() && <div className="cer2-prize">{winnerPrize}</div>}
                     </> : <div className="cer2-podium-hidden" aria-hidden="true" />}
                   </div>
