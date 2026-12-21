@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ArrowUpRight, Expand, LoaderCircle, LockKeyhole, Wifi, WifiOff } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { resolvePresentationScreenState } from './presentationState';
 import AnnotationLayer from './components/AnnotationLayer';
 import { useBeamerViewer } from './lib/useBeamerViewer';
 import { parseSponsors, sponsorPage } from './lib/sponsors';
@@ -425,6 +426,7 @@ export default function App() {
   </main>;
 
   const presentationMode = bundle.event.presentation_mode ?? 'slides';
+  const { showFinale, isBlackout } = resolvePresentationScreenState(bundle.event.status, presentationMode, bundle.event.presentation_message);
   const [sponsorTick, setSponsorTick] = useState(0);
   useEffect(() => {
     if (!sponsorCfg) { setSponsorTick(0); return; }
