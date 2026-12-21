@@ -133,6 +133,7 @@ export default function PresentationStage({
       tiebreak={tiebreakTeam ? { name: tiebreakTeam.team.name, guess: tiebreakTeam.guess, diff: tiebreakTeam.diff } : null}
       answer={tiebreakCorrect}
       prizes={ceremonyPrizes}
+      podiumIntro={ceremony.podiumIntro}
     />;
   } else if (ceremony) {
     content = <CeremonyScreen
