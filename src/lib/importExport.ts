@@ -494,23 +494,106 @@ export const PAGES_EXAMPLE = JSON.stringify({
   file: 'hoofdquiz.pdf',
   rounds: [
     { round: 1, name: 'Ronde 1: Actualiteit', max_points: 10, description: 'Vragen over het afgelopen jaar' },
-    { round: 2, name: 'Schiftingsvraag', tiebreak: true, answer: 250 },
+    { round: 2, name: 'Ronde 2: Muziek & Film', max_points: 10, description: 'Vragen over muziek en films' },
+    { round: 3, name: 'Schiftingsvraag', tiebreak: true, answer: 250 },
   ],
-  settings: { submission: false, submissionText: 'NU INDIENEN AUB', ending: 'none' },
+  settings: {
+    submission: false,
+    submissionText: 'NU INDIENEN AUB',
+    standingsAfterRounds: [],
+    standingsMode: 'top3',
+    ending: 'none',
+  },
   pages: [
-    { page: 1, type: 'dia', title: 'KLJ Quiz Ouwegem', note: 'Welkom allemaal!' },
-    { page: 2, type: 'vraag', round: 1, title: 'Ronde 1: Actualiteit' },
-    { page: 3, type: 'vraag', round: 1, title: 'Ronde 1: Actualiteit' },
-    { page: 4, type: 'vraag', round: 1, title: 'Ronde 1: Actualiteit' },
-    { page: 5, type: 'indienmoment', title: 'Indienen ronde 1' },
-    { page: 6, type: 'pauze', title: 'Pauze 1' },
-    { type: 'tussenstand', title: 'Tussenstand na ronde 1', mode: 'order' },
-    { page: 7, type: 'antwoord', round: 1, title: 'Antwoorden ronde 1' },
-    { page: 8, type: 'pauze', title: 'Pauze 2' },
-    { page: 9, type: 'vraag', title: 'Schiftingsvraag' },
-    { page: 10, type: 'antwoord', title: 'Antwoord op de schiftingsvraag' },
-    { type: 'prijsuitreiking', title: 'Prijsuitreiking rondes' },
-    { type: 'schiftingsvraag', title: 'Prijsuitreiking schiftingsvraag', prijs: 'Extra consumptie' },
-    { type: 'zuipbeker', title: 'Prijsuitreiking zuipbeker' },
+    { page: 1, type: 'dia', title: 'KLJ Quiz Ouwegem', note: 'Welkom allemaal bij onze quiz! Even stil graag, we beginnen zo.' },
+    { page: 2, type: 'dia', title: 'Spelregels', note: 'Leg kort de regels uit: één antwoordblad per ploeg en geen gsm’s.' },
+    { page: 3, type: 'vraag', round: 1, question: 1, title: 'Ronde 1: Actualiteit', note: 'Lees elke vraag twee keer voor.' },
+    { page: 4, type: 'vraag', round: 1, question: 2 },
+    { page: 5, type: 'vraag', round: 1, question: 3 },
+    { page: 6, type: 'indienmoment', title: 'Indienen ronde 1', note: 'Geef de ploegen 30 seconden om in te dienen.' },
+    { page: 7, type: 'antwoord', round: 1, title: 'Antwoorden ronde 1', note: 'Lees telkens eerst het antwoord voor en reken daarna de punten.' },
+    { type: 'tussenstand', title: 'Tussenstand na ronde 1', mode: 'top3', note: 'Toon kort de top 3.' },
+    { page: 8, type: 'pauze', title: 'Pauze 1', note: 'Korte pauze: kondig aan dat we zo verdergaan met ronde 2.' },
+    { page: 9, type: 'vraag', round: 2, question: 1, title: 'Ronde 2: Muziek & Film', note: 'Start ronde 2 met een korte intro.' },
+    { page: 10, type: 'vraag', round: 2, question: 2 },
+    { type: 'indienmoment', title: 'Indienen ronde 2', message: 'NU INDIENEN AUB', note: 'Laatste oproep om in te dienen.' },
+    { page: 11, type: 'antwoord', round: 2, title: 'Antwoorden ronde 2' },
+    { type: 'pauze', title: 'Korte pauze', message: 'EVEN PAUZE', note: 'Even iets drinken.' },
+    { page: 12, type: 'vraag', title: 'Schiftingsvraag', note: 'Benadruk dat dit de beslissende schiftingsvraag is.' },
+    { page: 13, type: 'antwoord', title: 'Antwoord op de schiftingsvraag', note: 'Onthul het juiste antwoord en de winnaar.' },
+    { page: 14, type: 'dia', title: 'Bedankt voor jullie deelname', note: 'Bedank alle ploegen en nodig hen uit voor de prijsuitreiking.' },
+    { type: 'zwart', title: 'Zwart scherm', note: 'Even zwart scherm voor de prijsuitreiking.' },
+    {
+      type: 'prijsuitreiking',
+      title: 'Prijsuitreiking rondes',
+      start: 3,
+      volgorde: 'winnerFirst',
+      prijzen: [
+        { place: 1, prijs: 'De gouden wisselbeker', animatie: 'confetti' },
+        { place: 2, prijs: 'Een gevulde bierkrat', animatie: 'spotlight' },
+        { place: 3, prijs: 'Een zak chips', animatie: 'shine' },
+        { place: 0, prijs: 'De houten lepel', animatie: 'pop' },
+      ],
+      note: 'Onthul de plaatsen één voor één.',
+    },
+    { type: 'schiftingsvraag', title: 'Prijsuitreiking schiftingsvraag', prijs: 'Extra consumptie', animatie: 'fireworks', note: 'Maak de winnaar van de schiftingsvraag bekend.' },
+    { type: 'zuipbeker', title: 'Prijsuitreiking zuipbeker', note: 'Bekendmaking van de zuipbekerwinnaar.' },
   ],
 }, null, 2);
+
+/** Plain-language field guide with the complete example, made to hand to an AI assistant. */
+export const QUIZ_JSON_AI_GUIDE = `# KLJ Quiz — draaiboek-JSON (uitleg voor AI)
+
+Gebruik deze uitleg en het voorbeeld onderaan om een quiz om te zetten naar één JSON-bestand voor de KLJ Quiz-app.
+Importeer het resultaat in de app via: Draaiboek → Importeren en exporteren (JSON) → PDF-indeling & draaiboek (JSON) → Controleren → Importeren en draaiboek opbouwen.
+
+## Regels voor het omzetten
+- Lever één geldig JSON-object op (UTF-8, geen commentaar, geen trailing comma's).
+- "file" is de bestandsnaam van de PDF die al in de app geüpload is, bijvoorbeeld "hoofdquiz.pdf". Zet dezelfde naam bovenaan; gebruik per rij "file" als je meerdere PDF's door elkaar gebruikt.
+- "page" is het echte paginanummer in die PDF (1 = eerste pagina). Elke PDF-pagina mag maar één keer voorkomen. Een pagina die je niet vermeldt, wordt niet getoond.
+- "dia", "vraag" en "antwoord" zijn PDF-pagina's en hebben verplicht "page".
+- "pauze" en "indienmoment" zijn website-schermen zonder "page"; geef je er toch een "page" bij, dan wordt het die PDF-dia (eigen pagina en eigen stap).
+- "zwart", "tussenstand", "prijsuitreiking", "schiftingsvraag" en "zuipbeker" hebben nooit een "page".
+- De volgorde in "pages" is de volgorde van het draaiboek. Houd de quizvolgorde aan.
+- "note" is de spreektekst voor de quizmaster (mag leeg of weggelaten worden).
+- Gebruik de Nederlandse types en veldnamen hieronder; laat onbekende velden weg.
+
+## Top-level velden
+- "file": standaard PDF-bestandsnaam (tekst).
+- "rounds": optionele lijst met rondes.
+- "settings": optionele instellingen.
+- "pages": verplichte lijst met dia's en schermen in volgorde.
+
+### rounds
+Elke ronde is een object:
+- "round": rondenummer vanaf 1 (standaard: positie in de lijst).
+- "name": verplichte naam van de ronde.
+- "description": optionele beschrijving.
+- "max_points": optioneel maximum aantal punten (standaard 10).
+- Voor de schiftingsvraag: "tiebreak": true en optioneel "answer": het juiste antwoord (getal). Pagina's van de schiftingsvraag zelf krijgen géén "round"; het zijn gewone "vraag"- en "antwoord"-rijen zonder ronde.
+Bestaande rondes met hetzelfde nummer worden bijgewerkt; ontbrekende rondes worden aangemaakt.
+
+### settings
+- "submission": true of false (standaard true). Bij true krijgt elke gewone ronde automatisch één indienmoment na de laatste vragen; bij false niet.
+- "submissionText": tekst voor automatische indienmomenten (standaard "NU INDIENEN AUB").
+- "standingsAfterRounds": lijst van rondenummers waarna automatisch een tussenstand komt, bijvoorbeeld [1].
+- "standingsMode": "order" (alleen volgorde, zonder punten), "top3" (alleen top 3, zonder punten), "hidden" (verborgen/geheim) of "full" (volledige stand met punten). Standaard "order".
+- "ending": "ceremony" (voegt automatisch een prijsuitreiking rondes toe als die niet in pages staat), "standings" (voegt een eindstand toe) of "none" (voegt niets toe). Standaard "ceremony".
+
+## Paginatypes in "pages"
+- "dia": gewone PDF-dia. Velden: "page" (verplicht), "title", "round" (optioneel), "note".
+- "vraag": PDF-vraagdia. Velden: "page" (verplicht), "round" (optioneel), "question" (optioneel volgnummer), "title", "note". Opeenvolgende pagina's met dezelfde round en hetzelfde type vormen samen één rij; een afwijkende titel start een nieuwe rij.
+- "antwoord": PDF-antwoorddia. Velden: "page" (verplicht), "round" (optioneel), "title", "note". Zelfde groepering als bij "vraag".
+- "pauze": pauzescherm. Zonder "page": website-scherm met "title" en optioneel "message" (tekst op de beamer) en "after_page" (zet het scherm na die PDF-pagina). Met "page": PDF-dia met eigen paginanummer en "title". Ook "note" mag.
+- "indienmoment": indienmoment. Zonder "page": website-scherm met "title" en optioneel "message" (standaard submissionText). Met "page": PDF-dia met eigen paginanummer en "title". Ook "note" mag.
+- "tussenstand": website-scherm zonder "page". Velden: "title", "mode" ("order", "top3", "hidden" of "full"; standaard "full"), "note".
+- "zwart": zwart scherm zonder "page". Velden: "title", "note".
+- "zuipbeker": prijsuitreiking zuipbeker zonder "page". Velden: "title", "note".
+- "prijsuitreiking": prijsuitreiking van de rondes zonder "page". Velden: "title", "start" (hoogste plaats die je nog onthult; 0 = vanaf de laatste plaats, 3 = alleen top 3), "volgorde" ("winnerFirst" of "classic"; standaard "winnerFirst"), "prijzen", "note". Elke prijs is een object: "place" (1, 2, 3, … of 0 voor de laatste plaats), "prijs" (tekst) en optioneel "animatie" ("pop", "confetti", "fireworks", "spotlight" of "shine"; standaard "pop").
+- "schiftingsvraag": prijsuitreiking van de schiftingsvraag zonder "page". Velden: "title", "prijs" (tekst) en optioneel "animatie" (zelfde animaties), "note".
+
+## Voorbeeld van een volledig bestand
+\`\`\`json
+${PAGES_EXAMPLE}
+\`\`\`
+`;

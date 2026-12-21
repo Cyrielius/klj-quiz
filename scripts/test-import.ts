@@ -1,4 +1,4 @@
-import { parseJsonText, parseNotesJson, applyNotes, exportNotes, parsePagesJson, exportPages, bindRoundIds, NOTES_EXAMPLE, PAGES_EXAMPLE } from '../src/lib/importExport';
+import { parseJsonText, parseNotesJson, applyNotes, exportNotes, parsePagesJson, exportPages, bindRoundIds, NOTES_EXAMPLE, PAGES_EXAMPLE, QUIZ_JSON_AI_GUIDE } from '../src/lib/importExport';
 import { buildTimelineFromSegments, buildFrames, collectNotes, applyCollectedNotes, segmentsFromTimeline, checkTimeline, isZuipbekerStep } from '../src/lib/timeline';
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
 import { TIEBREAK_PLACE } from '../src/lib/ceremony';
@@ -198,7 +198,8 @@ for (const spec of [
   ok(parsePagesJson({ pages: [{ page: 1, type: 'question', round: 9 }] }, pdfs, 'A', rounds).errors.some((e) => e.includes('ronde 9')), 'onbestaande ronde wordt gemeld');
   ok(parsePagesJson({ pages: [{ page: 1, type: 'intro', title: 5 }] }, pdfs, 'A', rounds).errors.some((e) => e.includes('title')), 'ongeldige titel wordt gemeld');
   ok(parseJsonText('{ "pages": [ }').error?.includes('geen geldige JSON') === true, 'kapotte JSON geeft duidelijke melding');
-  const ex = parsePagesJson(parseJsonText(PAGES_EXAMPLE).value, [{ id: 'A', name: 'hoofdquiz.pdf', pages: 12 }], 'A', rounds); ok(ex.errors.length === 0, 'voorbeeldbestand is geldig: ' + ex.errors.join('|'));
+  const ex = parsePagesJson(parseJsonText(PAGES_EXAMPLE).value, [{ id: 'A', name: 'hoofdquiz.pdf', pages: 14 }], 'A', rounds); ok(ex.errors.length === 0, 'voorbeeldbestand is geldig: ' + ex.errors.join('|'));
+  ok(QUIZ_JSON_AI_GUIDE.includes(PAGES_EXAMPLE) && QUIZ_JSON_AI_GUIDE.includes('Paginatypes'), 'AI-uitleg bevat het volledige voorbeeldbestand en de velduitleg');
   // ceremony blocks: errors
   ok(parsePagesJson({ pages: [{ type: 'schiftingsvraag', prijs: 5 }] }, pdfs, 'A', rounds).errors.some((e) => e.includes('prijs')), 'ongeldige prijs bij schiftingsvraag wordt gemeld');
   ok(parsePagesJson({ pages: [{ type: 'prijsuitreiking', volgorde: 'fout' }] }, pdfs, 'A', rounds).errors.some((e) => e.includes('volgorde')), 'ongeldige volgorde bij prijsuitreiking wordt gemeld');
@@ -349,14 +350,14 @@ for (const spec of [
   ok(st.filter((s) => s.kind === 'submission').length === 1 && st.find((s) => s.kind === 'submission')?.roundId === 'r1', 'alleen de gewone ronde krijgt een indienmoment');
 }
 // the example file builds the 3 ceremony steps and round-trips
-{ const pdfs = [{ id: 'A', name: 'hoofdquiz.pdf', pages: 12 }]; const rounds = [mk(1), mk(2)];
+{ const pdfs = [{ id: 'A', name: 'hoofdquiz.pdf', pages: 14 }]; const rounds = [mk(1), mk(2)];
   const ex = parsePagesJson(parseJsonText(PAGES_EXAMPLE).value, pdfs, 'A', rounds);
   ok(ex.errors.length === 0, 'voorbeeldbestand parseert: ' + ex.errors.join('|'));
   const st = buildTimelineFromSegments(ex.segments, { submissionText: ex.settings.submissionText, ending: ex.settings.ending });
   ok(st.some((s) => s.kind === 'ceremony') && st.some((s) => s.kind === 'tiebreakCeremony') && st.some(isZuipbekerStep), 'voorbeeld bevat de drie prijsuitreiking-stappen');
-  ok(ex.segments.filter((s) => s.type === 'question').length === 2, 'voorbeeld: vragen van ronde 1 zijn één rij, schiftingsvraag is een gewone Vraag-rij');
-  ok(ex.segments.filter((s) => s.type === 'answer').length === 2, 'voorbeeld: antwoorden zijn gewone Antwoord-rijen');
-  const back = parsePagesJson(parseJsonText(exportPages(st, pdfs, rounds, () => 12)).value, pdfs, 'A', rounds);
+  ok(ex.segments.filter((s) => s.type === 'question').length === 3, 'voorbeeld: vragen van beide rondes zijn elk één rij, schiftingsvraag is een gewone Vraag-rij');
+  ok(ex.segments.filter((s) => s.type === 'answer').length === 3, 'voorbeeld: antwoorden zijn gewone Antwoord-rijen');
+  const back = parsePagesJson(parseJsonText(exportPages(st, pdfs, rounds, () => 14)).value, pdfs, 'A', rounds);
   ok(back.errors.length === 0, 'voorbeeld export → import geldig: ' + back.errors.join('|'));
   const again = buildTimelineFromSegments(back.segments, { submissionText: back.settings.submissionText, ending: back.settings.ending });
   const sig = (x: TimelineStep[]) => x.map((s) => [s.kind, s.segment ?? '', s.pdfKind ?? '', s.title, s.page ?? '', s.endPage ?? '', s.roundId ?? '', s.standingsMode ?? '', s.zuipbeker ? 'z' : '', s.ceremonyStart ?? '', s.ceremonyOrder ?? '', JSON.stringify(s.ceremonyPrizes ?? []), s.message ?? '', JSON.stringify(s.notes ?? {})].join('~')).join('\n');

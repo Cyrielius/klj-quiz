@@ -74,6 +74,16 @@ De quiz schrijft **nooit** iets naar het bestelsysteem; alleen lezen.
 - Host/punten/aanwezigheid: schrijfacties gaan via een outbox en worden herhaald zodra de browser weer online is.
 - Alleen het live tonen van de prijsuitreiking en nieuwe besteltotalen hebben op dat moment verbinding nodig.
 
+## Quiz omzetten met AI (JSON)
+
+De pagina-indeling en het volledige draaiboek kan je als JSON importeren en exporteren
+(tabblad **Draaiboek** → *Importeren en exporteren (JSON)*):
+
+- **Voorbeeld-JSON** downloadt een volledig voorbeeld (alle schermtypes, rondes, prijzen en spreekteksten).
+- **AI-uitleg + voorbeeld** downloadt een Markdown-bestand met uitleg van alle velden plus het volledige voorbeeld, om samen met je quiz aan een AI-assistent te geven.
+
+De app controleert de JSON eerst en toont duidelijke fouten vóór er iets aan het draaiboek verandert.
+
 ## Controle
 
 ```

@@ -1,21 +1,19 @@
 import type { ReactNode } from 'react';
-import { Eraser, Pencil, Presentation, RotateCcw, Undo2, AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, FileText, ListChecks, LockKeyhole, MonitorPlay, Music, Pause, Play, RefreshCw, Square, Trophy, Users, Volume2, X } from 'lucide-react';
-import type { Asset, Bundle, PresentationMode, TimelineStep } from '../types';
+import { Eraser, Pencil, Presentation, RotateCcw, Undo2, AlertTriangle, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, ClipboardList, ExternalLink, FileText, ListChecks, LockKeyhole, MonitorPlay, Pause, RefreshCw, Trophy, Users, X } from 'lucide-react';
+import type { Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
 import { STEP_LABEL, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
 import { useEffect, useState } from 'react';
 import { ceremonyConfigOf, ceremonyEvents, parseCeremony, parseTiebreakCard, placeWord, prizeFor } from '../lib/ceremony';
 import type { Prize } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
-import { fmtPoints, isAudioAsset, isPdfAsset, standings as computeStandings } from '../lib/helpers';
+import { fmtPoints, isPdfAsset, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { STANDINGS_MODES, parseSponsors, parseStandings } from '../lib/sponsors';
 import type { StandingsMode } from '../lib/sponsors';
 import PdfViewer from '../components/PdfViewer';
 import AnnotationLayer from '../components/AnnotationLayer';
 import type { useBeamerLive } from '../lib/useBeamerLive';
-
-export type MusicState = 'stopped' | 'playing' | 'paused';
 
 export interface LiveProps {
   bundle: Bundle;
@@ -35,7 +33,6 @@ export interface LiveProps {
   awake: boolean;
   canStart: boolean;
   onResetQuiz: () => void;
-  music: { state: MusicState; volume: number; label: string; canPlay: boolean; audioAssets: Asset[]; selectedAudioId: string; onSelect: (id: string) => void; onToggle: () => void; onStop: () => void; onVolume: (v: number) => void };
   onStart: () => void;
   onNext: () => void;
   onPrev: () => void;
@@ -181,8 +178,6 @@ export function LiveView(p: LiveProps) {
           </div>
         </section>
 
-        <MusicPanel {...p.music} />
-
         <section className="panel live-tools">
           <div className="live-tool-row"><span className={`beamer-lamp ${p.drawing.beamers > 0 ? 'lamp-on' : 'lamp-off'}`}><i />{isSupabaseConfigured ? (p.drawing.beamers > 0 ? `Beamer verbonden${p.drawing.beamers > 1 ? ` (${p.drawing.beamers})` : ''}` : p.drawing.linked ? 'Geen beamer verbonden' : 'Verbinding maken…') : 'Demo: geen apart beamerscherm'}</span>{isSupabaseConfigured && <button className="btn btn-secondary btn-small" disabled={p.drawing.beamers === 0} onClick={p.drawing.sendTest} title="Zet 5 seconden een testbeeld op de beamer">Testbeeld op beamer</button>}</div>
           <div className="live-tool-row"><span className={`beamer-lamp ${p.awake ? 'lamp-on' : 'lamp-off'}`}><i />{p.awake ? 'Scherm blijft aan' : 'Scherm kan uitgaan: klik of druk een toets om te activeren'}</span></div>
@@ -271,17 +266,6 @@ function SlidePicker({ kind, items, count, busy, finished, canPlan, liveStepInde
 
 function CheckRow({ ok, warn, text, action, onClick }: { ok: boolean; warn?: boolean; text: string; action: string; onClick: () => void }) {
   return <div className={`check-row ${ok ? 'check-ok' : warn ? 'check-warn' : 'check-bad'}`}><span className="check-dot">{ok ? <CheckCircle2 size={17} /> : <AlertTriangle size={17} />}</span><span className="check-text">{text}</span><button className="btn btn-secondary btn-small" onClick={onClick}>{action} →</button></div>;
-}
-
-function MusicPanel(m: LiveProps['music']) {
-  return <section className="panel live-music">
-    <div className="panel-heading"><div><h2><Music size={18} /> Muziek</h2></div><span className={`music-state music-${m.state}`}>{m.state === 'playing' ? '▶ SPEELT' : m.state === 'paused' ? '⏸ PAUZE' : '■ GESTOPT'}</span></div>
-    {m.audioAssets.length === 0 ? <div className="subtle-label">Geen muziekbestanden geüpload.</div> : <>
-      <label className="stack-label">Fragment<select className="input select-input" value={m.selectedAudioId} onChange={(e) => m.onSelect(e.target.value)}>{m.audioAssets.map((a) => <option key={a.id} value={a.id}>{a.original_name}</option>)}</select></label>
-      <div className="music-controls"><button className="btn btn-secondary btn-small" disabled={!m.canPlay} onClick={m.onToggle}>{m.state === 'playing' ? <><Pause size={14} /> Pauze</> : <><Play size={14} /> {m.state === 'paused' ? 'Hervatten' : 'Starten'}</>}</button><button className="btn btn-secondary btn-small" disabled={m.state === 'stopped'} onClick={m.onStop}><Square size={13} /> Stop</button><label className="music-volume"><Volume2 size={15} /><input type="range" min={0} max={1} step={0.05} value={m.volume} onChange={(e) => m.onVolume(Number(e.target.value))} aria-label="Volume" /></label></div>
-      <small className="subtle-label">{m.label}</small>
-    </>}
-  </section>;
 }
 
 /** A small copy of what the audience sees. */

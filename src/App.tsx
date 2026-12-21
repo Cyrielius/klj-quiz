@@ -126,9 +126,6 @@ export default function App() {
   const [copying, setCopying] = useState(false);
   const [pageCounts, setPageCounts] = useState<Record<string, number>>({});
   const [pendingNav, setPendingNav] = useState(0);
-  const [audioVolume, setAudioVolume] = useState(0.7);
-  const [audioPlaybackState, setAudioPlaybackState] = useState<'stopped' | 'playing' | 'paused'>('stopped');
-  const [selectedAudioId, setSelectedAudioId] = useState('');
   const pdfInputRef = useRef<HTMLInputElement>(null);
   const audioInputRef = useRef<HTMLInputElement>(null);
   const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
@@ -139,8 +136,6 @@ export default function App() {
   const participantCountRef = useRef(0);
   const pageCountPending = useRef<Set<string>>(new Set());
   const navQueueRef = useRef<Promise<void>>(Promise.resolve());
-  const audioVolumeRef = useRef(audioVolume);
-  audioVolumeRef.current = audioVolume;
 
   const autoJoinRef = useRef('');
   const logoutInProgressRef = useRef(false);
@@ -1006,7 +1001,6 @@ export default function App() {
     stopMusic();
     for (const asset of bundleRef.current.assets) if (asset.signed_url?.startsWith('blob:')) URL.revokeObjectURL(asset.signed_url);
     setPageCounts({});
-    setSelectedAudioId('');
     setScoreDrafts({});
     setRoundEditDrafts({});
     setTeamEditId(null); setTeamEditName(''); setTeamName(''); setTeamContact('');
@@ -1046,7 +1040,6 @@ export default function App() {
         asset = { id: `local-${kind}-${Date.now()}`, event_id: event.id, round_id: null, original_name: file.name, storage_path: '', mime_type: mime, signed_url: URL.createObjectURL(file) };
       }
       setLocalBundle((old) => ({ ...old, assets: [asset, ...old.assets] }));
-      if (kind === 'audio' && !selectedAudioId) setSelectedAudioId(asset.id);
       noticeFn(`“${asset.original_name}” is geüpload. De beamer is niet gewijzigd.`);
       return asset;
     } catch (e) { noticeFn(`Upload mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); return null; }
@@ -1146,41 +1139,13 @@ export default function App() {
   // ───────────────────────── Music ─────────────────────────
   function bindAudioPlayer(url: string) {
     const player = new Audio(url);
-    player.volume = audioVolumeRef.current;
-    player.addEventListener('play', () => { if (audioPlayerRef.current === player) setAudioPlaybackState('playing'); });
-    player.addEventListener('pause', () => { if (audioPlayerRef.current === player) setAudioPlaybackState(player.ended || player.currentTime <= 0.01 ? 'stopped' : 'paused'); });
-    player.addEventListener('ended', () => { if (audioPlayerRef.current === player) setAudioPlaybackState('stopped'); });
-    player.addEventListener('error', () => { if (audioPlayerRef.current === player) setAudioPlaybackState('stopped'); });
+    player.volume = 0.7;
     audioPlayerRef.current = player;
     return player;
   }
   function stopMusic() {
     const player = audioPlayerRef.current;
     if (player) { player.pause(); try { player.currentTime = 0; } catch { /* stream not loaded yet */ } }
-    setAudioPlaybackState('stopped');
-  }
-  const liveAudioId = (() => {
-    const s = timeline[currentStepIndex];
-    return s?.kind === 'music' && s.audioAssetId ? s.audioAssetId : '';
-  })();
-  const audioAssets = bundle.assets.filter(isAudioAsset);
-  const effectiveAudioId = audioAssets.some((a) => a.id === selectedAudioId) ? selectedAudioId : (liveAudioId || audioAssets[0]?.id || '');
-  async function toggleMusic() {
-    const player = audioPlayerRef.current;
-    if (player && !player.paused) { player.pause(); return; }
-    const asset = audioAssets.find((a) => a.id === effectiveAudioId);
-    if (!asset?.signed_url) { noticeFn('Kies of upload eerst een muziekfragment.', 'info'); return; }
-    if (player && player.src === asset.signed_url && player.paused && !player.ended && player.currentTime > 0) {
-      try { await player.play(); } catch { noticeFn('Muziek kon niet hervatten. Controleer het volume en de browserinstellingen.', 'error'); }
-      return;
-    }
-    try { stopMusic(); await bindAudioPlayer(asset.signed_url).play(); }
-    catch { stopMusic(); noticeFn('Muziek kon niet starten. Controleer het bestand en de browserinstellingen.', 'error'); }
-  }
-  function changeVolume(value: number) {
-    const v = Math.max(0, Math.min(1, value));
-    setAudioVolume(v);
-    if (audioPlayerRef.current) audioPlayerRef.current.volume = v;
   }
 
   // ───────────────────────── Live navigation ─────────────────────────
@@ -1253,12 +1218,11 @@ export default function App() {
     if (how !== 'restore' && enteringStep) stopMusic();
     let autoplay: Promise<boolean> | undefined;
     if (audioToPlay?.signed_url) {
-      setSelectedAudioId(audioToPlay.id);
       autoplay = bindAudioPlayer(audioToPlay.signed_url).play().then(() => true).catch(() => false);
     }
     const saved = await updateEvent(patch);
     if (!saved) { if (autoplay) stopMusic(); return false; }
-    if (autoplay && !(await autoplay)) { stopMusic(); noticeFn('De stap staat live, maar de browser blokkeerde het automatisch afspelen. Druk op “Starten” bij Muziek.', 'error'); }
+    if (autoplay && !(await autoplay)) { stopMusic(); noticeFn('De stap staat live, maar de browser blokkeerde het automatisch afspelen van de muziek.', 'error'); }
     return true;
   }
 
@@ -1886,7 +1850,6 @@ export default function App() {
           {tab === 'prizes' && <PrizesView bundle={bundle} step={ceremonyStep} teamCount={participantCount} onAdd={() => addPrizeStep('ceremony')} onChange={(ch) => changePrizeStep('ceremony', ch)} onRemove={removeCeremony} />}
           {tab === 'tiebreak' && <TiebreakView bundle={bundle} step={tiebreakCeremonyStep} onAdd={() => addPrizeStep('tiebreakCeremony')} onChange={(ch) => changePrizeStep('tiebreakCeremony', ch)} onGoRounds={() => setTab('rounds')} />}
           {tab === 'live' && <LiveView bundle={bundle} timeline={timeline} frames={frames} frameIndex={frameIndex} mode={presentationMode} overlayActive={overlayActive} busy={busy} problems={problems} pageCounts={pageCounts} scoreProgress={scoreProgress} drawing={drawing} hasSponsors={Boolean(sponsorStep)} sponsorsOnScreen={sponsorsOnScreen} directStandingsMode={directStandingsMode} awake={awake} canStart={isHostRole(role)} onResetQuiz={() => void resetQuiz()}
-            music={{ state: audioPlaybackState, volume: audioVolume, label: audioPlaybackState === 'stopped' ? 'Muziek speelt op deze computer.' : (audioAssets.find((a) => a.id === effectiveAudioId)?.original_name ?? ''), canPlay: Boolean(audioAssets.find((a) => a.id === effectiveAudioId)?.signed_url), audioAssets, selectedAudioId: effectiveAudioId, onSelect: (id) => { stopMusic(); setSelectedAudioId(id); }, onToggle: () => void toggleMusic(), onStop: stopMusic, onVolume: changeVolume }}
             onStart={startQuiz} onNext={goNext} onPrev={goPrev} onJump={jumpTo} onCeremonyAction={ceremonyAction} onOverlay={showOverlay} onBackToQuiz={backToQuiz} onFinish={() => void finishQuiz()} onReopen={reopenQuiz} onNote={saveNote}
             onGo={(t) => (t === 'teams' ? goToTeams('attendance') : setTab(t))} onOpenPresenter={openPresenterSite} onCopyPresenterLink={copyPresenterLink} />}
           {tab === 'scores' && <ScoringView bundle={bundle} selectedRoundId={selectedRoundId} setSelectedRoundId={setSelectedRoundId} scoreDrafts={scoreDrafts} setScoreDrafts={setScoreDrafts} saveScore={saveScore} saveAllScores={saveAllScores} savingScores={savingScores} />}
