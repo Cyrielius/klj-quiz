@@ -30,8 +30,8 @@ export default function PrizeEditor({ start, order, prizes, onStart, onOrder, on
     <div className="prize-top">
       <label>Begin met tonen bij<select className="input select-input" value={start} onChange={(e) => onStart(Number(e.target.value))}>{START_OPTIONS.map((n) => <option key={n} value={n}>{n === 0 ? 'De laatste plaats (alle teams)' : `Plaats ${n} (de rest wordt niet getoond)`}</option>)}</select></label>
       <label className="plan-wide">Volgorde<select className="input select-input" value={order} onChange={(e) => onOrder(e.target.value as CeremonyOrder)}>
-        <option value="winnerFirst">Van onder naar boven, na plaats 3 meteen de winnaar, daarna plaats 2</option>
-        <option value="classic">Klassiek: van onder naar boven tot plaats 1</option>
+        <option value="classic">3 → 2 → 1 (klassiek)</option>
+        <option value="winnerFirst">3 → 1 → 2 (winnaar eerst)</option>
       </select></label>
     </div>
     <div className="prize-rows">
