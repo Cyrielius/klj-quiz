@@ -132,7 +132,22 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
         </div>;
       })}</div>
       <div className="cer2-stage">
-        {focusTeam && <div key={`stage-${k}`} ref={cardRef} className={`cer2-card anim-${anim} ${focus === 1 ? 'is-winner' : ''}`}>
+        {focus === 2 && winnerShown && standings[0] && focusTeam ? <div className="cer2-stage-stack">
+          <div key="stage-winner-retained" className={`cer2-card cer2-card-compact anim-${animationFor(prizes, 1, teamCount)} is-winner`}>
+            <small>De winnaar!</small>
+            <div className="cer2-bigplace">1</div>
+            <h2>{standings[0].name}</h2>
+            <div className="cer2-bigpoints">{format(standings[0].points)} <small>pt</small></div>
+            {prizeFor(prizes, 1, teamCount).hasPrize && <div className="cer2-prize">{prizeFor(prizes, 1, teamCount).prize}</div>}
+          </div>
+          <div key={`stage-${k}`} ref={cardRef} className={`cer2-card cer2-card-compact anim-${anim}`}>
+            <small>Plaats 2</small>
+            <div className="cer2-bigplace">2</div>
+            <h2>{focusTeam.name}</h2>
+            <div className="cer2-bigpoints">{format(focusTeam.points)} <small>pt</small></div>
+            {prize?.hasPrize && <div className="cer2-prize">{prize.prize}</div>}
+          </div>
+        </div> : focusTeam && <div key={`stage-${k}`} ref={cardRef} className={`cer2-card anim-${anim} ${focus === 1 ? 'is-winner' : ''}`}>
           <small>{caption}</small>
           <div className="cer2-bigplace">{focus}</div>
           <h2>{focusTeam.name}</h2>
@@ -141,6 +156,22 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
         </div>}
       </div>
     </div>}
+  </section>;
+}
+
+/** First screen: announce the upcoming result without revealing the team's name yet. */
+export function TiebreakAnnouncementScreen({ eventName }: { eventName: string }) {
+  return <section className="ceremony cer2 ceremony-tiebreak-card ceremony-tiebreak-announcement">
+    <div className="ceremony-glow" />
+    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>De schiftingsvraag</h1></div>
+    <div className="cer2-body cer2-solo">
+      <div className="cer2-stage">
+        <div className="cer2-card cer2-tiebreak-announcement">
+          <div className="cer2-tiebreak-mark"><SparklesIcon size={44} strokeWidth={1.8} /></div>
+          <h2>En de winnaar van de schiftingsvraag is…</h2>
+        </div>
+      </div>
+    </div>
   </section>;
 }
 
