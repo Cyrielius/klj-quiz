@@ -11,7 +11,7 @@ import { encodeDirectOverlay, parseDirectOverlay, presentationMessageText } from
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
 import { resolvePresentationScreenState } from '../src/presenter/presentationState';
 import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerRanking, zuipbekerRevealSequence } from '../src/lib/zuipbeker';
-import { animationFor, ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasRevealedPlace, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
+import { animationFor, ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasRevealedPlace, ceremonyRevealCountForPreview, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
 const pc = (id?: string) => (id ? counts[id] : undefined);
@@ -279,6 +279,9 @@ test('drawing: points append to a stroke, new page resets, undo/clear work', () 
   assert.equal(st.key, 'a:2'); assert.equal(st.strokes.length, 1);
   st = applyDrawMsg(st, { t: 'clear', key: 'a:2' }); assert.equal(st.strokes.length, 0);
   st = applyDrawMsg(st, { t: 'sync', key: 'a:2', strokes: [{ id: 'x', color: '#000', w: 0.01, pts: [[0, 0], [1, 1]] }] }); assert.equal(st.strokes[0].pts.length, 2);
+  const beforeSponsorMessage = st;
+  st = applyDrawMsg(st, { t: 'sponsor-page', page: 4 });
+  assert.equal(st, beforeSponsorMessage); // sponsor updates must never clear or alter drawing state
 });
 test('frameKey normalises the page like host and beamer both expect', () => {
   assert.equal(frameKey('abc', 3), 'abc:3'); assert.equal(frameKey('abc', '3'), 'abc:3'); assert.equal(frameKey('abc', undefined), 'abc:1'); assert.equal(frameKey(null, 3), '');
@@ -353,11 +356,18 @@ test('de drie prijsuitreiking-stappen staan los in het draaiboek en bewegen vrij
   const frames = buildFrames(order, pc, 3);
   assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.reveal ?? '-'}`), ['0:0', '0:1', '0:2', '0:3', '1:0', '1:1', '1:2', '1:3', '2:-']);
 });
-test('privé Top 2 start pas avant plaats 3 en blijft daarna actief', () => {
+test('privé Top 2 start pas vóór plaats 3 en blijft daarna actief, ook bij tijdelijke overlay', () => {
   const events = ceremonyEvents(5, { start: 0, order: 'winnerFirst' });
-  assert.equal(hasRevealedPlace(events, 2, 3), false); // place 5 and 4 are on screen
-  assert.equal(hasRevealedPlace(events, 3, 3), true);  // place 3 has just appeared
-  assert.equal(hasRevealedPlace(events, events.length, 3), true); // also after winner and second
+  assert.equal(hasRevealedPlace(events, 2, 3), false); // plaats 5 en 4 zijn getoond
+  assert.equal(hasRevealedPlace(events, 3, 3), true);  // plaats 3 is net getoond
+  assert.equal(hasRevealedPlace(events, events.length, 3), true); // blijft actief na winnaar en tweede plaats
+
+  // Een tijdelijke overlay overschrijft het podiumbericht; de actieve frame-teller blijft leidend.
+  assert.equal(ceremonyRevealCountForPreview(null, true, 2), 2);
+  assert.equal(ceremonyRevealCountForPreview(null, true, 3), 3);
+  assert.equal(ceremonyRevealCountForPreview(2, false, 3), 2);
+  assert.equal(hasRevealedPlace(events, ceremonyRevealCountForPreview(null, true, 2)!, 3), false);
+  assert.equal(hasRevealedPlace(events, ceremonyRevealCountForPreview(null, true, 3)!, 3), true);
 });
 test('schiftingsvraag-kaart: beamerbericht herkennen', () => {
   assert.equal(encodeTiebreakCard(), 'schifting:kaart');
