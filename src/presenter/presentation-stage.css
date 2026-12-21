@@ -86,3 +86,12 @@
 .presentation-stage .cer2-final-overview .cer2-points{order:2}
 .presentation-stage .cer2-final-overview .cer2-gift{order:3}
 .presentation-stage .cer2-final-overview .cer2-place{order:4;margin-left:auto;width:2.6em;padding:.1em .2em;border-radius:.5em;background:#ffffff18;color:#fff;text-align:center}
+
+/* Final ceremony overview: preserve the reveal layout, with the full list left and winner card right. */
+.presentation-stage .cer2-body.cer2-final-overview{grid-template-columns:minmax(30cqh,36%) minmax(0,1fr)}
+.presentation-stage .cer2-final-overview .cer2-table{display:flex}
+.presentation-stage .cer2-final-overview .cer2-stage{display:flex}
+.presentation-stage .cer2-final-overview .cer2-name{order:initial}
+.presentation-stage .cer2-final-overview .cer2-points{order:initial}
+.presentation-stage .cer2-final-overview .cer2-gift{order:initial}
+.presentation-stage .cer2-final-overview .cer2-place{order:initial;margin-left:0;width:1.9em;padding:0;border-radius:0;background:transparent;color:#ffffffaa;text-align:center}

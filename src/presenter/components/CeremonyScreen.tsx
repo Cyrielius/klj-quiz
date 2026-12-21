@@ -155,7 +155,13 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
         </div>;
       })}</div>
       <div className="cer2-stage">
-        {focus === 2 && winnerShown && standings[0] && focusTeam ? <div className="cer2-stage-stack cer2-stage-stack-three">
+        {finalOverview && standings[0] ? <div key="stage-final-winner" className="cer2-card is-winner">
+          <small>De winnaar!</small>
+          <div className="cer2-bigplace">1</div>
+          <h2>{standings[0].name}</h2>
+          <div className="cer2-bigpoints">{format(standings[0].points)} <small>pt</small></div>
+          {prizeFor(prizes, 1, teamCount).hasPrize && <div className="cer2-prize">{prizeFor(prizes, 1, teamCount).prize}</div>}
+        </div> : focus === 2 && winnerShown && standings[0] && focusTeam ? <div className="cer2-stage-stack cer2-stage-stack-three">
           <div key="stage-winner-retained" className={`cer2-card cer2-card-compact anim-${animationFor(prizes, 1, teamCount)} is-winner`}>
             <small>De winnaar!</small>
             <div className="cer2-bigplace">1</div>
