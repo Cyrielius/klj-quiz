@@ -28,7 +28,7 @@ import type { LoginRole } from './components/LoginScreens';
 import { NightScoresView } from './views/NightScoresView';
 import { NightAttendanceView } from './views/NightAttendanceView';
 import { ZuipbekerView } from './views/ZuipbekerView';
-import { encodeZuipbeker, parseZuipbeker, zuipbekerRanking } from './lib/zuipbeker';
+import { encodeZuipbeker, parseZuipbeker, zuipbekerRankBy, zuipbekerRanking } from './lib/zuipbeker';
 import { enqueue as enqueueOffline, flushOutbox, isNetworkError, outboxCount } from './lib/outbox';
 import type { ZuipbekerRow } from './lib/zuipbeker';
 import type { ZuipbekerData } from './types';
@@ -1223,6 +1223,7 @@ export default function App() {
           title: data?.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker',
           rows,
           reveal,
+          rankBy: zuipbekerRankBy(data),
           ...(data?.winnerPrize?.trim() ? { winnerPrize: data.winnerPrize.trim() } : {}),
         });
         patch.current_slide_index = reveal + 1; // database requires >= 1
@@ -1434,6 +1435,7 @@ export default function App() {
             title: onScreen.title,
             rows,
             reveal,
+            rankBy: zuipbekerRankBy(data),
             ...(data.winnerPrize?.trim() ? { winnerPrize: data.winnerPrize.trim() } : {}),
           }),
           current_slide_index: reveal + 1,
@@ -1473,7 +1475,8 @@ export default function App() {
       // Last resort: never dump all places, start on the title screen.
       stopMusic();
       const prize = bundleRef.current.event?.zuipbeker?.winnerPrize?.trim();
-      const ok = await updateEvent({ presentation_mode: 'standings', presentation_message: encodeZuipbeker({ title, rows, reveal: 0, ...(prize ? { winnerPrize: prize } : {}) }), current_slide_index: 1 });
+      const rankBy = zuipbekerRankBy(bundleRef.current.event?.zuipbeker);
+      const ok = await updateEvent({ presentation_mode: 'standings', presentation_message: encodeZuipbeker({ title, rows, reveal: 0, rankBy, ...(prize ? { winnerPrize: prize } : {}) }), current_slide_index: 1 });
       if (ok) noticeFn('Zuipbeker staat op de beamer.', 'info');
     });
   }

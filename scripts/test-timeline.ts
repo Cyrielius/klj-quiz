@@ -1,14 +1,14 @@
 // Run: npm run test:logic   (uses tsx)
 import assert from 'node:assert/strict';
 import { buildFrames, findFrameIndex, nextFrame, previousFrame, cursorAfterRemoval, buildTimelineFromSegments, segmentsFromTimeline, remapTimeline, checkTimeline, stepPageRange, stepLabel, pdfKindLabel, inheritCeremonyState, isZuipbekerStep, STEP_LABEL } from '../src/lib/timeline';
-import type { TimelineStep } from '../src/types';
+import type { Team, TimelineStep } from '../src/types';
 import { applyDrawMsg, frameKey } from '../src/lib/drawing';
 import type { DrawState } from '../src/lib/drawing';
 import { isValidPointsInput, isValidPointsValue } from '../src/lib/pointsInput';
 import { rankTeams, tiebreakAnswer, tiebreakWinner, isTiebreakRound, tiebreakDescription } from '../src/lib/tiebreak';
 import { encodeSponsors, parseSponsors, sponsorPage, parseStandings, encodeStandings } from '../src/lib/sponsors';
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
-import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker } from '../src/lib/zuipbeker';
+import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerRanking } from '../src/lib/zuipbeker';
 import { animationFor, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
@@ -442,6 +442,7 @@ test('zuipbeker: geannuleerde bestellingen tellen nooit mee', () => {
   ];
   const tables = computeZuipbekerTables(orders, ['p']);
   assert.equal(tables['3'].total, 4);
+  assert.equal(tables['3'].drinks, 2);
   assert.equal(tables['3'].orders, 1);
   assert.equal(tables['4'], undefined);
 });
@@ -452,6 +453,51 @@ test('zuipbeker: niets aangevinkt betekent niets meetellen', () => {
   ];
   assert.equal(computeZuipbekerTables(orders, [])['3'], undefined);
   assert.equal(computeZuipbekerTables(orders)['3'].total, 6);
+  assert.equal(computeZuipbekerTables(orders)['3'].drinks, 3);
+});
+
+test('zuipbeker: consumpties tellen de aantallen van de aangevinkte dranken', () => {
+  const orders = [
+    { id: '1', table_name: 'Tafel 1', status: 'completed', group_id: 'g1', items: [
+      { product_id: 'cola', price: 2.5, qty: 3, station: 'drink' },
+      { product_id: 'bier', price: 2, qty: 2, station: 'drink' },
+      { product_id: 'water', price: 0, qty: 1, station: 'drink' },
+      { product_id: 'burger', price: 8, qty: 4, station: 'food' },
+    ] },
+    { id: '2', table_name: 'Tafel 2', status: 'completed', group_id: 'g2', items: [{ product_id: 'bier', price: 2, qty: 5, station: 'drink' }] },
+  ];
+  const all = computeZuipbekerTables(orders);
+  assert.equal(all['1'].drinks, 6);
+  assert.equal(all['1'].total, 11.5);
+  assert.equal(all['2'].drinks, 5);
+  const onlyBeer = computeZuipbekerTables(orders, ['bier']);
+  assert.equal(onlyBeer['1'].drinks, 2);
+  assert.equal(onlyBeer['1'].total, 4);
+  assert.equal(onlyBeer['1'].orders, 1);
+});
+
+test('zuipbeker: rangschikking kiest tussen meeste geld en aantal consumpties', () => {
+  const teams: Team[] = [
+    { id: 'a', event_id: 'e', name: 'Team A', contact_name: '', team_number: 1, table_number: 1 },
+    { id: 'b', event_id: 'e', name: 'Team B', contact_name: '', team_number: 2, table_number: 2 },
+    { id: 'c', event_id: 'e', name: 'Team C', contact_name: '', team_number: 3, table_number: 3 },
+    { id: 'd', event_id: 'e', name: 'Team D', contact_name: '', team_number: 4, table_number: 4 },
+  ];
+  const tables = {
+    '1': { total: 100, largestOrder: 40, orders: 3, drinks: 3 },
+    '2': { total: 40, largestOrder: 20, orders: 2, drinks: 10 },
+    '3': { total: 40, largestOrder: 25, orders: 2, drinks: 10 },
+    '4': { total: 20, largestOrder: 10, orders: 2, drinks: 8 },
+  };
+  // No choice (and older snapshots): most money spent, tie broken by the largest order.
+  assert.deepEqual(zuipbekerRanking(teams, { tables }).map((r) => r.name), ['Team A', 'Team C', 'Team B', 'Team D']);
+  // Most consumptions wins; an equal number falls back to more money, then the largest order.
+  assert.deepEqual(zuipbekerRanking(teams, { tables, rankBy: 'drinks' }).map((r) => r.name), ['Team C', 'Team B', 'Team D', 'Team A']);
+  assert.equal(zuipbekerRanking(teams, { tables, rankBy: 'drinks' })[0].drinks, 10);
+  // Older tables without stored drink counts rank on 0 instead of crashing.
+  const legacy = zuipbekerRanking(teams, { rankBy: 'drinks', tables: { '1': { total: 90, largestOrder: 30, orders: 2 } } });
+  assert.equal(legacy[0].name, 'Team A');
+  assert.equal(legacy[0].drinks, 0);
 });
 
 test('zuipbeker: enkel de top 3 krijgt onthullingsframes', () => {
@@ -477,14 +523,18 @@ test('zuipbeker: minder dan 3 teams geeft geen lege onthullingen', () => {
   assert.deepEqual(buildFrames(steps, () => undefined, 1).map((f) => f.reveal), [0, 1]);
 });
 
-test('zuipbeker: JSON-bericht bewaart onthulling en prijs, oud bericht blijft werken', () => {
-  const msg = encodeZuipbeker({ title: 'Zuipbeker', rows: [{ table: 1, name: 'A', total: 10, largestOrder: 4, orders: 2 }], reveal: 2, winnerPrize: 'Een beker' });
+test('zuipbeker: JSON-bericht bewaart onthulling, prijs en berekeningswijze; oud bericht blijft werken', () => {
+  const msg = encodeZuipbeker({ title: 'Zuipbeker', rows: [{ table: 1, name: 'A', total: 10, largestOrder: 4, orders: 2, drinks: 5 }], reveal: 2, winnerPrize: 'Een beker', rankBy: 'drinks' });
   const parsed = parseZuipbeker(msg);
   assert.equal(parsed?.reveal, 2);
   assert.equal(parsed?.winnerPrize, 'Een beker');
-  const legacy = parseZuipbeker('zuipbeker:' + JSON.stringify({ title: 'Zuipbeker', rows: [] }));
+  assert.equal(parsed?.rankBy, 'drinks');
+  assert.equal(parsed?.rows[0].drinks, 5);
+  const legacy = parseZuipbeker('zuipbeker:' + JSON.stringify({ title: 'Zuipbeker', rows: [{ table: 1, name: 'A', total: 10, largestOrder: 4, orders: 2 }] }));
   assert.equal(legacy?.reveal, undefined);
   assert.equal(legacy?.winnerPrize, undefined);
+  assert.equal(legacy?.rankBy, undefined);
+  assert.equal(legacy?.rows[0].drinks, 0);
 });
 
 test('zuipbeker: segment komt als stap in het draaiboek en blijft bij heropbouwen bewaard', () => {

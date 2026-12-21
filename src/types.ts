@@ -49,8 +49,10 @@ export interface TimelineStep {
 }
 
 export type QuizMode = 'quiz' | 'zuipbeker';
+/** Zuipbeker ranking: most money spent (default) or most drinks ordered. */
+export type ZuipbekerRankBy = 'money' | 'drinks';
 export type MemberRole = 'owner' | 'collaborator' | 'operator' | 'scores' | 'attendance' | 'presenter';
-export interface ZuipbekerTable { total: number; largestOrder: number; orders: number }
+export interface ZuipbekerTable { total: number; largestOrder: number; orders: number; /** Number of counted drinks ordered. */ drinks?: number }
 export interface ZuipbekerData {
   enabled?: boolean;
   orderSessionId?: string;
@@ -60,6 +62,8 @@ export interface ZuipbekerData {
   includeProductIds?: string[];
   includeNames?: string[];
   tables?: Record<string, ZuipbekerTable>;
+  /** What decides the ranking. Older saves have no value: most money spent. */
+  rankBy?: ZuipbekerRankBy;
   /** What the winner gets. Shown on the top-3 reveal; may stay empty. */
   winnerPrize?: string;
 }

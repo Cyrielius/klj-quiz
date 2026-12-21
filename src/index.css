@@ -567,7 +567,16 @@ kbd{border:1px solid var(--ink);padding:0 5px;font-size:12px;background:var(--su
 .zuipbeker-table-row .input{width:64px;text-align:center;padding:4px 6px}
 .zuipbeker-table-warning{display:flex;align-items:center;gap:8px;margin:0 18px 14px;padding:8px 12px;border-left:3px solid var(--yellow);background:#fbf8ee;font-size:12px}
 .zuipbeker-no-table{color:var(--mute);font-size:12px}
-.zuipbeker-table td:nth-child(4){font-variant-numeric:tabular-nums}
+.zuipbeker-table td:nth-child(4),.zuipbeker-table td:nth-child(5),.zuipbeker-table td:nth-child(6),.zuipbeker-table td:nth-child(7){font-variant-numeric:tabular-nums}
+.zuipbeker-rank-cell{background:#fff7bd}
+.zuipbeker-metric-options{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;padding:0 18px 14px}
+.zuipbeker-metric-option{display:flex;align-items:flex-start;gap:10px;border:1.5px solid #d3d7ce;background:var(--surface);padding:11px 12px;cursor:pointer}
+.zuipbeker-metric-option.is-on{border-color:var(--ink);background:#fff7bd}
+.zuipbeker-metric-option input{margin-top:2px;width:17px;height:17px;accent-color:#ef2d24;flex:none}
+.zuipbeker-metric-option span{display:flex;flex-direction:column;gap:3px;min-width:0}
+.zuipbeker-metric-option b{font-size:13px}
+.zuipbeker-metric-option small{font-size:12px;line-height:1.45;color:var(--mute)}
+.zuipbeker-metric-hint{margin:0;padding:0 18px 16px;font-size:12px;line-height:1.5;color:#7d8378}
 .zuipbeker-mode-toggle{display:flex;align-items:flex-start;gap:11px;padding:15px 18px;cursor:pointer}
 .zuipbeker-mode-toggle input{margin-top:2px;width:17px;height:17px;accent-color:#ef2d24;flex:none}
 .zuipbeker-mode-toggle span{display:flex;flex-direction:column;gap:3px}

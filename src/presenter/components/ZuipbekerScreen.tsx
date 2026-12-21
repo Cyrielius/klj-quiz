@@ -2,21 +2,23 @@ import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Wine } from 'lucide-react';
 import { Confetti, Fireworks } from './CeremonyScreen';
 
-interface Row { table: number; name: string; total: number; largestOrder: number; orders: number }
+interface Row { table: number; name: string; total: number; largestOrder: number; orders: number; drinks: number }
 
 /**
  * The zuipbeker reveal, deliberately shorter than the normal prize ceremony:
  * title screen → third place → second place → winner. Places 4, 5, … are never shown.
  * The winner gets the same confetti and fireworks as the quiz ceremony.
  */
-export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPrize }: {
+export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPrize, rankBy = 'money' }: {
   title: string;
   rows: Row[];
   format: (n: number) => string;
   reveal?: number;
   winnerPrize?: string;
+  rankBy?: 'money' | 'drinks';
 }) {
   const top = rows.slice(0, 3);
+  const metric = (row: Row) => rankBy === 'drinks' ? row.drinks : row.total;
   const total = top.length;
   // Older saves have no reveal index: show the finished top 3 instead of pretending it is a live reveal.
   const k = typeof reveal === 'number' ? Math.max(0, Math.min(total, Math.floor(reveal))) : total;
@@ -63,7 +65,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
             return <div key={`${place}-${visible ? k : 'x'}`} className={`cer2-row place-${Math.min(place, 4)} ${visible ? 'is-visible' : 'is-hidden'} ${place === fresh ? 'is-new' : ''}`}>
               <span className="cer2-place">{place}</span>
               <strong className="cer2-name">{visible ? `${row.name}${row.table ? ` · tafel ${row.table}` : ''}` : ''}</strong>
-              <b className="cer2-points">{visible ? format(row.total) : ''}</b>
+              <b className="cer2-points">{visible ? format(metric(row)) : ''}</b>
             </div>;
           })}</div>
           <div className="cer2-stage">
@@ -71,7 +73,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
               <small>{caption}</small>
               <div className="cer2-bigplace">{fresh}</div>
               <h2>{top[fresh - 1].name}</h2>
-              <div className="cer2-bigpoints">{format(top[fresh - 1].total)}</div>
+              <div className="cer2-bigpoints">{format(metric(top[fresh - 1]))}</div>
               {fresh === 1 && winnerPrize?.trim() && <div className="cer2-prize">{winnerPrize}</div>}
             </div>}
           </div>

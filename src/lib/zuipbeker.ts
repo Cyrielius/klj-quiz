@@ -1,4 +1,5 @@
-import type { Team, ZuipbekerData, ZuipbekerTable } from '../types';
+import type { Team, ZuipbekerData, ZuipbekerRankBy, ZuipbekerTable } from '../types';
+export type { ZuipbekerRankBy } from '../types';
 
 export interface OrderItemLike {
   product_id?: string;
@@ -25,6 +26,8 @@ export interface ZuipbekerRow {
   total: number;
   largestOrder: number;
   orders: number;
+  /** Number of counted drinks ordered. */
+  drinks: number;
 }
 
 const roundMoney = (value: number) => Math.round(value * 100) / 100;
@@ -54,7 +57,7 @@ export function computeZuipbekerTables(orders: OrderLike[], includeProductIds?: 
   const picked = includeProductIds !== undefined;
   const allow = new Set((includeProductIds ?? []).filter(Boolean));
   const groups = new Map<string, Map<string, number>>();
-  const countable = new Map<string, { amount: number; orders: Set<string> }>();
+  const countable = new Map<string, { amount: number; drinks: number; orders: Set<string> }>();
 
   const itemCounts = (item: OrderItemLike): boolean => {
     if (picked) return Boolean(item.product_id && allow.has(item.product_id));
@@ -65,20 +68,25 @@ export function computeZuipbekerTables(orders: OrderLike[], includeProductIds?: 
     const qty = Number(item.qty) || 0;
     return Math.max(0, price * qty);
   };
+  const itemDrinks = (item: OrderItemLike): number => Math.max(0, Number(item.qty) || 0);
 
   for (const order of orders) {
     if (isCancelledOrder(order.status)) continue;
     const table = tableNumberOf(order.table_name);
     if (!table) continue;
     let amount = 0;
+    let drinks = 0;
     for (const item of order.items ?? []) {
       if (!itemCounts(item)) continue;
       amount += itemAmount(item);
+      drinks += itemDrinks(item);
     }
-    if (amount <= 0) continue;
+    // Count drinks even when a drink is free; an order with neither money nor drinks counts for nothing.
+    if (amount <= 0 && drinks <= 0) continue;
     const key = String(table);
-    const bucket = countable.get(key) ?? { amount: 0, orders: new Set<string>() };
+    const bucket = countable.get(key) ?? { amount: 0, drinks: 0, orders: new Set<string>() };
     bucket.amount += amount;
+    bucket.drinks += drinks;
     bucket.orders.add(order.group_id || order.id);
     countable.set(key, bucket);
     const byGroup = groups.get(key) ?? new Map<string, number>();
@@ -95,6 +103,7 @@ export function computeZuipbekerTables(orders: OrderLike[], includeProductIds?: 
       total: roundMoney(bucket.amount),
       largestOrder: roundMoney(largestOrder),
       orders: bucket.orders.size,
+      drinks: roundMoney(bucket.drinks),
     };
   }
   return result;
@@ -105,9 +114,15 @@ export function buildZuipbekerData(base: ZuipbekerData, tables: Record<string, Z
   return { ...base, ...extra, tables, syncedAt: new Date().toISOString() };
 }
 
-/** Ranking: most money spent; a tie is broken by the largest single order. */
+/** Which metric decides the zuipbeker ranking. Older saves rank on most money spent. */
+export function zuipbekerRankBy(data: Pick<ZuipbekerData, 'rankBy'> | null | undefined): ZuipbekerRankBy {
+  return data?.rankBy === 'drinks' ? 'drinks' : 'money';
+}
+
+/** Ranking: most money spent (default) or most drinks ordered; ties go to the highest amount, then the largest single order. */
 export function zuipbekerRanking(teams: Team[], data: ZuipbekerData | null | undefined, includeMissing = true): ZuipbekerRow[] {
   const tables = data?.tables ?? {};
+  const rankBy = zuipbekerRankBy(data);
   const rows: ZuipbekerRow[] = [];
   for (const team of teams) {
     const table = team.table_number ?? null;
@@ -119,9 +134,12 @@ export function zuipbekerRanking(teams: Team[], data: ZuipbekerData | null | und
       total: stat?.total ?? 0,
       largestOrder: stat?.largestOrder ?? 0,
       orders: stat?.orders ?? 0,
+      drinks: stat?.drinks ?? 0,
     });
   }
-  return rows.sort((a, b) => b.total - a.total || b.largestOrder - a.largestOrder || a.name.localeCompare(b.name, 'nl'));
+  return rows.sort((a, b) => rankBy === 'drinks'
+    ? b.drinks - a.drinks || b.total - a.total || b.largestOrder - a.largestOrder || a.name.localeCompare(b.name, 'nl')
+    : b.total - a.total || b.largestOrder - a.largestOrder || a.name.localeCompare(b.name, 'nl'));
 }
 
 const PREFIX = 'zuipbeker:';
@@ -133,6 +151,8 @@ export interface ZuipbekerMessage {
   reveal?: number;
   /** What the winner gets, shown on the winner card. */
   winnerPrize?: string;
+  /** Which value the rows are ranked on. Omit for older messages (money). */
+  rankBy?: ZuipbekerRankBy;
 }
 
 export function encodeZuipbeker(message: ZuipbekerMessage): string {
@@ -142,7 +162,7 @@ export function encodeZuipbeker(message: ZuipbekerMessage): string {
 export function parseZuipbeker(message: string | null | undefined): ZuipbekerMessage | null {
   if (!message || !message.startsWith(PREFIX)) return null;
   try {
-    const parsed = JSON.parse(message.slice(PREFIX.length)) as { title?: unknown; rows?: unknown; reveal?: unknown; winnerPrize?: unknown };
+    const parsed = JSON.parse(message.slice(PREFIX.length)) as { title?: unknown; rows?: unknown; reveal?: unknown; winnerPrize?: unknown; rankBy?: unknown };
     if (!Array.isArray(parsed.rows)) return null;
     const rows = parsed.rows
       .filter((row): row is ZuipbekerRow => Boolean(row) && typeof row === 'object')
@@ -152,13 +172,16 @@ export function parseZuipbeker(message: string | null | undefined): ZuipbekerMes
         total: Number(row.total) || 0,
         largestOrder: Number(row.largestOrder) || 0,
         orders: Number(row.orders) || 0,
+        drinks: Number(row.drinks) || 0,
       }));
     const reveal = Number(parsed.reveal);
+    const rankBy = parsed.rankBy === 'drinks' || parsed.rankBy === 'money' ? parsed.rankBy : undefined;
     return {
       title: typeof parsed.title === 'string' ? parsed.title : 'Zuipbeker',
       rows,
       ...(Number.isInteger(reveal) && reveal >= 0 ? { reveal } : {}),
       ...(typeof parsed.winnerPrize === 'string' && parsed.winnerPrize.trim() ? { winnerPrize: parsed.winnerPrize.trim() } : {}),
+      ...(rankBy ? { rankBy } : {}),
     };
   } catch {
     return null;
@@ -166,3 +189,7 @@ export function parseZuipbeker(message: string | null | undefined): ZuipbekerMes
 }
 
 export const formatEuro = (value: number) => new Intl.NumberFormat('nl-BE', { style: 'currency', currency: 'EUR' }).format(Number.isFinite(value) ? value : 0);
+export const formatConsumptions = (value: number) => {
+  const count = Number.isFinite(value) ? Math.max(0, Math.round(value)) : 0;
+  return `${count.toLocaleString('nl-BE')} ${count === 1 ? 'consumptie' : 'consumpties'}`;
+};

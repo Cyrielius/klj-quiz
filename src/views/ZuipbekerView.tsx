@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Check, Link2, LoaderCircle, MonitorPlay, RefreshCw, Trophy, Users, Wine } from 'lucide-react';
-import type { Bundle, Team, ZuipbekerData } from '../types';
+import type { Bundle, Team, ZuipbekerData, ZuipbekerRankBy } from '../types';
 import { isOrderConfigured, findOrderSession, fetchOrderProducts, fetchOrderRows } from '../lib/orderClient';
 import type { OrderProductInfo, OrderSessionInfo } from '../lib/orderClient';
-import { buildZuipbekerData, computeZuipbekerTables, formatEuro, zuipbekerRanking } from '../lib/zuipbeker';
+import { buildZuipbekerData, computeZuipbekerTables, formatEuro, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
 import type { ZuipbekerRow } from '../lib/zuipbeker';
 
 interface Props {
@@ -31,7 +31,9 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [prizeDraft, setPrizeDraft] = useState(stored.winnerPrize ?? '');
+  const [savingRankBy, setSavingRankBy] = useState(false);
 
+  const rankBy = zuipbekerRankBy(data);
   const rows = useMemo(() => zuipbekerRanking(bundle.teams, data), [bundle.teams, data]);
   const linked = Boolean(session?.id);
   const [tableDrafts, setTableDrafts] = useState<Record<string, string>>({});
@@ -76,13 +78,13 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
     return list;
   }, []);
 
-  const refresh = useCallback(async (target: OrderSessionInfo, includeIds: string[]) => {
+  const refresh = useCallback(async (target: OrderSessionInfo, includeIds: string[], base?: ZuipbekerData) => {
     setLoading(true);
     setError('');
     try {
       const orders = await fetchOrderRows(target.code);
       const tables = computeZuipbekerTables(orders, includeIds);
-      const next = buildZuipbekerData(data, tables, {
+      const next = buildZuipbekerData(base ?? data, tables, {
         enabled: isZuipbeker,
         orderSessionId: target.id,
         orderSessionCode: target.code,
@@ -179,8 +181,37 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
     else setMessage('Prijs voor de winnaar opgeslagen.');
   };
 
+  const changeRankBy = async (nextRankBy: ZuipbekerRankBy) => {
+    if (nextRankBy === rankBy || savingRankBy) return;
+    const previous = data;
+    const next: ZuipbekerData = { ...data, rankBy: nextRankBy };
+    setData(next);
+    setSavingRankBy(true);
+    setError('');
+    setMessage('');
+    try {
+      const ok = await onSave(next);
+      if (!ok) {
+        setData(previous);
+        setError('De berekeningswijze van de zuipbeker kon niet worden opgeslagen.');
+        return;
+      }
+      setMessage(nextRankBy === 'drinks' ? 'De zuipbeker wordt nu berekend op aantal consumpties.' : 'De zuipbeker wordt nu berekend op meeste geld.');
+      // Older saved snapshots have no drink counts yet: fetch them from the linked order session.
+      const tableStats = Object.values(next.tables ?? {});
+      const missingCounts = nextRankBy === 'drinks' && tableStats.some((t) => typeof t.drinks !== 'number');
+      const savedIds = next.includeProductIds ?? [];
+      const sameSelection = selected.length === savedIds.length && selected.every((id) => savedIds.includes(id));
+      if (missingCounts && session && sameSelection) await refresh(session, selected, next);
+    } finally {
+      setSavingRankBy(false);
+    }
+  };
+
   const drinks = products.filter((p) => p.station !== 'food');
   const food = products.filter((p) => p.station === 'food');
+  const tableStats = Object.values(data.tables ?? {});
+  const countsPending = rankBy === 'drinks' && Boolean(session) && tableStats.some((t) => typeof t.drinks !== 'number');
   const savedSelection = data.includeProductIds ?? [];
   const sameSelection = selected.length === savedSelection.length && selected.every((id) => savedSelection.includes(id));
   const selectedNames = products.filter((p) => selected.includes(p.id) && p.station !== 'food').map((p) => `${p.emoji ? `${p.emoji} ` : ''}${p.name}`);
@@ -194,6 +225,20 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
         <span><b>Zuipbeker</b></span>
       </label>
       <p className="subtle-label zuipbeker-placement-hint">De prijsuitreiking van de zuipbeker (top 3) is een eigen stap in het draaiboek. Zet ze aan of uit en sleep ze waar je wil bij Draaiboek → Stappen in volgorde. Je kan ze ook altijd manueel tonen met “Toon op beamer”.</p>
+    </section>
+    <section className="panel zuipbeker-metric">
+      <div className="panel-heading"><div><h2><Trophy size={19} /> Waarop telt de zuipbeker?</h2></div></div>
+      <div className="zuipbeker-metric-options" role="radiogroup" aria-label="Berekeningswijze zuipbeker">
+        <label className={`zuipbeker-metric-option ${rankBy === 'money' ? 'is-on' : ''}`}>
+          <input type="radio" name="zuipbeker-metric" value="money" checked={rankBy === 'money'} disabled={busy || loading || savingRankBy} onChange={() => void changeRankBy('money')} />
+          <span><b>Meeste geld</b><small>Het bedrag dat elk team samen besteedde (prijs × aantal).</small></span>
+        </label>
+        <label className={`zuipbeker-metric-option ${rankBy === 'drinks' ? 'is-on' : ''}`}>
+          <input type="radio" name="zuipbeker-metric" value="drinks" checked={rankBy === 'drinks'} disabled={busy || loading || savingRankBy} onChange={() => void changeRankBy('drinks')} />
+          <span><b>Aantal consumpties</b><small>Het aantal drankjes dat elk team samen bestelde.</small></span>
+        </label>
+      </div>
+      <p className="zuipbeker-metric-hint">De keuze past de rangschikking, de tabel en de beamer meteen aan. Bij een gelijke stand wint het hoogste besteedde bedrag.{countsPending ? ' Nog niet alle consumptieaantallen zijn opgehaald: druk op “Verversen” bij de bestelsessie.' : ''}</p>
     </section>
     <section className="panel zuipbeker-prize">
       <div className="panel-heading"><div><h2><Trophy size={19} /> Prijs voor de winnaar</h2></div></div>
@@ -210,7 +255,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
       </label>
     </section>
     <section className="panel zuipbeker-intro">
-      <div className="panel-heading"><div><h2><Wine size={19} /> Wie heeft het meest besteed?</h2></div>{data.syncedAt && <span className="subtle-label">Laatst bijgewerkt: {new Date(data.syncedAt).toLocaleString('nl-BE')}</span>}</div>
+      <div className="panel-heading"><div><h2><Wine size={19} /> {rankBy === 'drinks' ? 'Wie heeft de meeste consumpties?' : 'Wie heeft het meest besteed?'}</h2></div>{data.syncedAt && <span className="subtle-label">Laatst bijgewerkt: {new Date(data.syncedAt).toLocaleString('nl-BE')}</span>}</div>
       {!isOrderConfigured && <div className="form-error zuipbeker-config-warning"><AlertTriangle size={16} /> De koppeling is nog niet ingesteld. Voeg <code>VITE_ORDER_SUPABASE_URL</code> en <code>VITE_ORDER_SUPABASE_ANON_KEY</code> toe aan de omgeving en herlaad.</div>}
       <div className="zuipbeker-link-row">
         <label>Code van de bestelsessie
@@ -282,8 +327,19 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
     </section>}
 
     <section className="panel zuipbeker-ranking">
-      <div className="panel-heading"><div><h2><Trophy size={19} /> {data.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker'}</h2></div><button className="btn btn-primary btn-small" disabled={!rows.length} onClick={show}><MonitorPlay size={14} /> Toon op beamer</button></div>
-      {rows.length ? <div className="table-wrap"><table className="data-table zuipbeker-table"><thead><tr><th>POS.</th><th>TEAM</th><th>TAFEL</th><th>BESTEDEN</th><th>GROOTSTE BESTELLING</th><th>BESTELLINGEN</th></tr></thead><tbody>{rows.map((row, i) => <tr key={`${row.table}-${row.name}`}><td><span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span></td><td><strong>{row.name}</strong></td><td>{row.table ? `Tafel ${row.table}` : <span className="zuipbeker-no-table">Geen tafel</span>}</td><td><strong>{formatEuro(row.total)}</strong></td><td>{formatEuro(row.largestOrder)}</td><td>{row.orders}</td></tr>)}</tbody></table></div> : <div className="subtle-label zuipbeker-empty">Geen teams met een tafelnummer.</div>}
+      <div className="panel-heading"><div><h2><Trophy size={19} /> {data.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker'}</h2></div><button className="btn btn-primary btn-small" disabled={!rows.length || savingRankBy} onClick={show}><MonitorPlay size={14} /> Toon op beamer</button></div>
+      {rows.length ? <div className="table-wrap"><table className={`data-table zuipbeker-table is-${rankBy}`}>
+        <thead><tr><th>POS.</th><th>TEAM</th><th>TAFEL</th><th>CONSUMPTIES</th><th>BESTEDEN</th><th>GROOTSTE BESTELLING</th><th>BESTELLINGEN</th></tr></thead>
+        <tbody>{rows.map((row, i) => <tr key={`${row.table}-${row.name}`}>
+          <td><span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span></td>
+          <td><strong>{row.name}</strong></td>
+          <td>{row.table ? `Tafel ${row.table}` : <span className="zuipbeker-no-table">Geen tafel</span>}</td>
+          <td className={rankBy === 'drinks' ? 'zuipbeker-rank-cell' : ''}><strong>{row.drinks}</strong></td>
+          <td className={rankBy === 'money' ? 'zuipbeker-rank-cell' : ''}><strong>{formatEuro(row.total)}</strong></td>
+          <td>{formatEuro(row.largestOrder)}</td>
+          <td>{row.orders}</td>
+        </tr>)}</tbody>
+      </table></div> : <div className="subtle-label zuipbeker-empty">Geen teams met een tafelnummer.</div>}
     </section>
 
     <button className="sr-only" disabled={busy || loading} onClick={() => void applySelection()}>Toepassen</button>
