@@ -166,6 +166,19 @@ export function zuipbekerRevealSequence(totalPlaces: number, order: 'winnerFirst
   ];
 }
 
+/** Whether a podium place has already appeared in the first `reveal` moments. */
+export function zuipbekerHasRevealedPlace(
+  reveal: number | null | undefined,
+  place: number,
+  totalPlaces: number,
+  order: 'winnerFirst' | 'classic' = 'winnerFirst',
+): boolean {
+  if (reveal == null || !Number.isFinite(reveal)) return false;
+  return zuipbekerRevealSequence(totalPlaces, order)
+    .slice(0, Math.max(0, Math.floor(reveal)))
+    .includes(place);
+}
+
 export function encodeZuipbeker(message: ZuipbekerMessage): string {
   return PREFIX + JSON.stringify(message);
 }
