@@ -42,7 +42,6 @@ const normalizeCode = (code: string) => code.toUpperCase().replace(/\s+/g, '').r
 const isPdf = (fileName: string) => /\.pdf$/i.test(fileName);
 /** Cache key tied to the file itself, so a replaced PDF never shows the old cached pages. */
 const pdfCacheKey = (asset: { id: string; storage_path?: string; created_at?: string }) => `${asset.id}|${asset.storage_path ?? ''}|${asset.created_at ?? ''}`;
-const formatPoints = (rawValue: number) => { const value = Number(rawValue); if (!Number.isFinite(value)) return '0'; return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, '').replace('.', ','); };
 
 export default function App() {
   const queryCode = normalizeCode(new URLSearchParams(window.location.search).get('code') ?? '');
