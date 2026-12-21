@@ -27,13 +27,13 @@
       "text": "Welkom bij ronde twee. Deze ronde gaat over muziek."
     },
     {
-      "slide": 14,
+      "slide": 16,
       "title": "Schiftingsvraag",
       "question_id": "tiebreak-q1",
       "text": "Dit is de schiftingsvraag. De vraag heeft ID tiebreak-q1. Lees ze duidelijk voor en geef nog geen hint over het juiste antwoord."
     },
     {
-      "slide": 15,
+      "slide": 17,
       "title": "Antwoord schiftingsvraag",
       "question_id": "tiebreak-q1",
       "text": "Dit is de antwoorddia die bij schiftingsvraag tiebreak-q1 hoort. Het correcte antwoord is 42 kilometer. Onthul dit pas wanneer de antwoorden worden bekendgemaakt."
@@ -41,8 +41,8 @@
   ],
   "tiebreaker": {
     "question_id": "tiebreak-q1",
-    "question_slide": 14,
-    "answer_slide": 15,
+    "question_slide": 16,
+    "answer_slide": 17,
     "answer": 42,
     "unit": "km"
   }
