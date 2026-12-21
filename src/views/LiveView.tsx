@@ -380,6 +380,16 @@ function NextPreview({ bundle, timeline, frame, started }: { bundle: Bundle; tim
   const standingRows = computeStandings(bundle);
   const step = frame ? timeline[frame.stepIndex] : undefined;
   const asset = step && frame?.page != null ? bundle.assets.find((a) => a.id === step.assetId) : undefined;
+  const previewZuipbeker = step?.kind === 'standings' && step.zuipbeker
+    ? zuipbekerRanking(bundle.teams.filter((team) => bundle.event?.attendance_confirmed !== true || team.is_present === true), bundle.event?.zuipbeker).slice(0, 2)
+    : [];
+  const previewTopTwo = step?.kind === 'ceremony'
+    ? standingRows.slice(0, 2).map((row, index) => ({ name: row.team.name, place: index + 1 }))
+    : previewZuipbeker.map((row, index) => ({ name: row.name, place: index + 1 }));
+  const topTwoPreview = previewTopTwo.length > 0 ? <div className="mirror-text live-preview-top-two">
+    <small>TOP 2 — PRIVÉ VOOR HOST &amp; BEDIENING</small>
+    {previewTopTwo.map((row) => <b key={row.place}>{row.place}. {row.name}{row.place === 1 ? ' (wordt 1e)' : ''}</b>)}
+  </div> : null;
   let body: ReactNode;
   if (step?.kind === 'ceremony' && frame?.reveal !== undefined) {
     const ev = ceremonyEvents(standingRows.length, ceremonyConfigOf(step));
@@ -395,6 +405,7 @@ function NextPreview({ bundle, timeline, frame, started }: { bundle: Bundle; tim
   return <section className="panel live-next-preview">
     <div className="panel-heading"><div><h2>{step ? `${step.title}${frame?.page != null ? ` · pagina ${frame.page}` : ''}${frame?.reveal ? ` · stap ${frame.reveal}` : ''}` : 'Einde van de quiz'}</h2></div></div>
     <div className="beamer-mirror"><div className="beamer-mirror-inner">{body}</div></div>
+    {topTwoPreview && <div className="beamer-mirror live-preview-top-two-panel"><div className="beamer-mirror-inner">{topTwoPreview}</div></div>}
     <div className="live-keys">Alleen voor jou zichtbaar.</div>
   </section>;
 }
