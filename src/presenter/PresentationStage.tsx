@@ -11,7 +11,7 @@ import StandingsScreen from './components/StandingsScreen';
 import ZuipbekerScreen from './components/ZuipbekerScreen';
 import { parseZuipbeker, formatEuro, formatConsumptions } from '../lib/zuipbeker';
 import { tiebreakWinner, isTiebreakRound, tiebreakAnswer } from '../lib/tiebreak';
-import { fmtPoints, isPdfAsset } from '../lib/helpers';
+import { fmtPoints, isPdfName } from '../lib/helpers';
 
 type EventStatus = 'setup' | 'live' | 'finished';
 type PresentationMode = 'slides' | 'black' | 'standings' | 'waiting' | 'message';
@@ -99,7 +99,7 @@ export default function PresentationStage({
   const sponsorCfg = parseSponsors(event.presentation_message);
   const livePageRaw = Math.max(1, Math.floor(Number(event.current_slide_index) || 1));
   const livePage = sponsorPageOverride ?? (sponsorCfg ? sponsorPage(sponsorCfg, sponsorTick) : livePageRaw);
-  const viewerUrl = selectedAsset && isPdfAsset(selectedAsset as { original_name: string; mime_type?: string }) ? (selectedAsset.signed_url ?? '') : '';
+  const viewerUrl = selectedAsset && isPdfName(selectedAsset.original_name) ? (selectedAsset.signed_url ?? '') : '';
   const hasDisplay = Boolean(viewerUrl) && shouldShowSlides && !assetNeedsHelp;
   const tiebreakTeam = tiebreakWinner(standings);
   const tiebreakCorrect = tiebreakAnswer(rounds.find(isTiebreakRound));
