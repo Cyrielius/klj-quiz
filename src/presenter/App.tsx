@@ -6,7 +6,7 @@ import { resolvePresentationScreenState } from './presentationState';
 import AnnotationLayer from './components/AnnotationLayer';
 import { useBeamerViewer } from './lib/useBeamerViewer';
 import { parseSponsors, sponsorPage } from './lib/sponsors';
-import { rankTeams } from './lib/tiebreak';
+import { rankTeams, tiebreakWinner, isTiebreakRound, tiebreakAnswer } from './lib/tiebreak';
 import PresentationStage from './PresentationStage';
 import { keepAwake } from './lib/keepAwake';
 import type { Prize } from './lib/ceremony';
@@ -426,17 +426,6 @@ export default function App() {
 
   const presentationMode = bundle.event.presentation_mode ?? 'slides';
   const { showFinale, isBlackout } = resolvePresentationScreenState(bundle.event.status, presentationMode, bundle.event.presentation_message);
-  const [sponsorTick, setSponsorTick] = useState(0);
-  useEffect(() => {
-    if (!sponsorCfg) { setSponsorTick(0); return; }
-    const id = window.setInterval(() => setSponsorTick((t) => t + 1), sponsorCfg.seconds * 1000);
-    return () => window.clearInterval(id);
-  }, [sponsorCfg?.seconds, sponsorCfg?.start, sponsorCfg?.end]);
-
-  const livePageRaw = Math.max(1, Math.floor(Number(bundle.event.current_slide_index) || 1));
-  const livePage = sponsorCfg ? sponsorPage(sponsorCfg, sponsorTick) : livePageRaw;
-  const { strokes: drawStrokes, testing: beamerTesting } = useBeamerViewer(bundle.event.id, presentationMode === 'slides' && !parseSponsors(bundle.event.presentation_message) && selectedAsset ? frameKey(selectedAsset.id, bundle.event.current_slide_index) : '');
-  const liveIndex = currentRound ? orderedRounds.findIndex((round) => round.id === currentRound.id) + 1 : 0;
   return <main className={`projector ${isBlackout ? 'projector-blackout' : ''} ${fullscreen ? 'projector-fullscreen' : ''} ${fullscreen && idle ? 'projector-idle' : ''}`} onDoubleClick={() => void toggleFullScreen()}>
     <div className="projector-stage">
       <PresentationStage
