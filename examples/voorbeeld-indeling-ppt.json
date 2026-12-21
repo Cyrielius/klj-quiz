@@ -29,7 +29,7 @@
     "answer": 42,
     "unit": "km",
     "answer_type": "number",
-    "link_note": "De vraag op pagina 14 en het antwoord op pagina 15 horen bij dezelfde schiftingsvraag met ID tiebreak-q1. Gebruik answer=42 uitsluitend als correct antwoord."
+    "link_note": "De vraag op pagina 16 en het antwoord op pagina 17 horen bij dezelfde schiftingsvraag met ID tiebreak-q1. Gebruik answer=42 uitsluitend als correct antwoord."
   },
   "settings": {
     "submission": false,
