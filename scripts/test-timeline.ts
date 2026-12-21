@@ -9,13 +9,25 @@ import { rankTeams, tiebreakAnswer, tiebreakWinner, isTiebreakRound, tiebreakDes
 import { encodeSponsors, parseSponsors, sponsorPage, parseStandings, encodeStandings } from '../src/lib/sponsors';
 import { encodeDirectOverlay, parseDirectOverlay, presentationMessageText } from '../src/lib/direct';
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
+import { resolvePresentationScreenState } from '../src/presenter/presentationState';
 import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerRanking, zuipbekerRevealSequence } from '../src/lib/zuipbeker';
-import { animationFor, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
+import { animationFor, ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
 
 const counts: Record<string, number> = { A: 10, B: 4 };
 const pc = (id?: string) => (id ? counts[id] : undefined);
 let passed = 0;
 const test = (name: string, fn: () => void) => { fn(); passed++; console.log('ok  ', name); };
+
+test('live pauze zonder tekst blijft een pauzescherm; setup-wachtscherm blijft normaal', () => {
+  assert.equal(resolvePresentationScreenState('live', 'waiting', '').isMessageScreen, true);
+  assert.equal(resolvePresentationScreenState('setup', 'waiting', '').isMessageScreen, false);
+});
+test('Alles tonen negeert een opgeslagen top-N limiet', () => {
+  const saved = ceremonyConfigOf({ ceremonyStart: 1 });
+  const all = ceremonyConfigForRevealAll(saved);
+  assert.equal(startPlaceOf(8, all), 8);
+  assert.deepEqual(ceremonyEvents(8, all), [[8], [7], [6], [5], [4], [3], [1], [2]]);
+});
 
 const plan: TimelineStep[] = [
   { id: '1', kind: 'pdf', title: 'Welkom', assetId: 'A', page: 1, endPage: 2 },
