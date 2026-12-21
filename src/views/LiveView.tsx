@@ -168,12 +168,6 @@ export function LiveView(p: LiveProps) {
           <button className="btn btn-secondary live-prev" disabled={!started || frameIndex <= 0 || p.busy || finished} onClick={p.onPrev} title="Vorige (←)"><ChevronLeft size={20} /> Vorige</button>
           <button className="btn btn-primary live-next" disabled={nextDisabled} onClick={nextAction} title="Volgende (→ of spatie)">{p.busy ? <RefreshCw size={20} className="spin" /> : <ChevronRight size={22} />}<span><strong>{p.busy ? 'Bezig…' : nextLabel}</strong>{nextHint && <small>{nextHint}</small>}</span></button>
         </div>
-        {started && !finished && step?.kind === 'ceremony' && frame?.reveal !== undefined && <div className="live-ceremony-actions">
-          <span>Prijsuitreiking:</span>
-          <button className="btn btn-secondary btn-small" disabled={p.busy || frame.reveal === 0} onClick={() => p.onCeremonyAction('restart')}><RotateCcw size={14} /> Opnieuw</button>
-          <button className="btn btn-secondary btn-small" disabled={p.busy} onClick={() => p.onCeremonyAction('all')}>Alles tonen</button>
-          <button className="btn btn-secondary btn-small" disabled={p.busy} onClick={() => p.onCeremonyAction('skip')}>Overslaan</button>
-        </div>}
         <div className="live-keys">Sneltoetsen: <kbd>→</kbd> / <kbd>spatie</kbd> / <kbd>PageDown</kbd> = volgende · <kbd>←</kbd> / <kbd>PageUp</kbd> = vorige · <kbd>B</kbd> = zwart scherm. Werkt ook met een presentatieklikker.</div>
         {finished && <button className="btn btn-secondary btn-small" onClick={p.onReopen}>Quiz heropenen</button>}
       </section>
