@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ArrowUpRight, CheckCircle2, Expand, LoaderCircle, LockKeyhole, MonitorPlay, Trophy, Wifi, WifiOff } from 'lucide-react';
+import { ArrowUpRight, Expand, LoaderCircle, LockKeyhole, Wifi, WifiOff } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import AnnotationLayer from './components/AnnotationLayer';
 import { useBeamerViewer } from './lib/useBeamerViewer';
@@ -264,7 +264,6 @@ export default function App() {
     return explicit ?? null;
   }, [bundle]);
   // Only PDFs are supported: we draw the page ourselves (pdf.js), so the host's page number is always followed exactly.
-  const viewerUrl = selectedAsset && isPdf(selectedAsset.original_name) ? (selectedAsset.signed_url ?? '') : '';
   // Sponsors rotate by themselves; the rotation lives here so the host does not have to write to the database all evening.
   const sponsorCfg = parseSponsors(bundle?.event.presentation_message);
   const [sponsorTick, setSponsorTick] = useState(0);
