@@ -153,6 +153,8 @@ export interface ZuipbekerMessage {
   reveal?: number;
   /** What the winner gets, shown on the winner card. */
   winnerPrize?: string;
+  /** Reveal either the top 3 podium places or only the winner. */
+  revealMode?: 'top3' | 'winnerOnly';
   /** Order after third place: reveal winner then second, or second then winner. */
   revealOrder?: 'winnerFirst' | 'classic';
   /** Which value the rows are ranked on. Omit for older messages (money). */
@@ -160,8 +162,9 @@ export interface ZuipbekerMessage {
 }
 
 /** Places in the order they should be revealed, starting with the lowest available podium place. */
-export function zuipbekerRevealSequence(totalPlaces: number, order: 'winnerFirst' | 'classic' = 'winnerFirst'): number[] {
+export function zuipbekerRevealSequence(totalPlaces: number, order: 'winnerFirst' | 'classic' = 'winnerFirst', revealMode: 'top3' | 'winnerOnly' = 'top3'): number[] {
   const total = Math.max(0, Math.floor(Number(totalPlaces) || 0));
+  if (revealMode === 'winnerOnly') return total > 0 ? [1] : [];
   return [
     ...Array.from({ length: Math.max(0, total - 2) }, (_, i) => total - i),
     ...(order === 'classic' ? [2, 1] : [1, 2]).filter((place) => place <= total),
@@ -174,9 +177,10 @@ export function zuipbekerHasRevealedPlace(
   place: number,
   totalPlaces: number,
   order: 'winnerFirst' | 'classic' = 'winnerFirst',
+  revealMode: 'top3' | 'winnerOnly' = 'top3',
 ): boolean {
   if (reveal == null || !Number.isFinite(reveal)) return false;
-  return zuipbekerRevealSequence(totalPlaces, order)
+  return zuipbekerRevealSequence(totalPlaces, order, revealMode)
     .slice(0, Math.max(0, Math.floor(reveal)))
     .includes(place);
 }
@@ -188,7 +192,7 @@ export function encodeZuipbeker(message: ZuipbekerMessage): string {
 export function parseZuipbeker(message: string | null | undefined): ZuipbekerMessage | null {
   if (!message || !message.startsWith(PREFIX)) return null;
   try {
-    const parsed = JSON.parse(message.slice(PREFIX.length)) as { title?: unknown; rows?: unknown; reveal?: unknown; winnerPrize?: unknown; revealOrder?: unknown; rankBy?: unknown };
+    const parsed = JSON.parse(message.slice(PREFIX.length)) as { title?: unknown; rows?: unknown; reveal?: unknown; winnerPrize?: unknown; revealOrder?: unknown; revealMode?: unknown; rankBy?: unknown };
     if (!Array.isArray(parsed.rows)) return null;
     const rows = parsed.rows
       .filter((row): row is ZuipbekerRow => Boolean(row) && typeof row === 'object')
@@ -207,6 +211,7 @@ export function parseZuipbeker(message: string | null | undefined): ZuipbekerMes
       rows,
       ...(Number.isInteger(reveal) && reveal >= 0 ? { reveal } : {}),
       ...(typeof parsed.winnerPrize === 'string' && parsed.winnerPrize.trim() ? { winnerPrize: parsed.winnerPrize.trim() } : {}),
+      revealMode: parsed.revealMode === 'winnerOnly' ? 'winnerOnly' : 'top3',
       revealOrder: parsed.revealOrder === 'classic' ? 'classic' : 'winnerFirst',
       ...(rankBy ? { rankBy } : {}),
     };
