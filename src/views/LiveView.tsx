@@ -4,6 +4,7 @@ import type { Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
 import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
 import { parseDirectOverlay, presentationMessageText } from '../lib/direct';
+import { parseZuipbeker } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
 import { ceremonyConfigOf, ceremonyEvents, parseCeremony, parseTiebreakCard, placeWord, prizeFor } from '../lib/ceremony';
 import type { Prize } from '../lib/ceremony';
@@ -40,6 +41,7 @@ export interface LiveProps {
   onJump: (stepIndex: number) => void;
   onShowPauseSubmission: (stepIndex: number) => void;
   onCeremonyAction: (action: 'all' | 'restart' | 'skip') => void;
+  onZuipbekerOrder: (order: 'winnerFirst' | 'classic') => void;
   onOverlay: (mode: 'black' | 'standings' | 'waiting' | 'message' | 'sponsors') => void;
   onBackToQuiz: () => void;
   onFinish: () => void;
@@ -80,6 +82,7 @@ export function LiveView(p: LiveProps) {
   const pauseSteps = timeline.flatMap((s, i) => (isPauseStep(s) ? [{ step: s, index: i }] : []));
   const submissionSteps = timeline.flatMap((s, i) => (isSubmissionStep(s) ? [{ step: s, index: i }] : []));
   const directOverlay = parseDirectOverlay(event.presentation_message);
+  const zuipbekerMessage = parseZuipbeker(event.presentation_message);
   const directStep = directOverlay?.stepId ? timeline.find((s) => s.id === directOverlay.stepId) : undefined;
   const directLabel = directOverlay ? (directStep?.title ?? (directOverlay.kind === 'pause' ? 'Pauzescherm' : 'Indienmoment')) : '';
   const showingPause = !finished && started && !p.overlayActive && Boolean(step && isPauseStep(step));
@@ -110,7 +113,7 @@ export function LiveView(p: LiveProps) {
     const places = nextF.reveal === 0 ? [] : ev[nextF.reveal - 1] ?? [];
     nextLabel = nextF.reveal === 0 ? 'Prijsuitreiking starten' : `Onthul ${places.map((pl) => placeWord(pl, standing.length)).join(' en ')}`;
     const cfgStep = nextStep;
-    nextHint = places.length ? `Alleen voor jou: ${places.map((pl) => { const prize = prizeFor(cfgStep.ceremonyPrizes, pl, standing.length).prize; const who = teamAt(standing, pl)?.team.name ?? '?'; return `${who}${prize ? ` (${prize})` : ''}`; }).join(' · ')}` : 'Toont de titel “Prijsuitreiking”.';
+    nextHint = places.length ? `Alleen voor jou: ${places.map((pl) => { const prize = prizeFor(cfgStep.ceremonyPrizes, pl, standing.length).prize; const who = teamAt(standing, pl)?.team.name ?? '?'; return `${who}${prize ? ` (${prize})` : ''}`; }).join(' · ')}${places.some((pl) => pl === 1 || pl === 2) && standing.length >= 2 ? ` · Finale tussen ${teamAt(standing, 1)?.team.name ?? '?'} en ${teamAt(standing, 2)?.team.name ?? '?'}` : ''}` : 'Toont de titel “Prijsuitreiking”.';
   } else if (nextF && nextStep) {
     const samePdf = nextF.stepIndex === frame!.stepIndex && nextF.page !== null;
     nextLabel = samePdf ? `Volgende pagina (${nextF.page})` : `Volgende: ${nextStep.title}`;
@@ -160,6 +163,7 @@ export function LiveView(p: LiveProps) {
           <button className="btn btn-secondary live-prev" disabled={!started || frameIndex <= 0 || p.busy || finished} onClick={p.onPrev} title="Vorige (←)"><ChevronLeft size={20} /> Vorige</button>
           <button className="btn btn-primary live-next" disabled={nextDisabled} onClick={nextAction} title="Volgende (→ of spatie)">{p.busy ? <RefreshCw size={20} className="spin" /> : <ChevronRight size={22} />}<span><strong>{p.busy ? 'Bezig…' : nextLabel}</strong>{nextHint && <small>{nextHint}</small>}</span></button>
         </div>
+        {started && !finished && step?.kind === 'standings' && step.zuipbeker && zuipbekerMessage && <div className="live-ceremony-actions"><span>Zuipbeker-volgorde:</span><button className={`btn btn-small ${zuipbekerMessage.revealOrder !== 'classic' ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy} onClick={() => p.onZuipbekerOrder('winnerFirst')}>3 → 1 → 2</button><button className={`btn btn-small ${zuipbekerMessage.revealOrder === 'classic' ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy} onClick={() => p.onZuipbekerOrder('classic')}>3 → 2 → 1</button></div>}
         {started && !finished && step?.kind === 'ceremony' && frame?.reveal !== undefined && <div className="live-ceremony-actions">
           <span>Prijsuitreiking:</span>
           <button className="btn btn-secondary btn-small" disabled={p.busy || frame.reveal === 0} onClick={() => p.onCeremonyAction('restart')}><RotateCcw size={14} /> Opnieuw</button>
