@@ -81,10 +81,10 @@ export const ceremonyRevealCountForPreview = (
   frameReveal: number | null,
 ): number | null => overlayActive ? frameReveal : messageReveal;
 
-export const encodeCeremony = (k: number, cfg: CeremonyConfig) => `podium:${k}:${cfg.start}:${cfg.order === 'classic' ? 'c' : 'w'}`;
-export function parseCeremony(message: string | undefined | null): { k: number; cfg: CeremonyConfig } | null {
-  const m = /^podium:(\d+):(\d+):([wc])$/.exec(message ?? '');
-  return m ? { k: Number(m[1]), cfg: { start: Number(m[2]), order: m[3] === 'c' ? 'classic' : 'winnerFirst' } } : null;
+export const encodeCeremony = (k: number, cfg: CeremonyConfig, podiumIntro = false) => `podium:${k}:${cfg.start}:${cfg.order === 'classic' ? 'c' : 'w'}${podiumIntro ? ':i' : ''}`;
+export function parseCeremony(message: string | undefined | null): { k: number; cfg: CeremonyConfig; podiumIntro: boolean } | null {
+  const m = /^podium:(\d+):(\d+):([wc])(:i)?$/.exec(message ?? '');
+  return m ? { k: Number(m[1]), cfg: { start: Number(m[2]), order: m[3] === 'c' ? 'classic' : 'winnerFirst' }, podiumIntro: Boolean(m[4]) } : null;
 }
 export const placeWord = (place: number, teamCount: number): string => {
   if (isTiebreakPlace(place)) return 'de schiftingsvraag';
