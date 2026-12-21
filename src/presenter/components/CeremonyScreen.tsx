@@ -68,7 +68,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
   const n = startPlaceOf(teamCount, cfg);
   const slots = Array.from({ length: n }, (_, i) => i + 1);
   const winnerShown = shown.has(1);
-  const podiumActive = teamCount >= 3 && shown.has(3);
+  const podiumActive = teamCount >= 3 && (k === 0 || shown.has(3));
   const focusTeam = focus !== undefined ? standings[focus - 1] : undefined;
   const prize = focus !== undefined ? prizeFor(prizes, focus, teamCount) : null;
   const anim = focus !== undefined ? animationFor(prizes, focus, teamCount) : 'pop';
@@ -116,10 +116,9 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
   }, [k, focus, prizeSig]);
   return <section className={`ceremony cer2 ${winnerShown ? 'ceremony-final' : ''}`}>
     <div className="ceremony-glow" />
-    {focus !== undefined && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
+    {!podiumActive && focus !== undefined && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
     <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{k === 0 ? 'Prijsuitreiking' : 'De uitslag'}</h1></div>
-    {k === 0 && <div className="ceremony-intro"><div className="ceremony-trophy"><Trophy size={42} strokeWidth={1.8} /></div><p>En de winnaars zijn…</p></div>}
-    {k > 0 && (podiumActive ? <div className="cer2-podium" aria-label="Podium">
+    {podiumActive ? <div className="cer2-podium" aria-label="Podium">
       {[2, 1, 3].map((place) => {
         const row = standings[place - 1];
         if (!row) return null;
@@ -127,19 +126,20 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
         const isNew = fresh.includes(place);
         const p = prizeFor(prizes, place, teamCount);
         return <div key={`podium-slot-${place}`} className={`cer2-podium-slot place-${place}`}>
-          <div key={`podium-card-${place}-${isNew ? k : 'stable'}`} className={`cer2-card cer2-podium-card ${visible ? 'is-visible' : 'is-hidden'} ${isNew ? 'is-new' : ''} ${place === 1 && visible ? 'is-winner' : ''} anim-${visible ? animationFor(prizes, place, teamCount) : 'pop'}`}>
+          <div key={`podium-card-${place}`} className={`cer2-card cer2-podium-card ${visible ? 'is-visible' : 'is-hidden'} ${isNew ? 'is-new' : ''} ${place === 1 && visible ? 'is-winner' : ''} anim-${visible ? animationFor(prizes, place, teamCount) : 'pop'}`}>
             {visible ? <>
+              {isNew && <Effect key={`podium-effect-${place}-${k}`} type={p.hasPrize ? animationFor(prizes, place, teamCount) : 'pop'} light={!p.hasPrize} />}
               <small>{place === 1 ? 'De winnaar!' : `Plaats ${place}`}</small>
               <div className="cer2-bigplace">{place}</div>
               <h2>{row.name}</h2>
-              <div className="cer2-bigpoints"><CountUp value={row.points} format={format} delay={300} /> <small>pt</small></div>
+              <div className="cer2-bigpoints">{isNew ? <CountUp key={`points-${place}-${k}`} value={row.points} format={format} delay={300} /> : format(row.points)} <small>pt</small></div>
               {p.hasPrize && <div className="cer2-prize">{p.prize}</div>}
             </> : <div className="cer2-podium-hidden" aria-hidden="true" />}
           </div>
           <div className="cer2-podium-base" aria-hidden="true" />
         </div>;
       })}
-    </div> : <div className="cer2-body">
+    </div> : k === 0 ? <div className="ceremony-intro"><div className="ceremony-trophy"><Trophy size={42} strokeWidth={1.8} /></div><p>En de winnaars zijn…</p></div> : <div className="cer2-body">
       <div ref={tableRef} className={`cer2-table ${dense}`} style={{ gap: slots.length > 18 ? '0.2vh' : slots.length > 12 ? '0.4vh' : '0.7vh' }}>{slots.map((place) => {
         const row = standings[place - 1];
         const visible = shown.has(place) && Boolean(row);
@@ -183,7 +183,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
           {prize?.hasPrize && <div className="cer2-prize">{prize.prize}</div>}
         </div>}
       </div>
-    </div>)}
+    </div>}
   </section>;
 }
 
