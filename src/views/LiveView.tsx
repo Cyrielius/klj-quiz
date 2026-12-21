@@ -130,7 +130,7 @@ export function LiveView(p: LiveProps) {
 
   const range = step ? stepPageRange(step, (id) => (id ? p.pageCounts[id] || undefined : undefined)) : null;
   const position = started && step
-    ? `Stap ${frame!.stepIndex + 1} van ${timeline.length}${range && frame!.page !== null ? ` · pagina ${frame!.page} (${range.start}–${range.end})` : ''}${step?.kind === 'ceremony' && frame!.reveal !== undefined ? ` · onthulling ${frame!.reveal} van ${frames.filter((f) => f.stepIndex === frame!.stepIndex).length - 1}` : ''}`
+    ? `Stap ${frame!.stepIndex + 1} van ${timeline.length}${range && frame!.page !== null ? ` · pagina ${frame!.page} (${range.start}–${range.end})` : ''}${step?.kind === 'ceremony' && frame!.podiumIntro ? ' · podium klaarzetten' : step?.kind === 'ceremony' && frame!.reveal !== undefined ? ` · onthulling ${frame!.reveal} van ${frames.filter((f) => f.stepIndex === frame!.stepIndex && f.reveal !== undefined && !f.podiumIntro && !f.finalRanking).length - 1}` : ''}`
     : 'Nog niet gestart';
 
   return <div className="live-page">
