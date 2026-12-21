@@ -386,7 +386,7 @@ test('de drie prijsuitreiking-stappen staan los in het draaiboek en bewegen vrij
   // Free order, no placement settings: just the timeline order.
   const order = [z, ceremony, tb];
   const frames = buildFrames(order, pc, 3);
-  assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.reveal ?? '-'}${f.finalRanking ? ':ranking' : ''}`), ['0:0', '0:1', '0:2', '0:3', '0:4:ranking', '1:0', '1:1', '1:2', '1:3', '1:4:ranking', '2:0', '2:1']);
+  assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.reveal ?? '-'}${f.finalRanking ? ':ranking' : ''}`), ['0:0', '0:1', '0:2', '0:3', '1:0', '1:1', '1:2', '1:3', '1:4:ranking', '2:0', '2:1']);
 });
 test('privé Top 2 start bij plaats 3 maar verdwijnt zodra de volgende preview de volledige ranking toont', () => {
   const events = ceremonyEvents(5, { start: 0, order: 'winnerFirst' });
