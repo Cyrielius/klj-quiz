@@ -388,8 +388,8 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
   const previewTopTwoRows = showPrivateZuipbekerTopTwo
     ? zuipbekerRows.slice(0, 2).map((row, i) => ({
         name: row.name, winner: i === 0,
-        primary: zuipbekerRankBy(event.zuipbeker) === 'drinks' ? formatConsumptions(row.drinks ?? 0) : formatEuro(row.total),
-        secondary: zuipbekerRankBy(event.zuipbeker) === 'drinks' ? formatEuro(row.total) : formatConsumptions(row.drinks ?? 0),
+        primary: zuipbekerRankBy(event.zuipbeker) === 'drinks' ? (row.drinks == null ? 'Consumpties niet gesynchroniseerd' : formatConsumptions(row.drinks)) : formatEuro(row.total),
+        secondary: zuipbekerRankBy(event.zuipbeker) === 'drinks' ? formatEuro(row.total) : (row.drinks == null ? 'Consumpties niet gesynchroniseerd' : formatConsumptions(row.drinks)),
       }))
     : rows.slice(0, 2).map((row, i) => ({ name: row.team.name, winner: i === 0, primary: fmtPoints(row.total) + ' pt', secondary: '' }));
 
