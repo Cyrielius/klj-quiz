@@ -62,6 +62,22 @@ test('Zuipbeker privévoorbeeld start pas nadat plaats 3 echt onthuld is', () =>
   assert.equal(zuipbekerHasRevealedPlace(2, 3, 5, 'classic'), false);
   assert.equal(zuipbekerHasRevealedPlace(3, 3, 5, 'classic'), true);
 });
+test('Zuipbeker op consumpties rangschikt uitsluitend op aantal, niet op prijs', () => {
+  const teams: Team[] = [
+    { id: 'a', event_id: 'e', name: 'Alpha', contact_name: '', team_number: 1, table_number: 1 },
+    { id: 'b', event_id: 'e', name: 'Bravo', contact_name: '', team_number: 2, table_number: 2 },
+    { id: 'c', event_id: 'e', name: 'Charlie', contact_name: '', team_number: 3, table_number: 3 },
+  ];
+  const data = {
+    rankBy: 'drinks' as const,
+    tables: {
+      '1': { total: 5, largestOrder: 5, orders: 1, drinks: 4 },
+      '2': { total: 1000, largestOrder: 1000, orders: 1, drinks: 4 },
+      '3': { total: 1, largestOrder: 1, orders: 1, drinks: 5 },
+    },
+  };
+  assert.deepEqual(zuipbekerRanking(teams, data).map((row) => row.name), ['Charlie', 'Alpha', 'Bravo']);
+});
 test('frames: pdf ranges expand per page, other steps are one frame', () => {
   const f = buildFrames(plan, pc);
   assert.deepEqual(f.map((x) => `${x.stepIndex}:${x.page}`), ['0:1', '0:2', '1:3', '1:4', '1:5', '2:null', '3:null', '4:1', '4:2', '4:3', '4:4']);
