@@ -37,3 +37,23 @@
 .presentation-stage .cer2-stage-stack-three .cer2-card-compact .cer2-bigpoints{font-size:clamp(1.1cqh,min(1.9cqw,2.4cqh),2.6cqh);margin-top:0}
 .presentation-stage .cer2-stage-stack-three .cer2-card-compact>small{font-size:clamp(.85cqh,1cqw,1.3cqh);letter-spacing:.16em}
 .presentation-stage .cer2-stage-stack-three .cer2-card-compact .cer2-prize{font-size:clamp(.9cqh,1.2cqw,1.5cqh);margin-top:0}
+
+/* Shared horizontal podium for the three top places. Left-to-right: 3rd, 2nd, 1st. */
+.presentation-stage .cer2-podium{flex:1;min-height:0;width:100%;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:end;gap:clamp(1cqh,2.2cqw,3cqh);padding:1cqh 3cqw 2.2cqh}
+.presentation-stage .cer2-podium-slot{height:100%;min-width:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch}
+.presentation-stage .cer2-podium-card{width:100%;max-width:none;max-height:none;min-height:12cqh;height:var(--podium-height);flex:0 0 auto;padding:1.6cqh 1.4cqw;gap:.8cqh;justify-content:center;text-align:center;background:#fff!important;color:var(--klj-ink);border:0!important;border-radius:0!important;box-shadow:0 0 0 .28cqh #ffffff55;overflow:hidden}
+.presentation-stage .cer2-podium-slot.place-3{--podium-height:49%}
+.presentation-stage .cer2-podium-slot.place-2{--podium-height:66%}
+.presentation-stage .cer2-podium-slot.place-1{--podium-height:85%}
+.presentation-stage .cer2-podium-card>small{font-size:clamp(1.1cqh,1.35cqw,2cqh);letter-spacing:.12em;color:var(--klj-red)!important}
+.presentation-stage .cer2-podium-card .cer2-bigplace{font-size:clamp(4cqh,min(7cqw,12cqh),13cqh);line-height:.9;color:var(--klj-red)!important;text-shadow:none}
+.presentation-stage .cer2-podium-card h2{margin:0;font-size:clamp(1.8cqh,min(3.2cqw,5cqh),5.2cqh);line-height:1.05;overflow-wrap:anywhere;white-space:normal;color:var(--klj-ink)}
+.presentation-stage .cer2-podium-card .cer2-bigpoints{font-size:clamp(1.5cqh,min(2.5cqw,3.8cqh),4cqh);color:var(--klj-red)!important;margin:0}
+.presentation-stage .cer2-podium-card .cer2-bigpoints small{font-size:.52em;color:var(--klj-ink)}
+.presentation-stage .cer2-podium-card .cer2-prize{align-self:center;max-width:100%;font-size:clamp(1cqh,1.3cqw,2cqh);margin:.2cqh 0 0;padding:.3em .7em;background:var(--klj-ink)!important;color:#fff!important}
+.presentation-stage .cer2-podium-card.is-hidden{opacity:.22;background:#ffffff1a!important;border:.25cqh dashed #ffffffbb!important;box-shadow:none}
+.presentation-stage .cer2-podium-hidden{flex:1;min-height:2cqh}
+.presentation-stage .cer2-podium-base{height:2.2cqh;flex:none;background:#fff}
+.presentation-stage .cer2-podium-slot.place-1 .cer2-podium-base{background:var(--klj-ink)}
+.presentation-stage .cer2-podium-card.is-new{animation:stage-cer-in .8s cubic-bezier(.2,1.3,.4,1) both,stage-cer-flash 1.4s ease-out both}
+.presentation-stage .cer2-podium-table{display:block;font-size:.45em;letter-spacing:0;margin-top:.25em;color:var(--klj-red);font-weight:800}
