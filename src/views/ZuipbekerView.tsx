@@ -32,6 +32,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
   const [message, setMessage] = useState('');
   const [prizeDraft, setPrizeDraft] = useState(stored.winnerPrize ?? '');
   const [savingRankBy, setSavingRankBy] = useState(false);
+  const [savingRevealOrder, setSavingRevealOrder] = useState(false);
 
   const rankBy = zuipbekerRankBy(data);
   const rows = useMemo(() => zuipbekerRanking(bundle.teams, data), [bundle.teams, data]);
@@ -181,6 +182,30 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
     else setMessage('Prijs voor de winnaar opgeslagen.');
   };
 
+  const changeRevealOrder = async (nextOrder: 'winnerFirst' | 'classic') => {
+    const currentOrder = data.revealOrder === 'classic' ? 'classic' : 'winnerFirst';
+    if (nextOrder === currentOrder || savingRevealOrder) return;
+    const previous = data;
+    const next: ZuipbekerData = { ...data, revealOrder: nextOrder };
+    setData(next);
+    setSavingRevealOrder(true);
+    setError('');
+    setMessage('');
+    try {
+      const ok = await onSave(next);
+      if (!ok) {
+        setData(previous);
+        setError('De volgorde van de Colabeker kon niet worden opgeslagen.');
+        return;
+      }
+      setMessage(nextOrder === 'classic'
+        ? 'Volgorde opgeslagen: 3 → 2 → 1.'
+        : 'Volgorde opgeslagen: 3 → 1 → 2.');
+    } finally {
+      setSavingRevealOrder(false);
+    }
+  };
+
   const changeRankBy = async (nextRankBy: ZuipbekerRankBy) => {
     if (nextRankBy === rankBy || savingRankBy) return;
     const previous = data;
@@ -252,6 +277,21 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
           onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
         />
         <small className="subtle-label">Dit verschijnt op de winnaarskaart van de zuipbeker. Laat leeg om geen prijs te tonen.</small>
+      </label>
+    </section>
+    <section className="panel zuipbeker-prize-order">
+      <div className="panel-heading"><div><h2><Trophy size={19} /> Volgorde van de Colabeker</h2></div></div>
+      <label className="plan-wide">Podiumvolgorde
+        <select
+          className="input select-input"
+          value={data.revealOrder === 'classic' ? 'classic' : 'winnerFirst'}
+          disabled={busy || loading || savingRevealOrder}
+          onChange={(e) => void changeRevealOrder(e.target.value as 'winnerFirst' | 'classic')}
+        >
+          <option value="classic">3 → 2 → 1 (klassiek)</option>
+          <option value="winnerFirst">3 → 1 → 2 (winnaar eerst)</option>
+        </select>
+        <small className="subtle-label">Stel dit vooraf in bij Prijzen → Colabeker. Tijdens de live bediening hoef je de volgorde niet meer aan te passen.</small>
       </label>
     </section>
     <section className="panel zuipbeker-intro">
