@@ -142,7 +142,7 @@ export default function PresentationStage({
       eventName={event.name}
       format={fmtPoints}
       prizes={ceremonyPrizes}
-      podiumIntro={ceremony.podiumIntro}
+      podiumIntro={ceremony?.podiumIntro ?? false}
     />;
   } else if (isLiveStandings) {
     content = <StandingsScreen

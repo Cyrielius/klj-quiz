@@ -52,7 +52,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
     <div className="ceremony-glow" />
     {winnerShown && fresh === 1 && <Confetti key={`zb-confetti-${k}`} />}
     {winnerShown && fresh === 1 && <Fireworks key={`zb-fireworks-${k}`} />}
-    <div className="ceremony-head"><small>{(title || 'KLJ QUIZ').toUpperCase()}</small><h1>{k === 0 ? 'Zuipbeker' : 'De uitslag'}</h1></div>
+    <div className="ceremony-head"><small>{(title || 'KLJ QUIZ').toUpperCase()}</small><h1>{k === 0 ? 'Zuipbeker' : 'Eindstand'}</h1></div>
     {total === 0
       ? <div className="ceremony-intro"><div className="ceremony-trophy"><Wine size={42} strokeWidth={1.8} /></div><p>Nog geen bestellingen geteld.</p></div>
       : revealMode === 'winnerOnly'

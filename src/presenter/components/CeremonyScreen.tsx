@@ -69,6 +69,7 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
   const slots = Array.from({ length: n }, (_, i) => i + 1);
   const winnerShown = shown.has(1);
   const podiumActive = teamCount >= 3 && (podiumIntro || shown.has(3));
+  const finalOverview = events.length > 0 && events.every((event) => event.every((place) => shown.has(place)));
   const focusTeam = focus !== undefined ? standings[focus - 1] : undefined;
   const prize = focus !== undefined ? prizeFor(prizes, focus, teamCount) : null;
   const anim = focus !== undefined ? animationFor(prizes, focus, teamCount) : 'pop';
@@ -118,8 +119,8 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
     <div className="ceremony-glow" />
     {!podiumActive && focus !== undefined && prize?.hasPrize && <Effect key={`fx-${k}`} type={anim} light={false} />}
     {podiumActive && fresh.includes(1) && <><Confetti key={`podium-winner-confetti-${k}`} /><Fireworks key={`podium-winner-fireworks-${k}`} /></>}
-    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{k === 0 ? 'Eindstanden' : 'De uitslag'}</h1></div>
-    {podiumActive ? <div className="cer2-podium" aria-label="Podium">
+    <div className="ceremony-head"><small>{eventName.toUpperCase()}</small><h1>{finalOverview ? 'Eindstand' : k === 0 ? 'Eindstanden' : 'De uitslag'}</h1></div>
+    {podiumActive && !finalOverview ? <div className="cer2-podium" aria-label="Podium">
       {[2, 1, 3].map((place) => {
         const row = standings[place - 1];
         if (!row) return null;
@@ -140,10 +141,10 @@ export default function CeremonyScreen({ standings, cfg, k, eventName, format, p
           <div className="cer2-podium-base" aria-hidden="true" />
         </div>;
       })}
-    </div> : <div className="cer2-body">
+    </div> : <div className={`cer2-body ${finalOverview ? 'cer2-final-overview' : ''}`}>
       <div ref={tableRef} className={`cer2-table ${dense}`} style={{ gap: slots.length > 18 ? '0.2vh' : slots.length > 12 ? '0.4vh' : '0.7vh' }}>{slots.map((place) => {
         const row = standings[place - 1];
-        const visible = shown.has(place) && Boolean(row);
+        const visible = Boolean(row) && (finalOverview || shown.has(place));
         const isNew = fresh.includes(place);
         const p = prizeFor(prizes, place, teamCount);
         return <div key={`${place}-${isNew ? k : 'x'}`} className={`cer2-row place-${Math.min(place, 4)} ${visible ? 'is-visible' : 'is-hidden'} ${isNew ? 'is-new' : ''}`}>
