@@ -7,6 +7,7 @@ import type { DrawState } from '../src/lib/drawing';
 import { isValidPointsInput, isValidPointsValue } from '../src/lib/pointsInput';
 import { rankTeams, tiebreakAnswer, tiebreakWinner, isTiebreakRound, tiebreakDescription } from '../src/lib/tiebreak';
 import { encodeSponsors, parseSponsors, sponsorPage, parseStandings, encodeStandings } from '../src/lib/sponsors';
+import { encodeDirectOverlay, parseDirectOverlay, presentationMessageText } from '../src/lib/direct';
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
 import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerRanking } from '../src/lib/zuipbeker';
 import { animationFor, ceremonyConfigOf, ceremonyEvents, encodeCeremony, hasTiebreakPrize, isLastPlace, parseCeremony, placeWord, prizeFor, revealedPlaces, startPlaceOf, TIEBREAK_PLACE, encodeTiebreakCard, parseTiebreakCard } from '../src/lib/ceremony';
@@ -265,6 +266,18 @@ test('sponsor message and standings mode encoding', () => {
   const c = { seconds: 8, start: 2, end: 4 };
   assert.deepEqual([0, 1, 2, 3, 4].map((i) => sponsorPage(c, i)), [2, 3, 4, 2, 3]);
   assert.equal(parseStandings(encodeStandings('top3')), 'top3'); assert.equal(parseStandings(''), 'full'); assert.equal(parseStandings('standings:bogus'), 'full');
+});
+test('direct gekozen pauze/indienmoment: tijdelijke weergave bewaart de draaiboekpagina', () => {
+  const msg = encodeDirectOverlay({ prevPage: 7, kind: 'pause', stepId: 'step:pauze 1', text: 'Even pauze: 10 min' });
+  assert.deepEqual(parseDirectOverlay(msg), { prevPage: 7, kind: 'pause', stepId: 'step:pauze 1', text: 'Even pauze: 10 min' });
+  assert.equal(presentationMessageText(msg, 'PAUZE'), 'Even pauze: 10 min');
+  assert.equal(presentationMessageText('PAUZE', 'PAUZE'), 'PAUZE');
+  assert.equal(parseDirectOverlay('PAUZE'), null);
+  assert.equal(parseSponsors(msg), null);
+  assert.equal(parseStandings(msg), 'full');
+  const generic = encodeDirectOverlay({ prevPage: 1, kind: 'submission', text: 'NU INDIENEN AUB' });
+  assert.equal(parseDirectOverlay(generic)?.stepId, undefined);
+  assert.equal(presentationMessageText(generic, 'NU INDIENEN AUB'), 'NU INDIENEN AUB');
 });
 test('checkTimeline: end page beyond the PDF is reported (pdf, sponsors, music)', () => {
   const ok = () => null;

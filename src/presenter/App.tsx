@@ -9,6 +9,7 @@ import { useBeamerViewer } from './lib/useBeamerViewer';
 import CeremonyScreen, { TiebreakCardScreen } from './components/CeremonyScreen';
 import { parseCeremony, parseTiebreakCard } from './lib/ceremony';
 import { parseSponsors, parseStandings, sponsorPage } from './lib/sponsors';
+import { presentationMessageText } from '../lib/direct';
 import StandingsScreen from './components/StandingsScreen';
 import ZuipbekerScreen from './components/ZuipbekerScreen';
 import { parseZuipbeker, formatEuro, formatConsumptions } from '../lib/zuipbeker';
@@ -436,7 +437,7 @@ export default function App() {
   // screen is the default final scoreboard, not an unbreakable UI overlay.
   const { showFinale, isBlackout, isLiveStandings, isMessageScreen, shouldShowSlides } =
     resolvePresentationScreenState(bundle.event.status, presentationMode, bundle.event.presentation_message);
-  const audienceMessage = bundle.event.presentation_message || (presentationMode === 'waiting' ? 'PAUZE' : 'NU INDIENEN AUB');
+  const audienceMessage = presentationMessageText(bundle.event.presentation_message, presentationMode === 'waiting' ? 'PAUZE' : 'NU INDIENEN AUB');
   const missingAssetReference = shouldShowSlides && Boolean(bundle.event.current_asset_id) && !selectedAsset;
   const assetNeedsHelp = shouldShowSlides && (missingAssetReference || (Boolean(selectedAsset) && !selectedAsset?.signed_url));
   const standingsMode = parseStandings(bundle.event.presentation_message);
