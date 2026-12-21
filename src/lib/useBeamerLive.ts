@@ -11,6 +11,7 @@ export function useBeamerLive(eventId: string | undefined, drawKey: string) {
   const [width, setWidth] = useState(0.006);
   const [beamers, setBeamers] = useState(0);
   const [linked, setLinked] = useState(false);
+  const [beamerSponsorPage, setBeamerSponsorPage] = useState<number | null>(null);
   const drawRef = useRef(draw);
   const channelRef = useRef<ReturnType<NonNullable<typeof supabase>['channel']> | null>(null);
   const readyRef = useRef(false);
@@ -34,6 +35,7 @@ export function useBeamerLive(eventId: string | undefined, drawKey: string) {
   }, [send]);
 
   useEffect(() => {
+    setBeamerSponsorPage(null);
     if (!supabase || !eventId) return;
     const channel = supabase.channel(drawChannelName(eventId), { config: { private: true, broadcast: { self: false } } });
     channelRef.current = channel;
@@ -42,8 +44,22 @@ export function useBeamerLive(eventId: string | undefined, drawKey: string) {
       setBeamers(Object.values(state).flat().filter((m) => m.role === 'beamer').length);
     };
     channel
+      .on('broadcast', { event: 'draw' }, ({ payload }: { payload: DrawMsg }) => {
+        if (payload?.t !== 'sponsor-page') return;
+        if (Number.isFinite(payload.page) && payload.page >= 1) {
+          setBeamerSponsorPage(Math.floor(payload.page));
+        }
+      })
       .on('presence', { event: 'sync' }, countBeamers)
-      .subscribe((status: string) => { readyRef.current = status === 'SUBSCRIBED'; setLinked(readyRef.current); if (readyRef.current) { sendSync(); countBeamers(); } });
+      .subscribe((status: string) => {
+        readyRef.current = status === 'SUBSCRIBED';
+        setLinked(readyRef.current);
+        if (readyRef.current) {
+          sendSync();
+          send({ t: 'hello' });
+          countBeamers();
+        }
+      });
     // Safety net: resend now and then (lost packets, beamer reloaded).
     const resend = window.setInterval(() => { if (drawRef.current.strokes.length) sendSync(); }, 6000);
     return () => { window.clearInterval(resend); readyRef.current = false; channelRef.current = null; setLinked(false); setBeamers(0); void supabase?.removeChannel(channel); };
@@ -76,6 +92,6 @@ export function useBeamerLive(eventId: string | undefined, drawKey: string) {
 
   return {
     strokes: draw.key === drawKey ? draw.strokes : [], enabled: enabled && Boolean(drawKey), setEnabled, color, setColor, width, setWidth, begin, extend, end, undo, clear,
-    beamers, linked, sendTest,
+    beamers, linked, sendTest, sponsorPage: beamerSponsorPage,
   };
 }
