@@ -10,7 +10,7 @@ import { encodeDirectOverlay, parseDirectOverlay } from './lib/direct';
 import { getPdfPageCount, forgetPdf } from './lib/pdf';
 import type { ParsedRoundSpec } from './lib/importExport';
 import { frameKey } from './lib/drawing';
-import { encodeSponsors, encodeStandings, parseSponsors } from './lib/sponsors';
+import { encodeSponsors, encodeStandings, parseSponsors, preStartSponsorConfig } from './lib/sponsors';
 import type { StandingsMode } from './lib/sponsors';
 import { isTiebreakRound, tiebreakDescription } from './lib/tiebreak';
 import { errorText } from './lib/errors';
@@ -959,12 +959,25 @@ export default function App() {
     if (!step) return null;
     return step.kind === 'submission' ? 'message' : step.kind === 'black' ? 'black' : step.kind === 'pause' ? 'waiting' : step.kind === 'standings' || step.kind === 'ceremony' || step.kind === 'tiebreakCeremony' ? 'standings' : 'slides';
   };
-  const sponsorsOnScreen = parseSponsors(bundle.event?.presentation_message) !== null;
+  const sponsorStep = timeline.find((st) => st.kind === 'sponsors' && st.assetId);
+  const sponsorPdfReady = Boolean(sponsorStep?.assetId && bundle.assets.some((a) => a.id === sponsorStep.assetId && isPdfAsset(a) && a.signed_url));
+  const explicitSponsorsOnScreen = parseSponsors(bundle.event?.presentation_message) !== null;
+  // Before the start the sponsors replace the waiting screen automatically, unless the
+  // host explicitly chose "Wachtscherm" (screen_override) or another manual screen.
+  const autoSponsorsOnScreen = Boolean(
+    bundle.event?.status === 'setup' && frameIndex < 0 && sponsorPdfReady &&
+    preStartSponsorConfig(bundle.event, sponsorStep?.assetId ? pageCounts[sponsorStep.assetId] : undefined),
+  );
+  const sponsorsOnScreen = explicitSponsorsOnScreen || autoSponsorsOnScreen;
   const zuipbekerData = bundle.event?.zuipbeker;
   // An overlay can also stay on screen after the quiz is finished (black, pause, sponsors).
   // A directly chosen pause/indienmoment is temporary: the draaiboek cursor stays put.
-  const overlayActive = directOverlay !== null || (frameIndex >= 0 && (presentationMode !== expectedMode(timeline[frames[frameIndex]?.stepIndex]) || sponsorsOnScreen));
-  const sponsorStep = timeline.find((st) => st.kind === 'sponsors' && st.assetId);
+  // Before the start a manually chosen screen (zwart, tussenstand, pauze, sponsors…) is also an overlay;
+  // without this the mirror kept showing the waiting screen while the real beamer already switched.
+  const preStartManualScreen = frameIndex < 0 && bundle.event?.status === 'setup' && (
+    presentationMode !== 'waiting' || Boolean(bundle.event?.presentation_message)
+  );
+  const overlayActive = directOverlay !== null || preStartManualScreen || (frameIndex >= 0 && (presentationMode !== expectedMode(timeline[frames[frameIndex]?.stepIndex]) || explicitSponsorsOnScreen));
   // The "Tussenstand" button under "Direct op de beamer" follows the choice made in the plan (default: order only, no points).
   const directStandingsMode: StandingsMode = timeline.find((st) => st.kind === 'standings' && st.roundId)?.standingsMode ?? 'order';
 
@@ -1164,7 +1177,7 @@ export default function App() {
     const step = tl[target.stepIndex];
     if (!step) return false;
     const enteringStep = target.stepIndex !== Number(ev.current_timeline_step ?? -1);
-    const patch: Partial<QuizEvent> = { current_timeline_step: target.stepIndex, status: 'live' };
+    const patch: Partial<QuizEvent> = { current_timeline_step: target.stepIndex, status: 'live', screen_override: null };
     if (step.roundId) patch.current_round_id = step.roundId;
     let audioToPlay: Asset | undefined;
     const fail = (text: string) => { noticeFn(`${text} Pas het draaiboek aan.`, 'error'); return false; };
@@ -1359,9 +1372,9 @@ export default function App() {
   function backToQuiz() {
     enqueue(async () => {
       const { ev, fr, idx } = currentNav();
-      if (ev.status === 'finished') { await updateEvent({ presentation_mode: 'standings', presentation_message: '' }); return; }
+      if (ev.status === 'finished') { await updateEvent({ presentation_mode: 'standings', presentation_message: '', screen_override: null }); return; }
       if (idx >= 0) await showFrame(fr[idx], 'restore');
-      else await updateEvent({ presentation_mode: 'waiting', presentation_message: '' });
+      else await updateEvent({ presentation_mode: 'waiting', presentation_message: '', screen_override: null });
     });
   }
   function showOverlay(mode: 'black' | 'standings' | 'waiting' | 'message' | 'sponsors') {
@@ -1371,9 +1384,11 @@ export default function App() {
       const sponsorsNow = parseSponsors(ev.presentation_message) !== null;
       const sameOverlay = mode === 'sponsors' ? sponsorsNow : !sponsorsNow && ev.presentation_mode === mode && !directNow;
       if (sameOverlay && (overlay || idx < 0)) {
-        if (ev.status === 'finished') { await updateEvent({ presentation_mode: 'standings', presentation_message: '' }); return; }
+        if (ev.status === 'finished') { await updateEvent({ presentation_mode: 'standings', presentation_message: '', screen_override: null }); return; }
         if (idx >= 0) await showFrame(fr[idx], 'restore');
-        else await updateEvent({ presentation_mode: 'waiting', presentation_message: '' });
+        // Before the start: toggling a manual screen off returns to the default pre-start state
+        // (automatic sponsors, or "Klaar" when none are configured). "Wachtscherm" keeps its choice.
+        else await updateEvent({ presentation_mode: 'waiting', presentation_message: '', screen_override: mode === 'waiting' ? 'waiting' : null });
         return;
       }
       if (mode === 'sponsors') {
@@ -1383,7 +1398,7 @@ export default function App() {
         if (err) { noticeFn(`Sponsorscherm: ${err}`, 'error'); return; }
         const range = stepPageRange(sp, (id) => (id ? pageCountsRef.current[id] || undefined : undefined));
         stopMusic();
-        await updateEvent({ presentation_mode: 'slides', current_asset_id: sp.assetId, current_slide_index: range?.start ?? 1, presentation_message: encodeSponsors({ seconds: sp.intervalSeconds ?? 8, start: range?.start ?? 1, end: range?.end ?? 1 }) });
+        await updateEvent({ presentation_mode: 'slides', current_asset_id: sp.assetId, current_slide_index: range?.start ?? 1, presentation_message: encodeSponsors({ seconds: sp.intervalSeconds ?? 8, start: range?.start ?? 1, end: range?.end ?? 1 }), screen_override: null });
         return;
       }
       if (mode !== 'standings') stopMusic();
@@ -1391,6 +1406,9 @@ export default function App() {
       await updateEvent({
         presentation_mode: mode,
         presentation_message: mode === 'waiting' ? (idx < 0 ? '' : 'PAUZE') : mode === 'message' ? 'NU INDIENEN AUB' : mode === 'standings' ? encodeStandings(directMode) : '',
+        // An explicit "Wachtscherm" before the start must survive a reload instead of
+        // being replaced by the automatic sponsor screen.
+        screen_override: mode === 'waiting' && idx < 0 ? 'waiting' : null,
         ...(directNow ? { current_slide_index: directNow.prevPage } : {}),
       });
     });
@@ -1410,7 +1428,7 @@ export default function App() {
         setLocalBundle((old) => ({ ...old, scores: [] }));
         setScoreDrafts({});
       }
-      const ok = await updateEvent({ status: 'setup', current_timeline_step: -1, current_slide_index: 1, current_round_id: null, current_asset_id: null, presentation_mode: 'waiting', presentation_message: '', quiz_timeline: cleared });
+      const ok = await updateEvent({ status: 'setup', current_timeline_step: -1, current_slide_index: 1, current_round_id: null, current_asset_id: null, presentation_mode: 'waiting', presentation_message: '', screen_override: null, quiz_timeline: cleared });
       if (ok) noticeFn(wipePoints ? 'Opnieuw begonnen. De punten zijn gewist.' : 'Opnieuw begonnen. De punten zijn bewaard.', 'success');
     } catch (e) { noticeFn(`Opnieuw beginnen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
   }
@@ -1523,7 +1541,7 @@ export default function App() {
     if (Object.keys(scoreDrafts).length > 0) { setTab('scores'); noticeFn('Er staan nog niet-opgeslagen punten klaar. Sla ze eerst op.', 'error'); return; }
     if (!await confirm({ title: 'Quiz afronden?', body: 'De eindstand komt op de beamer. Je kan de quiz daarna nog heropenen.', confirmLabel: 'Afronden' })) return;
     const directNow = parseDirectOverlay(ev.presentation_message);
-    if (await updateEvent({ status: 'finished', current_round_id: null, presentation_mode: 'standings', presentation_message: '', ...(directNow ? { current_slide_index: directNow.prevPage } : {}) })) {
+    if (await updateEvent({ status: 'finished', current_round_id: null, presentation_mode: 'standings', presentation_message: '', screen_override: null, ...(directNow ? { current_slide_index: directNow.prevPage } : {}) })) {
       stopMusic();
       noticeFn('Quiz afgerond. De eindstand staat op de beamer.');
     }
@@ -1532,7 +1550,7 @@ export default function App() {
     enqueue(async () => {
       if (!await updateEvent({ status: 'live' })) return;
       const { fr, idx } = currentNav();
-      if (idx >= 0) await showFrame(fr[idx], 'restore'); else await updateEvent({ presentation_mode: 'waiting', presentation_message: '' });
+      if (idx >= 0) await showFrame(fr[idx], 'restore'); else await updateEvent({ presentation_mode: 'waiting', presentation_message: '', screen_override: null });
     });
   }
 
@@ -1640,7 +1658,7 @@ export default function App() {
         if (e) throw e;
         assetMap.set(a.id, String((row as { id: string }).id));
       }
-      const { error: planError } = await supabase.from('quiz_events').update({ quiz_timeline: remapTimeline(ev.quiz_timeline ?? [], assetMap, roundMap), current_timeline_step: -1 }).eq('id', newId);
+      const { error: planError } = await supabase.from('quiz_events').update({ quiz_timeline: remapTimeline(ev.quiz_timeline ?? [], assetMap, roundMap), current_timeline_step: -1, screen_bg_color: ev.screen_bg_color ?? null, screen_text_color: ev.screen_text_color ?? null }).eq('id', newId);
       if (planError) throw planError;
       localStorage.setItem(ACTIVE_EVENT_KEY, newId);
       resetQuizScopedUi();

@@ -1,12 +1,13 @@
 import './presentation-stage.css';
-import type { ReactNode } from 'react';
+import type { CSSProperties, ReactNode } from 'react';
 import { LoaderCircle, MonitorPlay, WifiOff } from 'lucide-react';
 import { resolvePresentationScreenState } from './presentationState';
 import PdfViewer from './components/PdfViewer';
 import CeremonyScreen, { TiebreakAnnouncementScreen, TiebreakCardScreen } from './components/CeremonyScreen';
 import { DEFAULT_CEREMONY, parseCeremony, parseTiebreakAnnouncement, parseTiebreakCard, type Prize } from './lib/ceremony';
-import { parseSponsors, parseStandings, sponsorPage } from '../lib/sponsors';
+import { encodeSponsors, parseSponsors, parseStandings, preStartSponsorConfig, sponsorPage } from '../lib/sponsors';
 import { presentationMessageText } from '../lib/direct';
+import { resolveScreenTheme } from '../lib/screenColors';
 import StandingsScreen from './components/StandingsScreen';
 import ZuipbekerScreen from './components/ZuipbekerScreen';
 import { parseZuipbeker, formatEuro, formatConsumptions } from '../lib/zuipbeker';
@@ -15,6 +16,15 @@ import { fmtPoints, isPdfName } from '../lib/helpers';
 
 type EventStatus = 'setup' | 'live' | 'finished';
 type PresentationMode = 'slides' | 'black' | 'standings' | 'waiting' | 'message';
+
+export interface PresentationTimelineStep {
+  kind?: string;
+  assetId?: string;
+  page?: number;
+  endPage?: number;
+  intervalSeconds?: number;
+  ceremonyPrizes?: Prize[];
+}
 
 export interface PresentationEvent {
   id: string;
@@ -26,7 +36,10 @@ export interface PresentationEvent {
   current_timeline_step?: number;
   presentation_mode?: PresentationMode;
   presentation_message?: string;
-  quiz_timeline?: { ceremonyPrizes?: Prize[] }[];
+  screen_override?: string | null;
+  screen_bg_color?: string | null;
+  screen_text_color?: string | null;
+  quiz_timeline?: PresentationTimelineStep[];
   attendance_confirmed?: boolean;
   zuipbeker?: unknown;
 }
@@ -56,6 +69,9 @@ interface Props {
   selectedAsset: PresentationAsset | null;
   standings: PresentationStanding[];
   pdfCacheKey: string;
+  /** The sponsor PDF (from the draaiboek) so the pre-start screen can show it automatically. */
+  sponsorAsset?: PresentationAsset | null;
+  sponsorPageCount?: number;
   sponsorTick?: number;
   sponsorPageOverride?: number;
   waitingTitle?: string;
@@ -73,42 +89,73 @@ export default function PresentationStage({
   selectedAsset,
   standings,
   pdfCacheKey,
+  sponsorAsset,
+  sponsorPageCount,
   sponsorTick = 0,
   sponsorPageOverride,
   waitingTitle,
   preload,
   pdfOverlay,
 }: Props) {
-  const presentationMode = event.presentation_mode ?? 'slides';
+  const theme = resolveScreenTheme(event.screen_bg_color, event.screen_text_color);
+  const stageStyle = {
+    '--stage-bg': theme.bg,
+    '--stage-text': theme.text,
+    '--stage-accent': theme.accent,
+    '--stage-accent-text': theme.accentText,
+    '--stage-bg-rgb': theme.bgRgb,
+    '--stage-text-rgb': theme.textRgb,
+  } as CSSProperties;
+
+  // Before the quiz starts, the sponsors replace the plain "Klaar" waiting screen.
+  // A manual "Wachtscherm" choice (screen_override) or any other overlay wins.
+  const explicitSponsorCfg = parseSponsors(event.presentation_message);
+  const sponsorReady = Boolean(sponsorAsset && isPdfName(sponsorAsset.original_name) && sponsorAsset.signed_url);
+  const autoSponsorCandidate = !explicitSponsorCfg && sponsorReady ? preStartSponsorConfig(event, sponsorPageCount) : null;
+  const autoSponsor = autoSponsorCandidate && autoSponsorCandidate.assetId === sponsorAsset?.id ? autoSponsorCandidate : null;
+  const activeEvent: PresentationEvent = autoSponsor
+    ? { ...event, current_asset_id: autoSponsor.assetId, presentation_mode: 'slides', presentation_message: encodeSponsors(autoSponsor.config) }
+    : event;
+  const activeSelectedAsset = autoSponsor ? sponsorAsset ?? null : selectedAsset;
+  const activePdfCacheKey = autoSponsor && sponsorAsset
+    ? `${sponsorAsset.id}|${sponsorAsset.storage_path ?? ''}|${sponsorAsset.created_at ?? ''}`
+    : pdfCacheKey;
+
+  const presentationMode = activeEvent.presentation_mode ?? 'slides';
   const { showFinale, isBlackout, isLiveStandings, isMessageScreen, shouldShowSlides } =
-    resolvePresentationScreenState(event.status, presentationMode, event.presentation_message);
+    resolvePresentationScreenState(activeEvent.status, presentationMode, activeEvent.presentation_message);
   const audienceMessage = presentationMessageText(
-    event.presentation_message,
+    activeEvent.presentation_message,
     presentationMode === 'waiting' ? 'PAUZE' : 'NU INDIENEN AUB',
   );
-  const missingAssetReference = shouldShowSlides && Boolean(event.current_asset_id) && !selectedAsset;
+  const missingAssetReference = shouldShowSlides && Boolean(activeEvent.current_asset_id) && !activeSelectedAsset;
   const assetNeedsHelp = shouldShowSlides && (
-    missingAssetReference || (Boolean(selectedAsset) && !selectedAsset?.signed_url)
+    missingAssetReference || (Boolean(activeSelectedAsset) && !activeSelectedAsset?.signed_url)
   );
-  const standingsMode = parseStandings(event.presentation_message);
-  const zuipbeker = parseZuipbeker(event.presentation_message);
-  const ceremony = event.status !== 'finished' && presentationMode === 'standings'
-    ? parseCeremony(event.presentation_message)
+  const standingsMode = parseStandings(activeEvent.presentation_message);
+  const zuipbeker = parseZuipbeker(activeEvent.presentation_message);
+  const ceremony = activeEvent.status !== 'finished' && presentationMode === 'standings'
+    ? parseCeremony(activeEvent.presentation_message)
     : null;
-  const showTiebreakAnnouncement = event.status !== 'finished' && presentationMode === 'standings' &&
-    !ceremony && !zuipbeker && parseTiebreakAnnouncement(event.presentation_message);
-  const showTiebreakCard = event.status !== 'finished' && presentationMode === 'standings' &&
-    !ceremony && !zuipbeker && parseTiebreakCard(event.presentation_message);
-  const ceremonyPrizes = event.quiz_timeline?.[Number(event.current_timeline_step ?? -1)]?.ceremonyPrizes;
-  const sponsorCfg = parseSponsors(event.presentation_message);
-  const livePageRaw = Math.max(1, Math.floor(Number(event.current_slide_index) || 1));
+  const showTiebreakAnnouncement = activeEvent.status !== 'finished' && presentationMode === 'standings' &&
+    !ceremony && !zuipbeker && parseTiebreakAnnouncement(activeEvent.presentation_message);
+  const showTiebreakCard = activeEvent.status !== 'finished' && presentationMode === 'standings' &&
+    !ceremony && !zuipbeker && parseTiebreakCard(activeEvent.presentation_message);
+  const currentStepPrizes = activeEvent.quiz_timeline?.[Number(activeEvent.current_timeline_step ?? -1)]?.ceremonyPrizes;
+  // The tiebreak step only holds the tiebreak prize (place -1); standings and the
+  // normal ceremony need the place prizes, even when opened directly from the quick bar.
+  const timelinePrizes = activeEvent.quiz_timeline?.find((step) => step.ceremonyPrizes?.some((p) => p.place >= 0))?.ceremonyPrizes;
+  const prizeList = timelinePrizes ?? currentStepPrizes;
+  const tiebreakPrizes = activeEvent.quiz_timeline?.find((step) => step.kind === 'tiebreakCeremony' && step.ceremonyPrizes?.length)?.ceremonyPrizes ?? currentStepPrizes;
+  const sponsorCfg = parseSponsors(activeEvent.presentation_message);
+  const livePageRaw = Math.max(1, Math.floor(Number(activeEvent.current_slide_index) || 1));
   const livePage = sponsorPageOverride ?? (sponsorCfg ? sponsorPage(sponsorCfg, sponsorTick) : livePageRaw);
-  const viewerUrl = selectedAsset && isPdfName(selectedAsset.original_name) ? (selectedAsset.signed_url ?? '') : '';
+  const viewerUrl = activeSelectedAsset && isPdfName(activeSelectedAsset.original_name) ? (activeSelectedAsset.signed_url ?? '') : '';
   const hasDisplay = Boolean(viewerUrl) && shouldShowSlides && !assetNeedsHelp;
   const tiebreakTeam = tiebreakWinner(standings);
   const tiebreakCorrect = tiebreakAnswer(rounds.find(isTiebreakRound));
   const waitingScreenTitle = waitingTitle ??
-    (event.status === 'live' ? (rounds.find((round) => round.id === event.current_round_id)?.name ?? 'Klaar') : 'Klaar');
+    (activeEvent.status === 'live' ? (rounds.find((round) => round.id === activeEvent.current_round_id)?.name ?? 'Klaar') : 'Klaar');
 
   let content: ReactNode;
   if (isBlackout) {
@@ -125,23 +172,23 @@ export default function PresentationStage({
       revealMode={zuipbeker.revealMode ?? 'top3'}
     />;
   } else if (showTiebreakAnnouncement) {
-    content = <TiebreakAnnouncementScreen eventName={event.name} />;
+    content = <TiebreakAnnouncementScreen eventName={activeEvent.name} />;
   } else if (showTiebreakCard) {
     content = <TiebreakCardScreen
-      eventName={event.name}
+      eventName={activeEvent.name}
       format={fmtPoints}
       tiebreak={tiebreakTeam ? { name: tiebreakTeam.team.name, guess: tiebreakTeam.guess, diff: tiebreakTeam.diff } : null}
       answer={tiebreakCorrect}
-      prizes={ceremonyPrizes}
+      prizes={tiebreakPrizes}
     />;
   } else if (ceremony) {
     content = <CeremonyScreen
       standings={standings.map((row) => ({ id: row.team.id, name: row.team.name, points: row.total }))}
       cfg={ceremony.cfg}
       k={ceremony.k}
-      eventName={event.name}
+      eventName={activeEvent.name}
       format={fmtPoints}
-      prizes={ceremonyPrizes}
+      prizes={prizeList}
       podiumIntro={ceremony?.podiumIntro ?? false}
     />;
   } else if (showFinale || (isLiveStandings && standingsMode === 'full')) {
@@ -151,23 +198,24 @@ export default function PresentationStage({
       standings={standings.map((row) => ({ id: row.team.id, name: row.team.name, points: row.total }))}
       cfg={DEFAULT_CEREMONY}
       k={0}
-      eventName={event.name}
+      eventName={activeEvent.name}
       format={fmtPoints}
-      prizes={ceremonyPrizes ?? event.quiz_timeline?.find((step) => step.ceremonyPrizes?.length)?.ceremonyPrizes}
+      prizes={prizeList}
     />;
   } else if (isLiveStandings) {
     content = <StandingsScreen
       rows={standings.map((row) => ({ id: row.team.id, name: row.team.name, points: row.total }))}
       mode={standingsMode}
       title="De tussenstand"
-      subtitle={event.name}
+      subtitle={activeEvent.name}
       format={fmtPoints}
+      prizes={prizeList}
     />;
   } else if (isMessageScreen) {
     content = <section className="audience-message-screen"><h1>{audienceMessage}</h1></section>;
   } else if (hasDisplay) {
     content = <PdfViewer
-      cacheKey={pdfCacheKey}
+      cacheKey={activePdfCacheKey}
       url={viewerUrl}
       page={livePage}
       background="#000"
@@ -207,5 +255,5 @@ export default function PresentationStage({
     </section>;
   }
 
-  return <div className="presentation-stage" aria-label="Wat op de beamer wordt getoond">{content}</div>;
+  return <div className="presentation-stage" style={stageStyle} aria-label="Wat op de beamer wordt getoond">{content}</div>;
 }

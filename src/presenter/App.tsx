@@ -5,11 +5,12 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { resolvePresentationScreenState } from './presentationState';
 import AnnotationLayer from './components/AnnotationLayer';
 import { useBeamerViewer } from './lib/useBeamerViewer';
-import { parseSponsors, sponsorPage } from './lib/sponsors';
+import { encodeSponsors, parseSponsors, preStartSponsorConfig, sponsorPage } from './lib/sponsors';
 import { rankTeams, tiebreakWinner, isTiebreakRound, tiebreakAnswer } from './lib/tiebreak';
 import PresentationStage from './PresentationStage';
 import { keepAwake } from './lib/keepAwake';
 import type { Prize } from './lib/ceremony';
+import { getPdfPageCount } from './lib/pdf';
 import { frameKey } from './lib/drawing';
 import { preloadAsset } from './lib/assetCache';
 
@@ -23,11 +24,14 @@ interface QuizEvent {
   current_slide_index?: number;
   presentation_mode?: 'slides' | 'black' | 'standings' | 'waiting' | 'message';
   presentation_message?: string;
+  screen_override?: string | null;
+  screen_bg_color?: string | null;
+  screen_text_color?: string | null;
   presenter_code: string;
   quiz_date: string | null;
   attendance_confirmed?: boolean;
   current_timeline_step?: number;
-  quiz_timeline?: { ceremonyPrizes?: Prize[] }[];
+  quiz_timeline?: { kind?: string; assetId?: string; page?: number; endPage?: number; intervalSeconds?: number; ceremonyPrizes?: Prize[] }[];
 }
 interface QuizRound { id: string; event_id: string; name: string; description: string; max_points: number; round_order: number }
 interface QuizAsset { id: string; event_id: string; round_id: string | null; original_name: string; storage_path: string; mime_type: string; created_at: string; signed_url?: string; load_error?: string }
@@ -263,9 +267,32 @@ export default function App() {
     // infer the projector's content from the first uploaded file or active round.
     return explicit ?? null;
   }, [bundle]);
+  // The sponsor PDF from the draaiboek. Before the quiz starts it is shown automatically
+  // (instead of the waiting screen), as long as no manual screen was chosen.
+  const sponsorStep = useMemo(
+    () => bundle?.event.quiz_timeline?.find((step) => step.kind === 'sponsors' && step.assetId),
+    [bundle?.event.quiz_timeline],
+  );
+  const sponsorAsset = useMemo(
+    () => sponsorStep?.assetId
+      ? bundle?.assets.find((asset) => asset.id === sponsorStep.assetId && isPdf(asset.original_name)) ?? null
+      : null,
+    [bundle?.assets, sponsorStep?.assetId],
+  );
+  const [sponsorPageCount, setSponsorPageCount] = useState<number | undefined>(undefined);
+  useEffect(() => {
+    if (!sponsorAsset?.signed_url) { setSponsorPageCount(undefined); return; }
+    let cancelled = false;
+    getPdfPageCount(pdfCacheKey(sponsorAsset), sponsorAsset.signed_url)
+      .then((count) => { if (!cancelled) setSponsorPageCount(count); })
+      .catch(() => { /* the host fallback still shows the configured range */ });
+    return () => { cancelled = true; };
+  }, [sponsorAsset?.id, sponsorAsset?.signed_url, sponsorAsset?.storage_path, sponsorAsset?.created_at]);
+
   // Only PDFs are supported: we draw the page ourselves (pdf.js), so the host's page number is always followed exactly.
   // Sponsors rotate by themselves; the rotation lives here so the host does not have to write to the database all evening.
-  const sponsorCfg = parseSponsors(bundle?.event.presentation_message);
+  const autoSponsor = bundle && sponsorAsset?.signed_url ? preStartSponsorConfig(bundle.event, sponsorPageCount) : null;
+  const sponsorCfg = parseSponsors(autoSponsor ? encodeSponsors(autoSponsor.config) : bundle?.event.presentation_message);
   const [sponsorTick, setSponsorTick] = useState(0);
   useEffect(() => {
     if (!sponsorCfg) { setSponsorTick(0); return; }
@@ -275,7 +302,7 @@ export default function App() {
 
   const livePageRaw = Math.max(1, Math.floor(Number(bundle?.event.current_slide_index) || 1));
   const livePage = sponsorCfg ? sponsorPage(sponsorCfg, sponsorTick) : livePageRaw;
-  const { strokes: drawStrokes, testing: beamerTesting, sendSponsorPage } = useBeamerViewer(bundle?.event.id, (bundle?.event.presentation_mode ?? 'slides') === 'slides' && !parseSponsors(bundle?.event.presentation_message) && selectedAsset ? frameKey(selectedAsset.id, bundle?.event.current_slide_index) : '');
+  const { strokes: drawStrokes, testing: beamerTesting, sendSponsorPage } = useBeamerViewer(bundle?.event.id, (bundle?.event.presentation_mode ?? 'slides') === 'slides' && !sponsorCfg && selectedAsset ? frameKey(selectedAsset.id, bundle?.event.current_slide_index) : '');
   useEffect(() => {
     if (sponsorCfg) sendSponsorPage(livePage);
   }, [sponsorCfg?.seconds, sponsorCfg?.start, sponsorCfg?.end, livePage, sendSponsorPage]);
@@ -437,6 +464,8 @@ export default function App() {
         selectedAsset={selectedAsset}
         standings={standings}
         pdfCacheKey={selectedAsset ? pdfCacheKey(selectedAsset) : ''}
+        sponsorAsset={sponsorAsset}
+        sponsorPageCount={sponsorPageCount}
         sponsorPageOverride={livePage}
         waitingTitle={bundle.event.status === 'live' && currentRound ? currentRound.name : 'Klaar'}
         preload={preload}

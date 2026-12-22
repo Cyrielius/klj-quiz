@@ -9,7 +9,7 @@ import { ceremonyConfigOf, ceremonyEvents, ceremonyRevealCountForPreview, should
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
 import { fmtPoints, isPdfAsset, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { encodeSponsors, encodeStandings, parseSponsors } from '../lib/sponsors';
+import { encodeSponsors, encodeStandings, parseSponsors, preStartSponsorConfig } from '../lib/sponsors';
 import type { StandingsMode } from '../lib/sponsors';
 import PdfViewer from '../components/PdfViewer';
 import AnnotationLayer from '../components/AnnotationLayer';
@@ -94,7 +94,7 @@ export function LiveView(p: LiveProps) {
   const genericSubmissionOn = !finished && started && p.overlayActive && p.mode === 'message' && !directOverlay;
   const pauseActive = showingPause || directPauseOn || genericPauseOn;
   const submissionActive = showingSubmission || directSubmissionOn || genericSubmissionOn;
-  const onScreenLabel = p.mode === 'black' && p.overlayActive ? 'zwart scherm' : directOverlay ? directLabel : (showingPause || showingSubmission) && step ? step.title : MODE_TEXT[p.mode];
+  const onScreenLabel = p.sponsorsOnScreen ? 'sponsors' : p.mode === 'black' && p.overlayActive ? 'zwart scherm' : directOverlay ? directLabel : (showingPause || showingSubmission) && step ? step.title : MODE_TEXT[p.mode];
 
   // What does the big button do?
   let nextLabel = 'Volgende';
@@ -144,7 +144,7 @@ export function LiveView(p: LiveProps) {
         <CheckRow ok={p.problems.length === 0} text={p.problems.length === 0 ? 'Alle bestanden en pagina’s zijn in orde' : `${p.problems.length} probleem${p.problems.length === 1 ? '' : 'en'} in het draaiboek: ${p.problems[0].text}`} action="Nakijken" onClick={() => p.onGo('plan')} />
         {isSupabaseConfigured && <CheckRow ok={p.drawing.beamers > 0} warn text={p.drawing.beamers > 0 ? `Beamerscherm verbonden (${p.drawing.beamers})` : 'Geen beamerscherm verbonden. Open de beamerlink op de beamercomputer.'} action="Beamer openen" onClick={p.onOpenPresenter} />}
         <div className="prestart-screen"><b>Wat toont de beamer tot de quiz start?</b>
-          <button className={`btn btn-small ${!p.sponsorsOnScreen ? 'btn-active' : 'btn-secondary'}`} disabled={p.busy} onClick={() => { if (p.sponsorsOnScreen) p.onOverlay('sponsors'); }}>Wachtscherm</button>
+          <button className={`btn btn-small ${!p.sponsorsOnScreen ? 'btn-active' : 'btn-secondary'}`} disabled={p.busy} onClick={() => { if (p.sponsorsOnScreen) p.onOverlay('waiting'); }}>Wachtscherm</button>
           <button className={`btn btn-small ${p.sponsorsOnScreen ? 'btn-active' : 'btn-secondary'}`} disabled={p.busy || !p.hasSponsors} title={p.hasSponsors ? '' : 'Stel eerst een sponsor-PDF in bij stap 5'} onClick={() => { if (!p.sponsorsOnScreen) p.onOverlay('sponsors'); }}>Sponsors (wisselen vanzelf)</button>
           {!p.hasSponsors && <small className="subtle-label">Geen sponsor-PDF ingesteld (stap 5 in de voorbereiding).</small>}
         </div>
@@ -164,8 +164,8 @@ export function LiveView(p: LiveProps) {
 
     <div className="live-grid">
       <section className="panel live-stage-panel">
-        <div className="panel-heading"><div><h2>{finished ? 'Quiz afgerond' : directOverlay ? `Direct: ${directLabel}` : started ? (step?.title ?? '') : 'Nog niets (wachtscherm)'}</h2></div><span className="max-points-pill">{p.sponsorsOnScreen ? 'Sponsors' : MODE_TEXT[p.mode]}</span></div>
-        <BeamerMirror bundle={bundle} frame={frame} mode={started || finished || p.sponsorsOnScreen || p.overlayActive ? p.mode : 'waiting'} started={started} standing={standing} drawing={p.drawing} />
+        <div className="panel-heading"><div><h2>{finished ? 'Quiz afgerond' : directOverlay ? `Direct: ${directLabel}` : started ? (step?.title ?? '') : p.sponsorsOnScreen ? 'Sponsors' : 'Nog niets (wachtscherm)'}</h2></div><span className="max-points-pill">{p.sponsorsOnScreen ? 'Sponsors' : MODE_TEXT[p.mode]}</span></div>
+        <BeamerMirror bundle={bundle} frame={frame} mode={started || finished || p.sponsorsOnScreen || p.overlayActive ? p.mode : 'waiting'} started={started} standing={standing} drawing={p.drawing} pageCounts={p.pageCounts} />
         <DrawToolbar d={p.drawing} canDraw={started && !finished && !p.overlayActive && p.mode === 'slides' && frame?.page != null} />
         <div className="live-position">{position}</div>
         <div className="live-nav">
@@ -182,7 +182,7 @@ export function LiveView(p: LiveProps) {
           <SpeakerNote frame={noteFrame} started={started} timeline={timeline} onSave={p.onNote} />
         </section>}
 
-        <NextPreview bundle={bundle} timeline={timeline} frame={nextPreviewFrame} currentFrame={frame} overlayActive={p.overlayActive} started={started} />
+        <NextPreview bundle={bundle} timeline={timeline} frame={nextPreviewFrame} currentFrame={frame} overlayActive={p.overlayActive} started={started} pageCounts={p.pageCounts} />
 
         <section className="panel live-tools">
           <div className="live-tool-row"><span className={`beamer-lamp ${p.drawing.beamers > 0 ? 'lamp-on' : 'lamp-off'}`}><i />{isSupabaseConfigured ? (p.drawing.beamers > 0 ? `Beamer verbonden${p.drawing.beamers > 1 ? ` (${p.drawing.beamers})` : ''}` : p.drawing.linked ? 'Geen beamer verbonden' : 'Verbinding maken…') : 'Demo: geen apart beamerscherm'}</span>{isSupabaseConfigured && <button className="btn btn-secondary btn-small" disabled={p.drawing.beamers === 0} onClick={p.drawing.sendTest} title="Zet 5 seconden een testbeeld op de beamer">Testbeeld op beamer</button>}</div>
@@ -299,13 +299,14 @@ function CheckRow({ ok, warn, text, action, onClick }: { ok: boolean; warn?: boo
 }
 
 /** Exact, scaled copy of the audience-facing beamer screen. */
-export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }: {
+export function BeamerMirror({ bundle, frame, mode, started, standing, drawing, pageCounts }: {
   bundle: Bundle;
   frame: Frame | null;
   mode: PresentationMode;
   started: boolean;
   standing: ReturnType<typeof computeStandings>;
   drawing: LiveProps['drawing'];
+  pageCounts: Record<string, number>;
 }) {
   const event = bundle.event!;
   const asset = bundle.assets.find((a) => a.id === event.current_asset_id && /\.(pdf|pptx?)$/i.test(a.original_name)) ?? null;
@@ -315,6 +316,13 @@ export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }
     presentation_mode: mode,
     current_slide_index: Math.max(1, Number(frame?.page ?? event.current_slide_index ?? 1)),
   };
+  const sponsorStep = mirrorEvent.quiz_timeline?.find((step) => step.kind === 'sponsors' && step.assetId);
+  const sponsorAsset = sponsorStep?.assetId
+    ? bundle.assets.find((a) => a.id === sponsorStep.assetId && /\.pdf$/i.test(a.original_name)) ?? null
+    : null;
+  const sponsorPageCount = sponsorStep?.assetId ? pageCounts[sponsorStep.assetId] || undefined : undefined;
+  const autoSponsor = sponsorAsset?.signed_url ? preStartSponsorConfig(mirrorEvent, sponsorPageCount) : null;
+  const isSponsorScreen = parseSponsors(mirrorEvent.presentation_message) !== null || Boolean(autoSponsor);
   return <div className="beamer-mirror" aria-label="Exacte kopie van het beamerscherm">
     <ScaledStage><PresentationStage
       event={mirrorEvent}
@@ -322,7 +330,9 @@ export function BeamerMirror({ bundle, frame, mode, started, standing, drawing }
       selectedAsset={asset}
       standings={standing}
       pdfCacheKey={presentationAssetCacheKey(asset)}
-      sponsorPageOverride={parseSponsors(mirrorEvent.presentation_message) ? drawing.sponsorPage ?? undefined : undefined}
+      sponsorAsset={sponsorAsset}
+      sponsorPageCount={sponsorPageCount}
+      sponsorPageOverride={isSponsorScreen ? drawing.sponsorPage ?? undefined : undefined}
       pdfOverlay={<AnnotationLayer strokes={drawing.strokes} interactive={drawing.enabled} color={drawing.color} width={drawing.width} onBegin={drawing.begin} onExtend={drawing.extend} onEnd={drawing.end} />}
     /></ScaledStage>
   </div>;
@@ -347,7 +357,7 @@ function DrawToolbar({ d, canDraw }: { d: LiveProps['drawing']; canDraw: boolean
 }
 
 /** Exact rendering of the next audience screen, except for the private Top 2 during the final ceremony reveals. */
-function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, started }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null; currentFrame: Frame | null; overlayActive: boolean; started: boolean }) {
+function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, started, pageCounts }: { bundle: Bundle; timeline: TimelineStep[]; frame: Frame | null; currentFrame: Frame | null; overlayActive: boolean; started: boolean; pageCounts: Record<string, number> }) {
   const event = bundle.event!;
   const rows = computeStandings(bundle);
   const step = frame ? timeline[frame.stepIndex] : undefined;
@@ -465,6 +475,13 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
     };
   }
 
+  const nextSponsorStep = nextEvent.quiz_timeline?.find((step) => step.kind === 'sponsors' && step.assetId);
+  const nextSponsorAsset = nextSponsorStep?.assetId
+    ? bundle.assets.find((a) => a.id === nextSponsorStep.assetId && /\.pdf$/i.test(a.original_name)) ?? null
+    : null;
+  const nextSponsorPageCount = nextSponsorStep?.assetId ? pageCounts[nextSponsorStep.assetId] || undefined : undefined;
+  const nextAutoSponsor = nextSponsorAsset?.signed_url ? preStartSponsorConfig(nextEvent, nextSponsorPageCount) : null;
+
   const body = showPrivateTopTwo
     ? <div className="private-top-two">
         <small>TOP 2 — PRIVÉ VOOR HOST &amp; BEDIENING</small>
@@ -476,7 +493,9 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
         selectedAsset={nextAsset}
         standings={rows}
         pdfCacheKey={presentationAssetCacheKey(nextAsset)}
-        sponsorPageOverride={nextPage}
+        sponsorAsset={nextSponsorAsset}
+        sponsorPageCount={nextSponsorPageCount}
+        sponsorPageOverride={nextAutoSponsor ? undefined : nextPage}
       />;
 
   return <section className="panel live-next-preview">

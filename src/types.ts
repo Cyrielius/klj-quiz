@@ -78,6 +78,8 @@ export interface QuizEvent {
   quiz_timeline?: TimelineStep[]; current_timeline_step?: number;
   session_code?: string; presenter_code?: string; attendance_confirmed?: boolean;
   mode?: QuizMode; zuipbeker?: ZuipbekerData; screen_override?: 'black' | 'waiting' | 'standings' | 'sponsors' | null;
+  /** Beamer colours (hex). Empty/null = KLJ red with white text. Never used for PDF slides. */
+  screen_bg_color?: string | null; screen_text_color?: string | null;
   created_by?: string; created_at?: string;
 }
 export interface Team { id: string; event_id: string; name: string; contact_name: string; team_number: number; is_present?: boolean; table_number?: number | null; created_at?: string }

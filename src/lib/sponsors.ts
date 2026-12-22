@@ -8,6 +8,52 @@ export function parseSponsors(message: string | undefined | null): SponsorConfig
 /** Which page is visible after `tick` rotations. */
 export const sponsorPage = (c: SponsorConfig, tick: number) => c.start + (Math.max(0, tick) % (c.end - c.start + 1));
 
+export interface SponsorTimelineStep {
+  kind?: string;
+  assetId?: string;
+  page?: number;
+  endPage?: number;
+  intervalSeconds?: number;
+}
+
+export interface SponsorEventState {
+  status?: string | null;
+  presentation_mode?: string | null;
+  presentation_message?: string | null;
+  current_asset_id?: string | null;
+  screen_override?: string | null;
+  quiz_timeline?: SponsorTimelineStep[] | null;
+}
+
+/** The sponsor PDF step from the draaiboek, with its page range (clamped to the real page count when known). */
+export function sponsorScreenForStep(step: SponsorTimelineStep | undefined | null, pageCount?: number): { assetId: string; config: SponsorConfig } | null {
+  if (!step?.assetId) return null;
+  const known = Number.isFinite(pageCount) && (pageCount ?? 0) >= 1 ? Math.floor(pageCount as number) : undefined;
+  let start = Math.max(1, Math.floor(Number(step.page) || 1));
+  if (known) start = Math.min(start, known);
+  const configuredEnd = step.endPage != null ? Math.max(start, Math.floor(Number(step.endPage) || start)) : (known ?? start);
+  const end = known ? Math.max(start, Math.min(configuredEnd, known)) : configuredEnd;
+  const seconds = Math.max(2, Math.round(Number(step.intervalSeconds) || 8));
+  return { assetId: step.assetId, config: { seconds, start, end } };
+}
+
+/**
+ * While the quiz has not started yet, the beamer shows the sponsors instead of the
+ * waiting ("Klaar") screen, as long as the wait screen is really what would be shown.
+ * Any manual screen choice (black, pause, message, standings, sponsors, or the explicit
+ * "Wachtscherm" choice stored in screen_override) wins and returns null here.
+ */
+export function preStartSponsorConfig(event: SponsorEventState | null | undefined, pageCount?: number): { assetId: string; config: SponsorConfig } | null {
+  if (!event || event.status !== 'setup') return null;
+  if (event.screen_override === 'waiting') return null;
+  if (event.presentation_message) return null; // explicit sponsors, pause/message overlay, etc.
+  const mode = event.presentation_mode ?? 'waiting';
+  const waitingLike = mode === 'waiting' || ((mode === 'slides' || !mode) && !event.current_asset_id);
+  if (!waitingLike) return null;
+  const step = (event.quiz_timeline ?? []).find((s) => s.kind === 'sponsors' && s.assetId);
+  return sponsorScreenForStep(step, pageCount);
+}
+
 /** "Standings" screen variants: hide the points so the audience cannot see how close it is. */
 export type StandingsMode = 'full' | 'order' | 'top3' | 'hidden';
 export const STANDINGS_MODES: { id: StandingsMode; label: string; hint: string }[] = [

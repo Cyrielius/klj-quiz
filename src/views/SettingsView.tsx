@@ -1,22 +1,80 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
-import { CircleHelp, ClipboardList, Cloud, Download, RadioTower, RefreshCw, Save, Settings, Trash2 } from 'lucide-react';
-import type { Bundle, Round, Team, QuizEvent } from '../types';
-import { fmtPoints, keyScore, scoreFor, standings } from '../lib/helpers';
-import { isSupabaseConfigured } from '../lib/supabase';
-import { EmptyState } from '../components/common';
+import { CircleHelp, ClipboardList, Cloud, Download, Palette, RadioTower, RefreshCw, RotateCcw, Save, Settings, Trash2 } from 'lucide-react';
+import type { Bundle, QuizEvent } from '../types';
+import { DEFAULT_SCREEN_BG, DEFAULT_SCREEN_TEXT, normalizeScreenColor, resolveScreenTheme } from '../lib/screenColors';
 
 export function SettingsView(props: { bundle: Bundle; onUpdate: (patch: Partial<QuizEvent>) => void; onExport: () => void; onResetDemo: () => void; onSwitchQuiz: () => void; onDuplicate: () => void; onDeleteQuiz: () => void; canDeleteQuiz: boolean; copying: boolean; isDemo: boolean }) {
-  const [name, setName] = useState(props.bundle.event?.name ?? 'KLJ Quiz');
+  const [name, setName] = useState(props.bundle.event?.name ?? 'KLJ Quiz');
+  const savedBg = normalizeScreenColor(props.bundle.event?.screen_bg_color, DEFAULT_SCREEN_BG);
+  const savedText = normalizeScreenColor(props.bundle.event?.screen_text_color, DEFAULT_SCREEN_TEXT);
+  const [screenBg, setScreenBg] = useState(savedBg);
+  const [screenText, setScreenText] = useState(savedText);
   useEffect(() => {
     setName(props.bundle.event?.name ?? 'KLJ Quiz');
   }, [props.bundle.event?.name]);
+  useEffect(() => {
+    setScreenBg(savedBg);
+    setScreenText(savedText);
+  }, [savedBg, savedText]);
+  const theme = resolveScreenTheme(screenBg, screenText);
+  const resetColors = () => {
+    setScreenBg(DEFAULT_SCREEN_BG);
+    setScreenText(DEFAULT_SCREEN_TEXT);
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    props.onUpdate({
+      name: name.trim() || 'KLJ Quiz',
+      screen_bg_color: screenBg === DEFAULT_SCREEN_BG ? null : screenBg,
+      screen_text_color: screenText === DEFAULT_SCREEN_TEXT ? null : screenText,
+    });
+  };
   return <div className="settings-layout settings-layout-simple">
     <section className="panel settings-form-panel">
       <div className="panel-heading"><div><h2><Settings size={19} /> Algemene instellingen</h2></div></div>
-      <form className="stack-form" onSubmit={(e) => { e.preventDefault(); props.onUpdate({ name: name.trim() || 'KLJ Quiz' }); }}>
-        <label>Naam van het evenement<input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></label>
-                <button className="btn btn-primary" type="submit"><Save size={16} /> Instellingen opslaan</button>
+      <form className="stack-form" onSubmit={submit}>
+        <label>Naam van het evenement<input className="input" value={name} onChange={(e) => setName(e.target.value)} required /></label>
+        <div className="settings-screen-colors">
+          <div className="settings-screen-colors-head">
+            <Palette size={17} />
+            <div><strong>Beamerscherm</strong><small>Kleuren voor alle schermen van de beamer (wachten, pauze, tussenstand, prijsuitreiking, Zuipbeker en schiftingsvraag). Dia’s uit een PDF blijven ongewijzigd.</small></div>
+          </div>
+          <div className="screen-color-grid">
+            <label className="screen-color-field">
+              <span>Achtergrondkleur</span>
+              <span className="screen-color-input">
+                <input type="color" value={screenBg} onChange={(e) => setScreenBg(e.target.value.toLowerCase())} aria-label="Achtergrondkleur van de beamer" />
+                <code>{screenBg.toUpperCase()}</code>
+              </span>
+            </label>
+            <label className="screen-color-field">
+              <span>Tekstkleur</span>
+              <span className="screen-color-input">
+                <input type="color" value={screenText} onChange={(e) => setScreenText(e.target.value.toLowerCase())} aria-label="Tekstkleur van de beamer" />
+                <code>{screenText.toUpperCase()}</code>
+              </span>
+            </label>
+          </div>
+          <div className="screen-color-preview" style={{ background: theme.bg, color: theme.text }} aria-label="Voorbeeld van de beamerkleuren">
+            <small>Voorbeeld beamer</small>
+            <strong>Klaar</strong>
+            <div className="screen-color-preview-card">
+              <span className="screen-color-preview-badge" style={{ background: theme.accent, color: theme.accentText }}>1</span>
+              <b>Teamnaam</b>
+              <em style={{ color: theme.accent }}>24 pt</em>
+            </div>
+          </div>
+          <p className="field-hint">
+            Contrast: {theme.effectiveContrast.toFixed(1)}:1 — {theme.textAdjusted ? 'te weinig contrast; op de beamer wordt de tekst automatisch zwart of wit gemaakt.' : theme.effectiveContrast >= 4.5 ? 'goed leesbaar.' : 'voldoende voor de grote tekst op de beamer.'}
+          </p>
+          {theme.textAdjusted && <div className="warning-box screen-color-warning"><CircleHelp size={18} /><div><strong>Tekstkleur aangepast voor leesbaarheid</strong><p>De gekozen tekstkleur is te weinig contrastrijk op deze achtergrond. De beamer gebruikt daarom automatisch {theme.text === '#ffffff' ? 'witte' : 'zwarte'} tekst.</p></div></div>}
+          <div className="screen-color-actions">
+            <button className="btn btn-secondary btn-small" type="button" onClick={resetColors}><RotateCcw size={14} /> Standaardkleuren</button>
+            <small className="field-hint">Klik op “Instellingen opslaan” om de kleuren toe te passen.</small>
+          </div>
+        </div>
+        <button className="btn btn-primary" type="submit"><Save size={16} /> Instellingen opslaan</button>
       </form>
     </section>
     <section className="panel settings-data-panel">

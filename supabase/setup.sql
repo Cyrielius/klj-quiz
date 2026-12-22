@@ -28,6 +28,8 @@ alter table public.quiz_events add column if not exists attendance_confirmed boo
 alter table public.quiz_events add column if not exists quiz_timeline jsonb not null default '[]'::jsonb;
 alter table public.quiz_events add column if not exists current_timeline_step integer not null default -1;
 alter table public.quiz_events add column if not exists presentation_message text not null default ''; 
+alter table public.quiz_events add column if not exists screen_bg_color text;
+alter table public.quiz_events add column if not exists screen_text_color text;
 
 -- Shared presenter state: host commands and PDF page number. Safe on existing databases.
 -- Rebuild this check on every run so older installations also permit custom submission messages.
@@ -528,7 +530,7 @@ revoke all on table public.quiz_events, public.quiz_teams, public.quiz_rounds,
   public.quiz_scores, public.quiz_assets, public.quiz_event_members, public.quiz_event_secrets from public, anon, authenticated;
 grant usage on schema public to authenticated;
 grant select, delete on table public.quiz_events to authenticated;
-grant update (name, quiz_date, expected_teams, status, current_round_id, current_asset_id, current_slide_index, presentation_mode, presentation_message, quiz_timeline, current_timeline_step, attendance_confirmed, mode, zuipbeker, screen_override, presenter_code, updated_at)
+grant update (name, quiz_date, expected_teams, status, current_round_id, current_asset_id, current_slide_index, presentation_mode, presentation_message, quiz_timeline, current_timeline_step, attendance_confirmed, mode, zuipbeker, screen_override, screen_bg_color, screen_text_color, presenter_code, updated_at)
   on table public.quiz_events to authenticated;
 grant select, insert, update, delete on table public.quiz_teams to authenticated;
 grant select, insert, update, delete on table public.quiz_rounds to authenticated;

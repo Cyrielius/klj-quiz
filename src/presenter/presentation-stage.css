@@ -79,3 +79,54 @@
 
 /* A revealed podium card stays still: the winner must not grow again when the next place appears. */
 .presentation-stage .cer2-podium-card.is-visible:not(.is-new){animation:none}
+
+/* Per-quiz beamer colours (never for PDF slides). The stage sets these variables inline;
+   --klj-red is aliased to the accent that stays readable on the white cards and rows. */
+.presentation-stage{--stage-bg:#ef2d24;--stage-text:#ffffff;--stage-accent:#ef2d24;--stage-accent-text:#ffffff;--stage-bg-rgb:239,45,36;--stage-text-rgb:255,255,255;--klj-red:var(--stage-accent)}
+.presentation-stage .klj-screen{background:var(--stage-bg);color:var(--stage-text)}
+.presentation-stage .klj-circle{border-color:rgba(var(--stage-text-rgb),.72)}
+.presentation-stage .klj-bar{background:var(--stage-text)}
+.presentation-stage .klj-badge{background:var(--stage-accent);color:var(--stage-accent-text)}
+.presentation-stage .klj-row.is-first .klj-badge{background:var(--klj-ink);color:#fff}
+.presentation-stage .klj-gift{display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:1;color:var(--klj-ink)}
+.presentation-stage .klj-gift svg{display:block;width:1.15em;height:1.15em;stroke-width:2.2}
+.presentation-stage .cer2-gift{display:inline-flex;align-items:center;justify-content:center;flex:none;line-height:1;color:var(--klj-ink)}
+.presentation-stage .cer2-gift svg{display:block;width:1.15em;height:1.15em;stroke-width:2.2}
+.presentation-stage .cer2-card>.cer2-gift{position:absolute;z-index:2;top:1.4cqh;right:1.4cqw;font-size:clamp(1.4cqh,2cqw,2.6cqh)}
+.presentation-stage .cer2-card-compact>.cer2-gift{top:.7cqh;right:1cqw;font-size:clamp(.9cqh,1.3cqw,1.6cqh)}
+.presentation-stage .waiting-screen, .presentation-stage .audience-message-screen{background:var(--stage-bg)!important;color:var(--stage-text)!important}
+.presentation-stage .waiting-screen .waiting-grid{opacity:1;background:none;mask-image:none}
+.presentation-stage .waiting-screen .waiting-grid::before{border-color:rgba(var(--stage-text-rgb),.7)!important}
+.presentation-stage .waiting-brand, .presentation-stage .waiting-kicker, .presentation-stage .waiting-bottom, .presentation-stage .audience-message-kicker{color:var(--stage-text)!important}
+.presentation-stage .waiting-screen .waiting-brand{color:var(--stage-text)!important}
+.presentation-stage .waiting-screen .waiting-brand .brand-mark{background:#fff!important;box-shadow:0 0 0 .22cqh rgba(var(--stage-text-rgb),.22)!important}
+.presentation-stage .waiting-screen .waiting-kicker{color:var(--stage-text)!important}
+.presentation-stage .waiting-center h1, .presentation-stage .audience-message-screen h1, .presentation-stage .waiting-screen .waiting-center h1{color:var(--stage-text)!important}
+.presentation-stage .waiting-center p, .presentation-stage .audience-message-screen p, .presentation-stage .waiting-screen .waiting-center p{color:var(--stage-text)!important;opacity:.9}
+.presentation-stage .waiting-rings, .presentation-stage .waiting-screen .waiting-rings{border-color:var(--stage-text)!important;color:var(--stage-text)!important;background:transparent!important;box-shadow:none!important}
+.presentation-stage .progress-dot, .presentation-stage .waiting-screen .progress-dot{background:rgba(var(--stage-text-rgb),.4)!important;box-shadow:none!important}
+.presentation-stage .progress-dot.active, .presentation-stage .waiting-screen .progress-dot.active{background:var(--stage-text)!important;box-shadow:none!important}
+.presentation-stage .progress-line, .presentation-stage .waiting-screen .progress-line{background:rgba(var(--stage-text-rgb),.4)!important}
+.presentation-stage .waiting-preload{color:var(--stage-text)}
+.presentation-stage .waiting-screen .waiting-bottom{color:rgba(var(--stage-text-rgb),.78)!important}
+.presentation-stage .audience-message-screen h1::after{background:var(--stage-text)}
+.presentation-stage .ceremony{background:var(--stage-bg)!important;color:var(--stage-text)!important}
+.presentation-stage .ceremony-glow{background:radial-gradient(circle at 50% 40%,rgba(var(--stage-text-rgb),.16),transparent 55%)!important}
+.presentation-stage .ceremony-final .ceremony-glow{background:radial-gradient(circle at 50% 35%,rgba(var(--stage-text-rgb),.3),transparent 60%)!important}
+.presentation-stage .ceremony-head small{color:var(--stage-text)!important}
+.presentation-stage .ceremony-intro p{color:var(--stage-text)!important}
+.presentation-stage .cer2-card>small{color:var(--stage-accent)!important}
+.presentation-stage .cer2-place{background:var(--stage-accent);color:var(--stage-accent-text)!important}
+.presentation-stage .cer2-row.is-visible.place-1 .cer2-place{background:var(--klj-ink);color:#fff!important}
+.presentation-stage .cer2-card.is-winner{background:#fff!important;box-shadow:0 0 0 1.2cqh var(--klj-ink),0 0 9cqh rgba(var(--stage-text-rgb),.55)!important}
+.presentation-stage .cer2-podium-card.is-hidden{background:rgba(var(--stage-text-rgb),.1)!important;border:.25cqh dashed rgba(var(--stage-text-rgb),.45)!important}
+.presentation-stage .cer2-podium-card.is-hidden .cer2-gift{opacity:1;color:var(--stage-text)}
+.presentation-stage .cer2-row.is-hidden{opacity:1}
+.presentation-stage .cer2-row.is-hidden .cer2-place,
+.presentation-stage .cer2-row.is-hidden .cer2-name,
+.presentation-stage .cer2-row.is-hidden .cer2-points{opacity:.22}
+.presentation-stage .sparkles span{background:var(--stage-text)!important}
+.presentation-stage .ceremony-tiebreak-announcement .cer2-tiebreak-announcement{color:var(--stage-text)!important}
+.presentation-stage .ceremony-tiebreak-announcement .cer2-tiebreak-announcement h2{color:var(--stage-text)!important;text-shadow:0 1cqh 3cqh rgba(0,0,0,.28)}
+.presentation-stage .ceremony-tiebreak-announcement .cer2-tiebreak-mark{color:var(--stage-text)!important}
+@keyframes stage-cer-flash{0%{background:var(--stage-bg)}100%{background:#fff}}

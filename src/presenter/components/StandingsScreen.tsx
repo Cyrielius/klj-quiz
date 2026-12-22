@@ -1,5 +1,8 @@
 import type { CSSProperties } from 'react';
+import { Gift } from 'lucide-react';
 import type { StandingsMode } from '../lib/sponsors';
+import { prizeFor } from '../lib/ceremony';
+import type { Prize } from '../lib/ceremony';
 
 interface Row { id: string; name: string; points: number }
 
@@ -7,7 +10,7 @@ interface Row { id: string; name: string; points: number }
  * Standings in the look of the quiz slides: KLJ red, white panels, big bold type, red number badges.
  * Shows EVERY place. Many teams → more columns, never a cut-off list. ("Top 3" is only used when the quizmaster picks it.)
  */
-export default function StandingsScreen({ rows, mode, title, subtitle, format }: { rows: Row[]; mode: StandingsMode; title: string; subtitle: string; format: (n: number) => string }) {
+export default function StandingsScreen({ rows, mode, title, subtitle, format, prizes }: { rows: Row[]; mode: StandingsMode; title: string; subtitle: string; format: (n: number) => string; prizes?: Prize[] }) {
   if (mode === 'hidden') {
     return <section className="klj-screen klj-standings klj-hidden">
       <div className="klj-circle" aria-hidden="true" />
@@ -24,11 +27,15 @@ export default function StandingsScreen({ rows, mode, title, subtitle, format }:
     <div className="klj-circle" aria-hidden="true" />
     <div className="klj-head"><small>{subtitle.toUpperCase()}</small><h1>{title}</h1><i className="klj-bar" /></div>
     {n === 0 ? <p className="klj-empty">Nog geen teams</p> : <ol className="klj-list" style={style}>
-      {shown.map((r, i) => <li key={r.id} className={`klj-row ${i === 0 ? 'is-first' : ''}`}>
-        <span className="klj-badge">{i + 1}</span>
-        <strong className="klj-name">{r.name}</strong>
-        {withPoints && <b className="klj-pts">{format(r.points)}<small> pt</small></b>}
-      </li>)}
+      {shown.map((r, i) => {
+        const p = prizeFor(prizes, i + 1, rows.length);
+        return <li key={r.id} className={`klj-row ${i === 0 ? 'is-first' : ''}`}>
+          <span className="klj-badge">{i + 1}</span>
+          <strong className="klj-name">{r.name}</strong>
+          {p.hasPrize && <span className="klj-gift" role="img" aria-label="Prijswinnaar" title="Prijswinnaar"><Gift aria-hidden="true" /></span>}
+          {withPoints && <b className="klj-pts">{format(r.points)}<small> pt</small></b>}
+        </li>;
+      })}
     </ol>}
   </section>;
 }
