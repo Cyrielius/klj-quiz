@@ -1658,7 +1658,7 @@ export default function App() {
         if (e) throw e;
         assetMap.set(a.id, String((row as { id: string }).id));
       }
-      const { error: planError } = await supabase.from('quiz_events').update({ quiz_timeline: remapTimeline(ev.quiz_timeline ?? [], assetMap, roundMap), current_timeline_step: -1, screen_bg_color: ev.screen_bg_color ?? null, screen_text_color: ev.screen_text_color ?? null }).eq('id', newId);
+      const { error: planError } = await supabase.from('quiz_events').update({ quiz_timeline: remapTimeline(ev.quiz_timeline ?? [], assetMap, roundMap), current_timeline_step: -1, screen_bg_color: ev.screen_bg_color ?? null, screen_text_color: ev.screen_text_color ?? null, screen_auto_contrast: ev.screen_auto_contrast !== false }).eq('id', newId);
       if (planError) throw planError;
       localStorage.setItem(ACTIVE_EVENT_KEY, newId);
       resetQuizScopedUi();

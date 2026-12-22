@@ -82,7 +82,7 @@
 
 /* Per-quiz beamer colours (never for PDF slides). The stage sets these variables inline;
    --klj-red is aliased to the accent that stays readable on the white cards and rows. */
-.presentation-stage{--stage-bg:#ef2d24;--stage-text:#ffffff;--stage-accent:#ef2d24;--stage-accent-text:#ffffff;--stage-bg-rgb:239,45,36;--stage-text-rgb:255,255,255;--klj-red:var(--stage-accent)}
+.presentation-stage{--stage-bg:#db0000;--stage-text:#ffffff;--stage-accent:#db0000;--stage-accent-text:#ffffff;--stage-bg-rgb:219,0,0;--stage-text-rgb:255,255,255;--klj-red:var(--stage-accent)}
 .presentation-stage .klj-screen{background:var(--stage-bg);color:var(--stage-text)}
 .presentation-stage .klj-circle{border-color:rgba(var(--stage-text-rgb),.72)}
 .presentation-stage .klj-bar{background:var(--stage-text)}

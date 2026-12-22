@@ -39,6 +39,7 @@ export interface PresentationEvent {
   screen_override?: string | null;
   screen_bg_color?: string | null;
   screen_text_color?: string | null;
+  screen_auto_contrast?: boolean | null;
   quiz_timeline?: PresentationTimelineStep[];
   attendance_confirmed?: boolean;
   zuipbeker?: unknown;
@@ -97,7 +98,7 @@ export default function PresentationStage({
   preload,
   pdfOverlay,
 }: Props) {
-  const theme = resolveScreenTheme(event.screen_bg_color, event.screen_text_color);
+  const theme = resolveScreenTheme(event.screen_bg_color, event.screen_text_color, event.screen_auto_contrast !== false);
   const stageStyle = {
     '--stage-bg': theme.bg,
     '--stage-text': theme.text,

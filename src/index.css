@@ -858,6 +858,11 @@ html,body,#root{background:var(--paper);color:var(--ink)}
 .screen-color-input{display:flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;border:var(--border);background:#fff}
 .screen-color-input input[type="color"]{width:34px;height:30px;padding:0;border:0;background:transparent;cursor:pointer;flex:none}
 .screen-color-input code{font-size:12px;font-weight:800;letter-spacing:.03em;color:var(--ink)}
+.screen-contrast-toggle{display:flex;align-items:flex-start;gap:9px;cursor:pointer}
+.screen-contrast-toggle input{width:16px;height:16px;margin:2px 0 0;flex:none;accent-color:var(--accent);cursor:pointer}
+.screen-contrast-toggle span{display:block;min-width:0}
+.screen-contrast-toggle strong{display:block;font-size:12px;line-height:1.35}
+.screen-contrast-toggle small{display:block;margin-top:2px;font-size:12px;line-height:1.5;color:var(--mute)}
 .screen-color-preview{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:12px 14px;border:1.5px solid rgba(0,0,0,.12);overflow:hidden}
 .screen-color-preview>small{font-size:10px;font-weight:900;letter-spacing:.2em;text-transform:uppercase;opacity:.85}
 .screen-color-preview>strong{font-size:23px;line-height:1.05;font-weight:900;letter-spacing:-.02em;text-transform:uppercase}

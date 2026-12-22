@@ -1,6 +1,6 @@
 /** Per-quiz colours for the beamer screens (never for PDF slides). */
 
-export const DEFAULT_SCREEN_BG = '#ef2d24';
+export const DEFAULT_SCREEN_BG = '#db0000';
 export const DEFAULT_SCREEN_TEXT = '#ffffff';
 /** WCAG AA for large text; beamer text is almost always large and bold. */
 export const MIN_SCREEN_CONTRAST = 3;
@@ -57,11 +57,11 @@ export interface ScreenTheme {
   effectiveContrast: number;
 }
 
-export function resolveScreenTheme(bgInput?: string | null, textInput?: string | null): ScreenTheme {
+export function resolveScreenTheme(bgInput?: string | null, textInput?: string | null, autoContrast = true): ScreenTheme {
   const bg = normalizeScreenColor(bgInput, DEFAULT_SCREEN_BG);
   const requestedText = normalizeScreenColor(textInput, DEFAULT_SCREEN_TEXT);
   const contrast = contrastRatio(bg, requestedText);
-  const textAdjusted = contrast < MIN_SCREEN_CONTRAST;
+  const textAdjusted = autoContrast && contrast < MIN_SCREEN_CONTRAST;
   const text = textAdjusted ? readableTextColor(bg) : requestedText;
   const accent = contrastRatio(bg, '#ffffff') >= MIN_SCREEN_CONTRAST ? bg : '#1b1b1b';
   const accentText = contrastRatio(accent, '#ffffff') >= MIN_SCREEN_CONTRAST ? '#ffffff' : '#1b1b1b';

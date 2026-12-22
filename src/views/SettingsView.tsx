@@ -2,22 +2,26 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { CircleHelp, ClipboardList, Cloud, Download, Palette, RadioTower, RefreshCw, RotateCcw, Save, Settings, Trash2 } from 'lucide-react';
 import type { Bundle, QuizEvent } from '../types';
-import { DEFAULT_SCREEN_BG, DEFAULT_SCREEN_TEXT, normalizeScreenColor, resolveScreenTheme } from '../lib/screenColors';
+import { DEFAULT_SCREEN_BG, DEFAULT_SCREEN_TEXT, MIN_SCREEN_CONTRAST, normalizeScreenColor, resolveScreenTheme } from '../lib/screenColors';
 
 export function SettingsView(props: { bundle: Bundle; onUpdate: (patch: Partial<QuizEvent>) => void; onExport: () => void; onResetDemo: () => void; onSwitchQuiz: () => void; onDuplicate: () => void; onDeleteQuiz: () => void; canDeleteQuiz: boolean; copying: boolean; isDemo: boolean }) {
   const [name, setName] = useState(props.bundle.event?.name ?? 'KLJ Quiz');
   const savedBg = normalizeScreenColor(props.bundle.event?.screen_bg_color, DEFAULT_SCREEN_BG);
   const savedText = normalizeScreenColor(props.bundle.event?.screen_text_color, DEFAULT_SCREEN_TEXT);
+  const savedAutoContrast = props.bundle.event?.screen_auto_contrast !== false;
   const [screenBg, setScreenBg] = useState(savedBg);
   const [screenText, setScreenText] = useState(savedText);
+  const [autoContrast, setAutoContrast] = useState(savedAutoContrast);
   useEffect(() => {
     setName(props.bundle.event?.name ?? 'KLJ Quiz');
   }, [props.bundle.event?.name]);
   useEffect(() => {
     setScreenBg(savedBg);
     setScreenText(savedText);
-  }, [savedBg, savedText]);
-  const theme = resolveScreenTheme(screenBg, screenText);
+    setAutoContrast(savedAutoContrast);
+  }, [savedBg, savedText, savedAutoContrast]);
+  const theme = resolveScreenTheme(screenBg, screenText, autoContrast);
+  const lowContrast = theme.contrast < MIN_SCREEN_CONTRAST;
   const resetColors = () => {
     setScreenBg(DEFAULT_SCREEN_BG);
     setScreenText(DEFAULT_SCREEN_TEXT);
@@ -28,6 +32,7 @@ export function SettingsView(props: { bundle: Bundle; onUpdate: (patch: Partial<
       name: name.trim() || 'KLJ Quiz',
       screen_bg_color: screenBg === DEFAULT_SCREEN_BG ? null : screenBg,
       screen_text_color: screenText === DEFAULT_SCREEN_TEXT ? null : screenText,
+      screen_auto_contrast: autoContrast,
     });
   };
   return <div className="settings-layout settings-layout-simple">
@@ -65,10 +70,22 @@ export function SettingsView(props: { bundle: Bundle; onUpdate: (patch: Partial<
               <em style={{ color: theme.accent }}>24 pt</em>
             </div>
           </div>
+          <label className="screen-contrast-toggle">
+            <input type="checkbox" checked={autoContrast} onChange={(e) => setAutoContrast(e.target.checked)} />
+            <span>
+              <strong>Automatisch contrast aanpassen</strong>
+              <small>Bij te weinig contrast maakt de beamer de tekst automatisch zwart of wit. Zet dit uit om altijd exact de gekozen tekstkleur te gebruiken.</small>
+            </span>
+          </label>
           <p className="field-hint">
-            Contrast: {theme.effectiveContrast.toFixed(1)}:1 — {theme.textAdjusted ? 'te weinig contrast; op de beamer wordt de tekst automatisch zwart of wit gemaakt.' : theme.effectiveContrast >= 4.5 ? 'goed leesbaar.' : 'voldoende voor de grote tekst op de beamer.'}
+            Contrast: {theme.effectiveContrast.toFixed(1)}:1 — {theme.textAdjusted
+              ? 'te weinig contrast; op de beamer wordt de tekst automatisch zwart of wit gemaakt.'
+              : lowContrast && !autoContrast
+                ? 'te weinig contrast; automatische aanpassing staat uit, dus de beamer toont exact deze kleuren.'
+                : theme.effectiveContrast >= 4.5 ? 'goed leesbaar.' : 'voldoende voor de grote tekst op de beamer.'}
           </p>
           {theme.textAdjusted && <div className="warning-box screen-color-warning"><CircleHelp size={18} /><div><strong>Tekstkleur aangepast voor leesbaarheid</strong><p>De gekozen tekstkleur is te weinig contrastrijk op deze achtergrond. De beamer gebruikt daarom automatisch {theme.text === '#ffffff' ? 'witte' : 'zwarte'} tekst.</p></div></div>}
+          {lowContrast && !autoContrast && <div className="warning-box screen-color-warning"><CircleHelp size={18} /><div><strong>Weinig contrast</strong><p>De gekozen tekstkleur is moeilijk leesbaar op deze achtergrond. Automatische aanpassing staat uit, dus de beamer gebruikt exact jouw kleuren.</p></div></div>}
           <div className="screen-color-actions">
             <button className="btn btn-secondary btn-small" type="button" onClick={resetColors}><RotateCcw size={14} /> Standaardkleuren</button>
             <small className="field-hint">Klik op “Instellingen opslaan” om de kleuren toe te passen.</small>

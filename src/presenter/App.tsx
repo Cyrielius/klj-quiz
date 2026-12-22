@@ -27,6 +27,7 @@ interface QuizEvent {
   screen_override?: string | null;
   screen_bg_color?: string | null;
   screen_text_color?: string | null;
+  screen_auto_contrast?: boolean | null;
   presenter_code: string;
   quiz_date: string | null;
   attendance_confirmed?: boolean;
