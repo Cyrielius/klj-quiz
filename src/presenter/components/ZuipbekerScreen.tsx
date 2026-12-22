@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react';
 import { Wine } from 'lucide-react';
-import { Confetti, CountUp, Fireworks } from './CeremonyScreen';
+import { Confetti, CountUp, Fireworks, PrizeGift } from './CeremonyScreen';
 import { zuipbekerRevealSequence } from '../../lib/zuipbeker';
 
 interface Row { table: number; name: string; total: number; largestOrder: number; orders: number; drinks?: number }
@@ -61,6 +61,7 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
             : <div className="cer2-body cer2-solo">
                 <div className="cer2-stage">
                   {fresh !== null && <div key={`zb-stage-${k}`} ref={cardRef} className="cer2-card anim-pop is-winner">
+                    {winnerPrize?.trim() && <PrizeGift />}
                     <small>De winnaar!</small>
                     <div className="cer2-bigplace">1</div>
                     <h2>{top[0].name}</h2>
@@ -76,7 +77,8 @@ export default function ZuipbekerScreen({ title, rows, format, reveal, winnerPri
                 const visible = shown.has(place);
                 const isNew = fresh === place && place !== 2; // second place appears without animation
                 return <div key={`zb-podium-slot-${place}`} className={`cer2-podium-slot place-${place}`}>
-                  <div key={`zb-podium-card-${place}`} className={`cer2-card cer2-podium-card ${visible ? 'is-visible' : 'is-hidden'} ${isNew ? 'is-new' : ''} ${place === 1 && visible ? 'is-winner' : ''} anim-pop`}>
+                  <div key={`zb-podium-card-${place}`} className={`cer2-card cer2-podium-card ${visible ? 'is-visible' : 'is-hidden'} ${place === 1 && winnerPrize?.trim() ? 'has-prize' : ''} ${isNew ? 'is-new' : ''} ${place === 1 && visible ? 'is-winner' : ''} anim-pop`}>
+                    {place === 1 && winnerPrize?.trim() && <PrizeGift />}
                     {visible ? <>
                       <small>{place === 1 ? 'De winnaar!' : `Plaats ${place}`}</small>
                       <div className="cer2-bigplace">{place}</div>

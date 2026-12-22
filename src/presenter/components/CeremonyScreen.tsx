@@ -6,7 +6,7 @@ import type { CeremonyConfig, Prize, PrizeAnimation } from '../lib/ceremony';
 interface Row { id: string; name: string; points: number }
 
 /** Monochrome gift marker for a prize-winning place. Only shows THAT the place wins, never which prize. */
-function PrizeGift() {
+export function PrizeGift() {
   return <span className="cer2-gift" role="img" aria-label="Prijswinnaar" title="Prijswinnaar"><Gift aria-hidden="true" /></span>;
 }
 
