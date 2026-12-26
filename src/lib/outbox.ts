@@ -3,18 +3,26 @@ import type { QuizEvent } from '../types';
 
 /** Writes made while the Wi-Fi was down; replayed as soon as the browser is online again. */
 export type OutboxEntry =
-  | { id: string; kind: 'score'; eventId: string; roundId: string; teamId: string; points: number | null; createdAt: number }
-  | { id: string; kind: 'attendance'; eventId: string; teamId: string; present: boolean; tableNumber: number | null; createdAt: number }
-  | { id: string; kind: 'event'; eventId: string; patch: Partial<QuizEvent>; createdAt: number };
+  | { id: string; kind: 'score'; eventId: string; roundId: string; teamId: string; points: number | null; createdAt: number; lastError?: string }
+  | { id: string; kind: 'attendance'; eventId: string; teamId: string; present: boolean; tableNumber: number | null; createdAt: number; lastError?: string }
+  | { id: string; kind: 'attendance-confirmed'; eventId: string; confirmed: boolean; createdAt: number; lastError?: string }
+  | { id: string; kind: 'event'; eventId: string; patch: Partial<QuizEvent>; createdAt: number; lastError?: string };
 
 export type OutboxInput =
   | { kind: 'score'; eventId: string; roundId: string; teamId: string; points: number | null }
   | { kind: 'attendance'; eventId: string; teamId: string; present: boolean; tableNumber: number | null }
+  | { kind: 'attendance-confirmed'; eventId: string; confirmed: boolean }
   | { kind: 'event'; eventId: string; patch: Partial<QuizEvent> };
+
+export interface FlushOutboxResult {
+  pending: number;
+  errors: string[];
+}
 
 const KEY = 'klj-quiz-outbox-v1';
 
 const newId = () => `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
+let flushPromise: Promise<FlushOutboxResult> | null = null;
 
 export function isNetworkError(error: unknown): boolean {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
@@ -42,10 +50,11 @@ function save(entries: OutboxEntry[]) {
 
 export function enqueue(entry: OutboxInput): void {
   const entries = loadOutbox();
-  // Collapse repeated offline edits for the same score/attendance row.
+  // Collapse repeated offline edits for the same database row/field.
   const filtered = entries.filter((old) => {
     if (entry.kind === 'score' && old.kind === 'score') return !(old.teamId === entry.teamId && old.roundId === entry.roundId && old.eventId === entry.eventId);
     if (entry.kind === 'attendance' && old.kind === 'attendance') return !(old.teamId === entry.teamId && old.eventId === entry.eventId);
+    if (entry.kind === 'attendance-confirmed' && old.kind === 'attendance-confirmed') return old.eventId !== entry.eventId;
     return true;
   });
   filtered.push({ ...entry, id: newId(), createdAt: Date.now() } as OutboxEntry);
@@ -56,19 +65,45 @@ export function outboxCount(): number {
   return loadOutbox().length;
 }
 
+export function outboxErrorCount(): number {
+  return loadOutbox().filter((entry) => Boolean(entry.lastError)).length;
+}
+
 export function clearOutbox(): void {
   save([]);
 }
 
-/** Replay queued writes in order. Returns how many are still waiting. */
-export async function flushOutbox(client: SupabaseClient): Promise<number> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) return loadOutbox().length;
+function sameTarget(a: OutboxEntry, b: OutboxEntry): boolean {
+  if (a.kind !== b.kind || a.eventId !== b.eventId) return false;
+  if (a.kind === 'score' && b.kind === 'score') return a.teamId === b.teamId && a.roundId === b.roundId;
+  if (a.kind === 'attendance' && b.kind === 'attendance') return a.teamId === b.teamId;
+  if (a.kind === 'attendance-confirmed' && b.kind === 'attendance-confirmed') return true;
+  return false;
+}
+
+function failureMessage(error: unknown): string {
+  if (error instanceof Error) return error.message;
+  if (typeof error === 'string') return error;
+  return (error as { message?: string } | null)?.message ?? 'Onbekende fout';
+}
+
+/** Replay queued writes in order. Permanent errors remain visible in the queue. */
+export function flushOutbox(client: SupabaseClient): Promise<FlushOutboxResult> {
+  if (flushPromise) return flushPromise;
+  flushPromise = flushOutboxInner(client).finally(() => { flushPromise = null; });
+  return flushPromise;
+}
+
+async function flushOutboxInner(client: SupabaseClient): Promise<FlushOutboxResult> {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return { pending: loadOutbox().length, errors: [] };
   const entries = loadOutbox();
-  if (!entries.length) return 0;
+  if (!entries.length) return { pending: 0, errors: [] };
+  const entryIds = new Set(entries.map((entry) => entry.id));
   const remaining: OutboxEntry[] = [];
-  let blocked = false;
+  const errors: string[] = [];
+  let blockedByNetwork = false;
   for (const entry of entries) {
-    if (blocked) { remaining.push(entry); continue; }
+    if (blockedByNetwork) { remaining.push(entry); continue; }
     try {
       let failure: unknown = null;
       if (entry.kind === 'score') {
@@ -86,18 +121,44 @@ export async function flushOutbox(client: SupabaseClient): Promise<number> {
           p_table_number: entry.tableNumber,
         });
         failure = error;
-      } else {
-        const { error } = await client.from('quiz_events').update({ ...entry.patch, updated_at: new Date().toISOString() }).eq('id', entry.eventId);
+      } else if (entry.kind === 'attendance-confirmed') {
+        const { error } = await client.rpc('set_quiz_attendance_confirmed', {
+          p_event_id: entry.eventId,
+          p_confirmed: entry.confirmed,
+        });
         failure = error;
+      } else {
+        const { data, error } = await client
+          .from('quiz_events')
+          .update({ ...entry.patch, updated_at: new Date().toISOString() })
+          .eq('id', entry.eventId)
+          .select('id')
+          .maybeSingle();
+        failure = error;
+        if (!failure && !data) failure = new Error('Quizwijziging niet opgeslagen: geen toegang of quiz niet gevonden.');
       }
       if (failure) {
-        // Network: keep it for the next attempt. Validation: drop it so the queue never jams.
-        if (isNetworkError(failure)) { remaining.push(entry); blocked = true; }
+        const message = failureMessage(failure);
+        errors.push(message);
+        remaining.push({ ...entry, lastError: message });
+        // Preserve order when the server cannot be reached. A permanent/server error
+        // is retained too, but does not prevent independent rows from syncing.
+        if (isNetworkError(failure)) blockedByNetwork = true;
       }
     } catch (error) {
-      if (isNetworkError(error)) { remaining.push(entry); blocked = true; }
+      const message = failureMessage(error);
+      errors.push(message);
+      remaining.push({ ...entry, lastError: message });
+      if (isNetworkError(error)) blockedByNetwork = true;
     }
   }
-  save(remaining);
-  return remaining.length;
+
+  // An enqueue can happen while network requests are in flight. Merge those newer
+  // entries instead of overwriting them with the snapshot this flush started with.
+  const latest = loadOutbox();
+  const newer = latest.filter((entry) => !entryIds.has(entry.id));
+  const kept = remaining.filter((entry) => !newer.some((next) => sameTarget(entry, next)));
+  const merged = [...kept, ...newer].sort((a, b) => a.createdAt - b.createdAt);
+  save(merged);
+  return { pending: merged.length, errors };
 }

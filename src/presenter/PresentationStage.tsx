@@ -76,7 +76,7 @@ interface Props {
   sponsorTick?: number;
   sponsorPageOverride?: number;
   waitingTitle?: string;
-  preload?: { done: number; total: number };
+  preload?: { done: number; total: number; failed: number };
   pdfOverlay?: ReactNode;
 }
 
@@ -249,8 +249,14 @@ export default function PresentationStage({
           <span className="progress-dot active" /><span className="progress-line" />
           <span className="progress-dot" /><span className="progress-line" /><span className="progress-dot" />
         </div>
-        {preload && preload.total > 0 && preload.done < preload.total && <div className="waiting-preload">
+        {preload && preload.total > 0 && preload.done < preload.total && <div className="waiting-preload" role="status">
           <LoaderCircle size={14} className="spin" /> Presentatie voorbereiden… {preload.done}/{preload.total}
+        </div>}
+        {preload && preload.total > 0 && preload.done === preload.total && preload.failed === 0 && <div className="waiting-preload" role="status">
+          ✓ Alle {preload.total} PDF-bestanden staan offline klaar
+        </div>}
+        {preload && preload.failed > 0 && <div className="waiting-preload is-error" role="alert">
+          ⚠ {preload.failed} PDF-bestand(en) zijn niet offline opgeslagen. Controleer de verbinding vóór de quiz.
         </div>}
       </div>
     </section>;

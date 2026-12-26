@@ -30,7 +30,7 @@ import { NightScoresView } from './views/NightScoresView';
 import { NightAttendanceView } from './views/NightAttendanceView';
 import { ZuipbekerView } from './views/ZuipbekerView';
 import { encodeZuipbeker, parseZuipbeker, zuipbekerRankBy, zuipbekerRanking } from './lib/zuipbeker';
-import { enqueue as enqueueOffline, flushOutbox, isNetworkError, outboxCount } from './lib/outbox';
+import { enqueue as enqueueOffline, flushOutbox, isNetworkError, outboxCount, outboxErrorCount } from './lib/outbox';
 import type { ZuipbekerRow } from './lib/zuipbeker';
 import type { ZuipbekerData } from './types';
 import { SetupView } from './views/SetupView';
@@ -104,6 +104,8 @@ export default function App() {
   const roleRef = useRef<MemberRole | null>(role);
   roleRef.current = role;
   const [outboxPending, setOutboxPending] = useState(0);
+  const [outboxFailures, setOutboxFailures] = useState(0);
+  const lastOutboxErrorRef = useRef('');
   const [eventName, setEventName] = useState('KLJ Quiz');
   const [tab, setTab] = useState<Tab>('dashboard');
   const [teamMode, setTeamMode] = useState<'roster' | 'attendance'>('roster');
@@ -159,6 +161,11 @@ export default function App() {
   const noticeFn = useCallback((text: string, kind: 'success' | 'error' | 'info' = 'success') => {
     setNotice({ text, kind });
     window.setTimeout(() => setNotice((current) => current?.text === text ? null : current), 4500);
+  }, []);
+
+  const refreshOutboxStatus = useCallback(() => {
+    setOutboxPending(outboxCount());
+    setOutboxFailures(outboxErrorCount());
   }, []);
 
   const presenterHref = useCallback((code: string) => {
@@ -286,13 +293,19 @@ export default function App() {
   // Send writes that were made while offline, then refresh with the server truth.
   const flushQueued = useCallback(async () => {
     if (!supabase || !authSession) return;
-    const left = await flushOutbox(supabase);
-    setOutboxPending(left);
-    if (left === 0) void reloadUserData(undefined, true);
-  }, [authSession, reloadUserData]);
+    const result = await flushOutbox(supabase);
+    setOutboxPending(result.pending);
+    setOutboxFailures(outboxErrorCount());
+    const currentError = result.errors[0] ?? '';
+    if (currentError && currentError !== lastOutboxErrorRef.current) {
+      noticeFn(`Een offline wijziging wacht op controle: ${currentError}`, 'error');
+    }
+    lastOutboxErrorRef.current = currentError;
+    if (result.pending === 0) void reloadUserData(undefined, true);
+  }, [authSession, noticeFn, reloadUserData]);
 
   useEffect(() => {
-    setOutboxPending(outboxCount());
+    refreshOutboxStatus();
     void flushQueued();
     const handleOnline = () => { void flushQueued(); };
     const handleVisible = () => { if (document.visibilityState === 'visible') void flushQueued(); };
@@ -304,7 +317,7 @@ export default function App() {
       document.removeEventListener('visibilitychange', handleVisible);
       window.clearInterval(timer);
     };
-  }, [flushQueued]);
+  }, [flushQueued, refreshOutboxStatus]);
 
   useEffect(() => {
     if (!supabase || !authSession || !bundle.event?.id) {
@@ -586,7 +599,7 @@ export default function App() {
           const rest = old.scores.filter((score) => !(score.team_id === team.id && score.round_id === round.id));
           return { ...old, scores: localRow ? [...rest, localRow] : rest };
         });
-        setOutboxPending(outboxCount());
+        refreshOutboxStatus();
         return null;
       }
       return errorText(e, 'Opslaan mislukt.');
@@ -625,7 +638,7 @@ export default function App() {
           ...old,
           teams: old.teams.map((row) => row.id === team.id ? { ...row, is_present: present, table_number: tableNumber } : row),
         }));
-        setOutboxPending(outboxCount());
+        refreshOutboxStatus();
         return null;
       }
       return errorText(e, 'Aanwezigheid opslaan mislukt.');
@@ -671,7 +684,16 @@ export default function App() {
       }
       setLocalBundle((old) => ({ ...old, event: old.event ? { ...old.event, attendance_confirmed: true } : null }));
       noticeFn(`Aanwezigheid bevestigd: ${presentCount} teams doen mee.`);
-    } catch (e) { noticeFn(`Aanwezigheid bevestigen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
+    } catch (e) {
+      if (supabase && authSession && isNetworkError(e)) {
+        enqueueOffline({ kind: 'attendance-confirmed', eventId: bundle.event.id, confirmed: true });
+        setLocalBundle((old) => ({ ...old, event: old.event ? { ...old.event, attendance_confirmed: true } : null }));
+        refreshOutboxStatus();
+        noticeFn('Aanwezigheid lokaal bevestigd. De wijziging wordt verstuurd zodra de verbinding terug is.', 'info');
+        return;
+      }
+      noticeFn(`Aanwezigheid bevestigen mislukt: ${errorText(e, 'onbekende fout')}`, 'error');
+    }
   }
 
   async function addRound(e: FormEvent) {
@@ -834,6 +856,30 @@ export default function App() {
       setScoreDrafts((old) => { if (old[k] !== raw) return old; const copy = { ...old }; delete copy[k]; return copy; });
       noticeFn(points === null ? `Score gewist voor ${team.name}.` : `Punten opgeslagen voor ${team.name}.`);
     } catch (e) {
+      if (supabase && authSession && isNetworkError(e)) {
+        enqueueOffline({ kind: 'score', eventId: bundle.event!.id, roundId: round.id, teamId: team.id, points });
+        const localRow: Score | null = points === null ? null : {
+          event_id: bundle.event!.id,
+          team_id: team.id,
+          round_id: round.id,
+          points,
+          updated_at: new Date().toISOString(),
+          id: existing?.id ?? `local-score-${Date.now()}`,
+        };
+        setLocalBundle((old) => {
+          const rest = old.scores.filter((score) => !(score.team_id === team.id && score.round_id === round.id));
+          return { ...old, scores: localRow ? [...rest, localRow] : rest };
+        });
+        setScoreDrafts((old) => {
+          if (old[k] !== raw) return old;
+          const copy = { ...old };
+          delete copy[k];
+          return copy;
+        });
+        refreshOutboxStatus();
+        noticeFn(`Punten voor ${team.name} lokaal bewaard. Ze worden verstuurd zodra de verbinding terug is.`, 'info');
+        return;
+      }
       noticeFn(`Punten opslaan mislukt: ${errorText(e, 'onbekende fout')}`, 'error');
     } finally {
       scoreSaveInProgressRef.current.delete(k);
@@ -869,13 +915,14 @@ export default function App() {
     const sentRaw = new Map(teamRows.map((team) => [keyScore(team.id, round.id), scoreDrafts[keyScore(team.id, round.id)]] as const));
     scoreSaveInProgressRef.current.add('__batch__');
     setSavingScores(true);
+    let savedRows: Score[] = [];
     try {
       const now = new Date().toISOString();
       const toSave = teamRows
         .map((team) => ({ team, raw: scoreDrafts[keyScore(team.id, round.id)] }))
         .filter((row) => row.raw.trim() !== '')
         .map(({ team, raw }) => ({ event_id: bundle.event!.id, team_id: team.id, round_id: round.id, points: parsePointsInput(raw), updated_at: now }));
-      let savedRows: Score[] = toSave.map((row) => {
+      savedRows = toSave.map((row) => {
         const existing = scoreFor(bundle.scores, row.team_id, row.round_id);
         return { ...row, id: existing?.id ?? `local-score-${row.team_id}-${row.round_id}` };
       });
@@ -911,6 +958,37 @@ export default function App() {
       });
       noticeFn(`Punten voor ${teamRows.length} ${teamRows.length === 1 ? 'team' : 'teams'} opgeslagen.`);
     } catch (e) {
+      if (supabase && authSession && isNetworkError(e)) {
+        const changedTeamIds = new Set(teamRows.map((team) => team.id));
+        for (const team of teamRows) {
+          const raw = sentRaw.get(keyScore(team.id, round.id)) ?? '';
+          enqueueOffline({
+            kind: 'score',
+            eventId: bundle.event.id,
+            roundId: round.id,
+            teamId: team.id,
+            points: raw.trim() === '' ? null : parsePointsInput(raw),
+          });
+        }
+        setLocalBundle((old) => ({
+          ...old,
+          scores: [
+            ...old.scores.filter((score) => !(score.round_id === round.id && changedTeamIds.has(score.team_id))),
+            ...savedRows,
+          ],
+        }));
+        setScoreDrafts((old) => {
+          const copy = { ...old };
+          for (const team of teamRows) {
+            const draftKey = keyScore(team.id, round.id);
+            if (copy[draftKey] === sentRaw.get(draftKey)) delete copy[draftKey];
+          }
+          return copy;
+        });
+        refreshOutboxStatus();
+        noticeFn(`Punten voor ${teamRows.length} ${teamRows.length === 1 ? 'team' : 'teams'} lokaal bewaard. Ze worden verstuurd zodra de verbinding terug is.`, 'info');
+        return;
+      }
       noticeFn(`Punten opslaan mislukt: ${errorText(e, 'onbekende fout')}`, 'error');
     } finally {
       scoreSaveInProgressRef.current.delete('__batch__');
@@ -934,7 +1012,7 @@ export default function App() {
       if (supabase && authSession && isNetworkError(e)) {
         enqueueOffline({ kind: 'event', eventId: bundle.event.id, patch });
         setLocalBundle((old) => ({ ...old, event: old.event ? { ...old.event, ...patch } : null }));
-        setOutboxPending(outboxCount());
+        refreshOutboxStatus();
         return true;
       }
       noticeFn(`Opslaan mislukt: ${errorText(e, 'onbekende fout')}`, 'error');
@@ -1448,7 +1526,16 @@ export default function App() {
       }
       setLocalBundle((old) => ({ ...old, event: old.event ? { ...old.event, attendance_confirmed: false } : null }));
       noticeFn('Aanwezigheid weer open gezet. Tot je opnieuw bevestigt, tellen alle teams mee.', 'success');
-    } catch (e) { noticeFn(`Heropenen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
+    } catch (e) {
+      if (supabase && authSession && isNetworkError(e)) {
+        enqueueOffline({ kind: 'attendance-confirmed', eventId: bundle.event.id, confirmed: false });
+        setLocalBundle((old) => ({ ...old, event: old.event ? { ...old.event, attendance_confirmed: false } : null }));
+        refreshOutboxStatus();
+        noticeFn('Aanwezigheid lokaal heropend. De wijziging wordt verstuurd zodra de verbinding terug is.', 'info');
+        return;
+      }
+      noticeFn(`Heropenen mislukt: ${errorText(e, 'onbekende fout')}`, 'error');
+    }
   }
   /** Host writes the zuipbeker snapshot; ceremony/beamer can then work offline. */
   async function saveZuipbeker(data: ZuipbekerData): Promise<boolean> {
@@ -1896,7 +1983,7 @@ export default function App() {
           <div className={`connection-box ${isSupabaseConfigured ? 'connected' : 'demo'}`} title={isSupabaseConfigured ? (realtimeConnected ? 'Realtime verbonden' : 'Auto-herstel actief') : 'Lokale demo'}>
             <span className="connection-led" />
             <span className="connection-label">{isSupabaseConfigured ? (realtimeConnected ? 'Online' : 'Offline') : 'Demo'}</span>
-            {outboxPending > 0 && <span className="connection-pending" title={`${outboxPending} wacht op verbinding`}>{outboxPending}</span>}
+            {outboxPending > 0 && <span className={`connection-pending ${outboxFailures ? 'has-errors' : ''}`} title={`${outboxPending} wacht op verbinding${outboxFailures ? ` · ${outboxFailures} met fout` : ''}`}>{outboxPending}</span>}
           </div>
         </div>
       </aside>

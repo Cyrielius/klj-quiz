@@ -108,6 +108,7 @@
 .presentation-stage .progress-dot.active, .presentation-stage .waiting-screen .progress-dot.active{background:var(--stage-text)!important;box-shadow:none!important}
 .presentation-stage .progress-line, .presentation-stage .waiting-screen .progress-line{background:rgba(var(--stage-text-rgb),.4)!important}
 .presentation-stage .waiting-preload{color:var(--stage-text)}
+.presentation-stage .waiting-preload.is-error{color:#fff!important;background:rgba(115,24,20,.78);padding:.8cqh 1.2cqh;letter-spacing:.04em}
 .presentation-stage .waiting-screen .waiting-bottom{color:rgba(var(--stage-text-rgb),.78)!important}
 .presentation-stage .audience-message-screen h1::after{background:var(--stage-text)}
 .presentation-stage .ceremony{background:var(--stage-bg)!important;color:var(--stage-text)!important}

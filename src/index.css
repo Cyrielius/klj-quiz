@@ -602,6 +602,7 @@ kbd{border:1px solid var(--ink);padding:0 5px;font-size:12px;background:var(--su
 .event-mini-card{margin-bottom:18px}
 .connection-box{justify-content:center;padding:9px;gap:6px}.connection-label{font-size:12px;font-weight:900;letter-spacing:.08em;color:var(--sidebar-mute)}.connection-box.connected .connection-label{color:#cfe0d3}
 .connection-pending{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 4px;background:var(--orange);color:var(--ink);font-size:12px;font-weight:900}
+.connection-pending.has-errors{background:#b42318;color:#fff}
 .live-pill{padding:8px;gap:0}
 .demo-banner{padding:7px 24px;gap:8px}
 

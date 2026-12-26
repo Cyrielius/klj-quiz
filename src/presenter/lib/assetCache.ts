@@ -44,6 +44,7 @@ export async function getAssetBlob(key: string): Promise<Blob | undefined> {
 }
 
 export async function putAssetBlob(key: string, blob: Blob): Promise<void> {
+  if (!blob.size) return;
   try {
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
@@ -51,6 +52,7 @@ export async function putAssetBlob(key: string, blob: Blob): Promise<void> {
       tx.objectStore(STORE).put(blob, key);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error ?? new Error('Blob opslaan mislukt.'));
+      tx.onabort = () => reject(tx.error ?? new Error('Blob opslaan afgebroken.'));
     });
   } catch {
     /* Offline cache is best-effort; the online path still works. */
@@ -63,8 +65,12 @@ export async function preloadAsset(key: string, url: string): Promise<boolean> {
   try {
     const response = await fetch(url, { cache: 'force-cache' });
     if (!response.ok) return false;
-    await putAssetBlob(key, await response.blob());
-    return true;
+    const blob = await response.blob();
+    if (!blob.size) return false;
+    await putAssetBlob(key, blob);
+    // putAssetBlob deliberately handles quota/permission failures; verify the
+    // actual persistent copy before reporting that this file is offline-ready.
+    return Boolean(await getAssetBlob(key));
   } catch {
     return false;
   }

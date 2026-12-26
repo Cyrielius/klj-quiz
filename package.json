@@ -8,7 +8,7 @@
     "build": "vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit -p tsconfig.app.json",
-    "test:logic": "tsx scripts/test-timeline.ts && tsx scripts/test-import.ts"
+    "test:logic": "tsx scripts/test-timeline.ts && tsx scripts/test-import.ts && tsx scripts/test-outbox.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",

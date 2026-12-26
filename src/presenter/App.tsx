@@ -63,6 +63,8 @@ export default function App() {
   const refreshQueuedRef = useRef<string | null>(null);
   const refreshRef = useRef<(id: string) => void>(() => undefined);
   const disconnectRef = useRef<() => Promise<void>>(async () => undefined);
+  const loadedBundleRef = useRef(false);
+  const bootstrapRetryRef = useRef<number | undefined>(undefined);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
 
   const loadBundle = useCallback(async (id: string): Promise<PresenterBundle> => {
@@ -112,6 +114,8 @@ export default function App() {
     localStorage.setItem(ACTIVE_PRESENTER_EVENT_KEY, id);
     setEventId(id);
     setBundle(loaded);
+    loadedBundleRef.current = true;
+    setConnected(true);
     setError('');
     setLastUpdated(new Date());
     return id;
@@ -130,12 +134,28 @@ export default function App() {
       // Ignore a late response from a quiz that was already logged out of.
       if (localStorage.getItem(ACTIVE_PRESENTER_EVENT_KEY) !== id) return;
       setBundle(fresh);
+      loadedBundleRef.current = true;
+      setConnected(true);
       setLastUpdated(new Date());
       setError('');
-    } catch (e) {
-      // A late error from a disconnected quiz must not overwrite the join screen.
+      window.clearTimeout(bootstrapRetryRef.current);
+      bootstrapRetryRef.current = undefined;
+    } catch {
+      // Keep the last good frame on the projector. A transient server outage must
+      // not put a technical fetch error over the audience screen.
       if (localStorage.getItem(ACTIVE_PRESENTER_EVENT_KEY) === id) {
-        setError(e instanceof Error ? e.message : 'Quizgegevens konden niet worden geladen. Automatisch opnieuw proberen…');
+        setConnected(false);
+        if (!loadedBundleRef.current) {
+          setError('De quiz kan momenteel niet worden geladen. Controleer de internetverbinding; er wordt automatisch opnieuw geprobeerd.');
+          if (bootstrapRetryRef.current === undefined) {
+            bootstrapRetryRef.current = window.setTimeout(() => {
+              bootstrapRetryRef.current = undefined;
+              if (localStorage.getItem(ACTIVE_PRESENTER_EVENT_KEY) === id) refreshRef.current(id);
+            }, 5000);
+          }
+        } else {
+          setError('');
+        }
       }
     } finally {
       if (localStorage.getItem(ACTIVE_PRESENTER_EVENT_KEY) === id) setLoading(false);
@@ -148,6 +168,7 @@ export default function App() {
     }
   }, [loadBundle]);
   useEffect(() => { refreshRef.current = (id) => { void refresh(id); }; }, [refresh]);
+  useEffect(() => () => window.clearTimeout(bootstrapRetryRef.current), []);
 
   useEffect(() => {
     let mounted = true;
@@ -322,19 +343,21 @@ export default function App() {
   const tiebreakCorrect = useMemo(() => tiebreakAnswer(orderedRounds.find((round) => isTiebreakRound(round))), [orderedRounds]);
 
   // Preload every presentation PDF once. The Blob cache keeps the beamer alive if Wi-Fi drops.
-  const [preload, setPreload] = useState({ done: 0, total: 0 });
+  const [preload, setPreload] = useState({ done: 0, total: 0, failed: 0 });
   const pdfSignature = (bundle?.assets ?? []).filter((a) => isPdf(a.original_name) && a.signed_url).map((a) => pdfCacheKey(a)).join(',');
   useEffect(() => {
-    if (!bundle || !pdfSignature) { setPreload({ done: 0, total: 0 }); return; }
+    if (!bundle || !pdfSignature) { setPreload({ done: 0, total: 0, failed: 0 }); return; }
     const files = bundle.assets.filter((a) => isPdf(a.original_name) && a.signed_url);
     let cancelled = false;
-    setPreload({ done: 0, total: files.length });
+    setPreload({ done: 0, total: files.length, failed: 0 });
     void (async () => {
       let done = 0;
+      let failed = 0;
       for (const file of files) {
-        await preloadAsset(pdfCacheKey(file), file.signed_url as string);
+        const cached = await preloadAsset(pdfCacheKey(file), file.signed_url as string);
         done += 1;
-        if (!cancelled) setPreload({ done, total: files.length });
+        if (!cached) failed += 1;
+        if (!cancelled) setPreload({ done, total: files.length, failed });
       }
     })();
     return () => { cancelled = true; };
@@ -396,6 +419,9 @@ export default function App() {
 
   async function disconnect() {
     setDisconnecting(true);
+    window.clearTimeout(bootstrapRetryRef.current);
+    bootstrapRetryRef.current = undefined;
+    loadedBundleRef.current = false;
     localStorage.removeItem(ACTIVE_PRESENTER_EVENT_KEY);
     setBundle(null);
     setEventId('');

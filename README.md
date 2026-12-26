@@ -11,17 +11,21 @@ De rol bepaalt automatisch welk scherm je krijgt. Er is maar **één codeveld**:
 
 ## Eerste keer opzetten
 
-1. **Supabase-migratie uitvoeren** (verplicht):
-   `supabase/migration-v17.sql` in de SQL-editor van het quizproject.
-   Dit voegt rolcodes, rollen, tafelnummers, `mode`, `zuipbeker` en de nieuwe RPC's toe.
-   Kreeg je vroeger bij het aanzetten van de zuipbeker
-   `permission denied for table quiz_events`? Voer dan ook
-   `supabase/migration-v17-grants-fix.sql` één keer uit: dat geeft de host
-   opnieuw schrijfrecht op de kolommen `mode`, `zuipbeker` en `screen_override`.
-   Geeft inloggen met een bedienings-, punten- of aanwezigheidscode een fout,
-   of werkt er na een reeks testen plots geen enkele code meer? Voer dan
-   `supabase/migration-v17-login-fix.sql` uit: dat herstelt de rolcodelogin en
-   wist de tijdelijke pogingenlimiet.
+1. **Supabase-migraties uitvoeren**:
+   - Eerst de bestaande basis-setup (bijvoorbeeld `supabase/setup.sql`) als dat project nog niet is ingericht.
+   - Daarna `supabase/migration-v17.sql`.
+    - Daarna `supabase/migration-v17-codes-fix.sql`. Dit zorgt er ook voor dat quizzen die
+      later worden aangemaakt meteen alle rolcodes krijgen. Het bestand is veilig opnieuw
+      uit te voeren; maak altijd eerst een databaseback-up.
+    - Daarna `supabase/migration-v17-login-fix.sql`, zodat herhaald aanmelden tijdens
+      voorbereiden/tests de rolcodes niet tijdelijk blokkeert.
+    - Voor een bestaande database waarop de schermkleurvelden nog ontbreken:
+      `supabase/migration-v18.sql`.
+    V17 voegt rolcodes, rollen, tafelnummers, `mode`, `zuipbeker` en de nieuwe RPC's toe.
+    Kreeg je na deze migraties toch bij het aanzetten van de zuipbeker
+    `permission denied for table quiz_events`? Voer dan ook
+    `supabase/migration-v17-grants-fix.sql` één keer uit: dat geeft de host
+    opnieuw schrijfrecht op de kolommen `mode`, `zuipbeker` en `screen_override`.
 2. **Omgevingsvariabelen** instellen (lokaal in `../.env.local`, dus één map boven de projectmap; op de host in de deploy-instellingen):
    ```
    VITE_SUPABASE_URL=...
@@ -49,12 +53,16 @@ De codes staan op het dashboard van de host en kunnen daar gekopieerd worden.
 
 1. Host: zet teams klaar en bevestig de aanwezigheid.
 2. Bij een zuipbeker: elk aanwezig team krijgt **één vaste tafel** (uniek binnen de quiz).
-3. Beamer: `presenter.html` openen, presentatiecode invullen, volledig scherm.
-   De PDF's worden vooraf opgeslagen, dus een WiFi-storing stopt het scherm niet.
+3. Beamer: `presenter.html` openen, presentatiecode invullen, wachten op de melding
+   **Alle PDF-bestanden staan offline klaar** en daarna volledig scherm. Als er een
+   PDF-cachewaarschuwing staat, herstel de verbinding en controleer de bestanden vóór je start.
 4. Host start de quiz; daarna doet de bediening alles met **Volgende**.
 5. Prijsuitreiking: per klik één plaats. Met **Opnieuw / Alles tonen / Overslaan** kan je vrij inhaken.
    De schiftingsvraag staat standaard vóór de prijzen; dat is per draaiboek aan te passen (vóór, na of niet tonen).
-6. Punten en aanwezigheid werken tijdens een WiFi-storing: de invoer wordt lokaal bewaard en zodra de verbinding terug is automatisch verstuurd. De footer toont hoeveel er nog wacht.
+6. Bij verbindingsverlies blijft een al geladen beamerbeeld staan. De quizbediening
+   op een andere computer kan de beamer pas weer bereiken zodra beide computers
+   internet hebben. Zorg daarom voor een hotspot/router als reserve en een lokale
+   PDF/PowerPoint als laatste redmiddel.
 
 ## Zuipbeker
 
@@ -70,9 +78,15 @@ De quiz schrijft **nooit** iets naar het bestelsysteem; alleen lezen.
 
 ## Offline
 
-- Beamer: PDF's worden bij het verbinden in IndexedDB opgeslagen.
-- Host/punten/aanwezigheid: schrijfacties gaan via een outbox en worden herhaald zodra de browser weer online is.
-- Alleen het live tonen van de prijsuitreiking en nieuwe besteltotalen hebben op dat moment verbinding nodig.
+- Beamer: PDF's worden bij het verbinden in IndexedDB opgeslagen. Controleer vóór de quiz
+  dat de beamer meldt dat alle PDF's offline klaarstaan. Houd de beamerpagina open;
+  na herladen of opnieuw openen moet de quizdata opnieuw van Supabase worden opgehaald.
+- De host kan ingevoerde scores, teamaanwezigheid, aanwezigheid bevestigen en
+  schermwissels tijdelijk lokaal bewaren. De footer toont wachtende wijzigingen;
+  wijzigingen met een fout blijven in de wachtrij staan en worden zichtbaar gemeld.
+- Team-/rondebeheer, bestandsuploads, nieuwe quizdata en synchronisatie van de
+  afzonderlijke beamer vereisen internet. Een hotspot moet dus zowel host als beamer
+  verbinden; een hotspot op alleen de host herstelt de externe beamerbediening niet.
 
 ## Quiz omzetten met AI (JSON)
 
