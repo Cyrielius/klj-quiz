@@ -73,6 +73,14 @@ export function clearOutbox(): void {
   save([]);
 }
 
+/** Remove queued entries that match the predicate (returns how many were removed). */
+export function discardOutbox(predicate: (entry: OutboxEntry) => boolean): number {
+  const entries = loadOutbox();
+  const kept = entries.filter((entry) => !predicate(entry));
+  save(kept);
+  return entries.length - kept.length;
+}
+
 function sameTarget(a: OutboxEntry, b: OutboxEntry): boolean {
   if (a.kind !== b.kind || a.eventId !== b.eventId) return false;
   if (a.kind === 'score' && b.kind === 'score') return a.teamId === b.teamId && a.roundId === b.roundId;

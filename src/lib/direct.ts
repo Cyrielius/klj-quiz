@@ -44,7 +44,21 @@ export function parseDirectOverlay(message: string | undefined | null): DirectOv
   };
 }
 
-/** The text the audience sees on a pause/message screen, without direct-overlay metadata. */
+/**
+ * A quick screen (black, pause, hand-in, standings, sponsors) shown from the control
+ * panel without moving the draaiboek cursor. The marker lives in presentation_message so
+ * the host and the beamer can tell a quick screen apart from a normal draaiboek step
+ * (a timeline "Zwart scherm" or "Pauze" step is NOT a quick screen).
+ */
+const QUICK_PREFIX = '__klj-quick-v1__:';
+export const encodeQuickMessage = (payload = ''): string => `${QUICK_PREFIX}${payload}`;
+export const isQuickMessage = (message: string | null | undefined): boolean => Boolean(message && message.startsWith(QUICK_PREFIX));
+export const stripQuickMessage = (message: string | null | undefined): string => {
+  const raw = message ?? '';
+  return raw.startsWith(QUICK_PREFIX) ? raw.slice(QUICK_PREFIX.length) : raw;
+};
+
+/** The text the audience sees on a pause/message screen, without direct-overlay or quick metadata. */
 export function presentationMessageText(message: string | undefined | null, fallback: string): string {
   const raw = message ?? '';
   const direct = parseDirectOverlay(raw);
@@ -53,5 +67,6 @@ export function presentationMessageText(message: string | undefined | null, fall
   // Fail closed for malformed/partial payloads too: displaying the raw value
   // would expose strings such as __klj-direct-v1__:89:pause:... on the projector.
   if (raw.includes(DIRECT_PREFIX)) return fallback;
-  return raw || fallback;
+  const clean = stripQuickMessage(raw);
+  return clean || fallback;
 }

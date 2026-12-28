@@ -19,9 +19,9 @@ export const clampPage = (value: unknown, fallback = 1): number => {
   return Number.isFinite(n) && n >= 1 ? Math.min(n, 100000) : fallback;
 };
 
-/** Does this step show a PDF page? (pdf steps always; music steps only when they have a PDF.) */
+/** Does this step show a PDF page? (pdf and sponsors steps.) */
 export const stepShowsPdf = (step: Pick<TimelineStep, 'kind' | 'assetId'>): boolean =>
-  step.kind === 'pdf' || step.kind === 'sponsors' || (step.kind === 'music' && Boolean(step.assetId));
+  (step.kind === 'pdf' || step.kind === 'sponsors') && Boolean(step.assetId);
 
 /** First and last page this step shows. */
 export function stepPageRange(step: TimelineStep, pageCount: PageCountLookup): { start: number; end: number } | null {
@@ -102,7 +102,7 @@ export function cursorAfterRemoval(current: number, removed: number, remainingLe
 }
 
 export const STEP_LABEL: Record<TimelineKind, string> = {
-  pdf: 'PDF', submission: 'Indienmoment', black: 'Zwart scherm', pause: 'Pauze', standings: 'Tussenstand', music: 'Muziek',
+  pdf: 'PDF', submission: 'Indienmoment', black: 'Zwart scherm', pause: 'Pauze', standings: 'Tussenstand',
   ceremony: 'Prijsuitreiking rondes', tiebreakCeremony: 'Prijsuitreiking schiftingsvraag', sponsors: 'Sponsorscherm',
 };
 
@@ -146,7 +146,6 @@ export interface Segment {
   submission?: boolean;
   standings?: boolean;
   standingsMode?: StandingsMode;
-  audioAssetId?: string;
   /** break/black/submission only: text on the beamer, and what the quizmaster has to say. */
   message?: string;
   note?: string;
@@ -199,12 +198,7 @@ export function buildTimelineFromSegments(segments: Segment[], options: LayoutOp
     const start = clampPage(seg.startPage);
     const end = Math.max(start, clampPage(seg.endPage, start));
     const base = { segment: pdfKind, pdfKind, ...(seg.roundId ? { roundId: seg.roundId } : {}) };
-    if (seg.type === 'question' && seg.audioAssetId) {
-      steps.push({ id: newStepId(), kind: 'music', title: `${seg.title} · muziek`, ...base, assetId: seg.assetId, page: start, endPage: start, audioAssetId: seg.audioAssetId, autoPlayMusic: true });
-      if (end > start) steps.push({ id: newStepId(), kind: 'pdf', title: seg.title, ...base, assetId: seg.assetId, page: start + 1, endPage: end });
-    } else {
-      steps.push({ id: newStepId(), kind: 'pdf', title: seg.title, ...base, assetId: seg.assetId, page: start, endPage: end });
-    }
+    steps.push({ id: newStepId(), kind: 'pdf', title: seg.title, ...base, assetId: seg.assetId, page: start, endPage: end });
     if (seg.type === 'question' && seg.roundId && submitAfter.get(seg.roundId) === seg) steps.push({ id: newStepId(), kind: 'submission', title: `${seg.title} · indienen`, roundId: seg.roundId, message: options.submissionText || 'NU INDIENEN AUB' });
     if (seg.type === 'question' && seg.standings) steps.push({ id: newStepId(), kind: 'standings', title: `Tussenstand na ${seg.title}`, roundId: seg.roundId, standingsMode: seg.standingsMode ?? 'order' });
   }
@@ -268,19 +262,10 @@ export function segmentsFromTimeline(timeline: TimelineStep[], roundNames: Map<s
       segments.push({ id: newStepId(), type: 'tiebreakCeremony', title: s.title, assetId: '', startPage: 0, endPage: 0, prizes: s.ceremonyPrizes ?? [], ...(s.notes?.step ? { note: s.notes.step } : {}) });
       continue;
     }
-    if ((s.kind === 'pdf' || (s.kind === 'music' && s.assetId)) && s.assetId) {
+    if (s.kind === 'pdf' && s.assetId) {
       const start = clampPage(s.page); const end = Math.max(start, clampPage(s.endPage, start));
-      const pdfKind: PdfKind = s.pdfKind ?? (s.kind === 'music' ? 'question' : 'slide');
+      const pdfKind: PdfKind = s.pdfKind ?? 'slide';
       const segType: SegmentType = pdfKind === 'pause' ? 'pdfPause' : pdfKind === 'submission' ? 'pdfSubmission' : pdfKind;
-      // A music step that plays the first page of a question row is folded back into that row.
-      if (s.kind === 'music') {
-        segments.push({ id: newStepId(), type: segType, title: s.title.replace(/ · muziek$/, '') || (pdfKind === 'question' ? 'Vraag' : pdfKind === 'answer' ? 'Antwoord' : pdfKind === 'pause' ? 'Pauze' : pdfKind === 'submission' ? 'Indienmoment' : 'Dia’s'), assetId: s.assetId, startPage: start, endPage: end, roundId: s.roundId, audioAssetId: s.audioAssetId, submission: false, standings: false });
-        continue;
-      }
-      if (last && last.audioAssetId && last.assetId === s.assetId && last.endPage === last.startPage && start === last.startPage + 1 && last.roundId === s.roundId) {
-        last.endPage = end;
-        continue;
-      }
       const roundName = s.roundId ? roundNames.get(s.roundId) : undefined;
       const fallbackTitle = pdfKind === 'question' ? roundName ?? 'Vraag' : pdfKind === 'answer' ? (roundName ? `Antwoorden ${roundName}` : 'Antwoord') : pdfKind === 'pause' ? 'Pauze' : pdfKind === 'submission' ? (roundName ? `Indienen ${roundName}` : 'Indienmoment') : 'Dia’s';
       segments.push({ id: newStepId(), type: segType, title: s.title || fallbackTitle, assetId: s.assetId, startPage: start, endPage: end, roundId: s.roundId, submission: false, standings: false });
@@ -297,8 +282,8 @@ export function remapTimeline(timeline: TimelineStep[], assetMap: Map<string, st
   return timeline.map((s) => {
     const { receivedTeamIds: _r, completed: _c, ...rest } = s;
     void _r; void _c;
-    const out: TimelineStep = { ...rest, assetId: s.assetId ? assetMap.get(s.assetId) : undefined, audioAssetId: s.audioAssetId ? assetMap.get(s.audioAssetId) : undefined, roundId: s.roundId ? roundMap.get(s.roundId) : undefined };
-    if (!out.assetId) delete out.assetId; if (!out.audioAssetId) delete out.audioAssetId; if (!out.roundId) delete out.roundId;
+    const out: TimelineStep = { ...rest, assetId: s.assetId ? assetMap.get(s.assetId) : undefined, roundId: s.roundId ? roundMap.get(s.roundId) : undefined };
+    if (!out.assetId) delete out.assetId; if (!out.roundId) delete out.roundId;
     return out;
   });
 }
@@ -338,15 +323,6 @@ export function checkTimeline(
         const err = assetOk(step.assetId, true);
         if (err) problems.push({ stepIndex, text: `Sponsorscherm: ${err}` });
         checkPdfRange(step, stepIndex, 'Sponsorscherm');
-      }
-    }
-    if (step.kind === 'music') {
-      if (!step.audioAssetId) problems.push({ stepIndex, text: `“${step.title}”: geen muziekbestand gekozen.` });
-      else { const err = assetOk(step.audioAssetId, false); if (err) problems.push({ stepIndex, text: `“${step.title}”: ${err}` }); }
-      if (step.assetId) {
-        const err = assetOk(step.assetId, true);
-        if (err) problems.push({ stepIndex, text: `“${step.title}”: ${err}` });
-        checkPdfRange(step, stepIndex, `“${step.title}”`);
       }
     }
   });

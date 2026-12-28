@@ -2,7 +2,7 @@ import { PRIZE_ANIMATIONS, TIEBREAK_PLACE } from './ceremony';
 import type { Prize } from './ceremony';
 import type { PdfKind, TimelineKind, TimelineStep } from '../types';
 
-export const TIMELINE_KINDS = new Set<TimelineKind>(['pdf', 'submission', 'black', 'pause', 'standings', 'music', 'ceremony', 'tiebreakCeremony', 'sponsors']);
+export const TIMELINE_KINDS = new Set<TimelineKind>(['pdf', 'submission', 'black', 'pause', 'standings', 'ceremony', 'tiebreakCeremony', 'sponsors']);
 const STANDINGS_MODES = new Set(['full', 'order', 'top3', 'hidden']);
 const PRIZE_ANIMATION_IDS = new Set<string>(PRIZE_ANIMATIONS.map((animation) => animation.id));
 const PDF_KINDS = new Set<PdfKind>(['question', 'answer', 'slide', 'pause', 'submission']);
@@ -49,14 +49,12 @@ export function normalizeTimeline(value: unknown): TimelineStep[] {
     };
 
     if (typeof candidate.assetId === 'string' && candidate.assetId) step.assetId = candidate.assetId;
-    if (candidate.kind === 'pdf' || candidate.kind === 'music' || candidate.kind === 'sponsors') {
+    if (candidate.kind === 'pdf' || candidate.kind === 'sponsors') {
       step.page = page;
       if (endPage !== undefined) step.endPage = endPage;
     }
     if (typeof candidate.message === 'string') step.message = candidate.message;
-    if (typeof candidate.audioAssetId === 'string' && candidate.audioAssetId) step.audioAssetId = candidate.audioAssetId;
     if (typeof candidate.roundId === 'string' && candidate.roundId) step.roundId = candidate.roundId;
-    if (typeof candidate.autoPlayMusic === 'boolean') step.autoPlayMusic = candidate.autoPlayMusic;
     if (typeof candidate.completed === 'boolean') step.completed = candidate.completed;
     if (Array.isArray(candidate.receivedTeamIds)) {
       step.receivedTeamIds = [...new Set(candidate.receivedTeamIds.filter((teamId): teamId is string => typeof teamId === 'string'))];

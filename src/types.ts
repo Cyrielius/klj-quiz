@@ -4,7 +4,7 @@ import type { StandingsMode } from './lib/sponsors';
 export type Tab = 'dashboard' | 'teams' | 'rounds' | 'files' | 'plan' | 'sponsors' | 'prizes' | 'tiebreak' | 'live' | 'scores' | 'zuipbeker' | 'settings';
 export type EventStatus = 'setup' | 'live' | 'finished';
 export type PresentationMode = 'slides' | 'black' | 'standings' | 'waiting' | 'message';
-export type TimelineKind = 'pdf' | 'submission' | 'black' | 'pause' | 'standings' | 'music' | 'ceremony' | 'tiebreakCeremony' | 'sponsors';
+export type TimelineKind = 'pdf' | 'submission' | 'black' | 'pause' | 'standings' | 'ceremony' | 'tiebreakCeremony' | 'sponsors';
 /** The kinds of PDF rows: a question, an answer, a break slide, a hand-in slide, or a normal slide. */
 export type PdfKind = 'question' | 'answer' | 'slide' | 'pause' | 'submission';
 
@@ -18,8 +18,6 @@ export interface TimelineStep {
   /** PDF steps: vraag, antwoord of gewone dia. */
   pdfKind?: PdfKind;
   message?: string;
-  audioAssetId?: string;
-  autoPlayMusic?: boolean;
   roundId?: string;
   completed?: boolean;
   receivedTeamIds?: string[];

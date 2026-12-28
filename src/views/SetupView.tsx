@@ -3,7 +3,7 @@ import { AlertTriangle, Check, ClipboardList, ExternalLink, ListChecks, MonitorP
 import type { Bundle, Tab } from '../types';
 import type { PlanProblem } from '../lib/timeline';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { isAudioAsset, isPdfAsset } from '../lib/helpers';
+import { isPdfAsset } from '../lib/helpers';
 import { GUIDE } from '../lib/guide';
 import { isTiebreakRound } from '../lib/tiebreak';
 import { QRCode } from '../components/QRCode';
@@ -41,7 +41,6 @@ export function SetupView(props: {
   const [sqlCopied, setSqlCopied] = useState(false);
   const quizRounds = bundle.rounds.filter((r) => !isTiebreakRound(r));
   const pdfCount = bundle.assets.filter(isPdfAsset).length;
-  const audioCount = bundle.assets.filter(isAudioAsset).length;
   const timeline = bundle.event?.quiz_timeline ?? [];
   const hasSponsors = timeline.some((x) => x.kind === 'sponsors' && x.assetId);
   const hasCeremony = timeline.some((x) => x.kind === 'ceremony');
@@ -49,7 +48,7 @@ export function SetupView(props: {
   const status: { done: boolean; text: string }[] = [
     { done: bundle.teams.length > 0, text: bundle.teams.length ? `${bundle.teams.length} teams` : 'Geen teams' },
     { done: quizRounds.length > 0, text: quizRounds.length ? `${quizRounds.length} rondes` : 'Geen rondes' },
-    { done: pdfCount > 0, text: pdfCount || audioCount ? `${pdfCount} PDF · ${audioCount} audio` : 'Geen bestanden' },
+    { done: pdfCount > 0, text: pdfCount ? `${pdfCount} PDF${pdfCount === 1 ? '' : '’s'}` : 'Geen bestanden' },
     { done: planSteps > 0 && props.problems.length === 0, text: planSteps ? `${planSteps} stappen` : 'Geen draaiboek' },
     { done: hasSponsors, text: hasSponsors ? 'Ingesteld' : 'Optioneel' },
     { done: hasCeremony, text: hasCeremony ? 'Ingesteld' : 'Optioneel' },

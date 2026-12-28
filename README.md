@@ -14,18 +14,20 @@ De rol bepaalt automatisch welk scherm je krijgt. Er is maar **één codeveld**:
 1. **Supabase-migraties uitvoeren**:
    - Eerst de bestaande basis-setup (bijvoorbeeld `supabase/setup.sql`) als dat project nog niet is ingericht.
    - Daarna `supabase/migration-v17.sql`.
-    - Daarna `supabase/migration-v17-codes-fix.sql`. Dit zorgt er ook voor dat quizzen die
-      later worden aangemaakt meteen alle rolcodes krijgen. Het bestand is veilig opnieuw
-      uit te voeren; maak altijd eerst een databaseback-up.
-    - Daarna `supabase/migration-v17-login-fix.sql`, zodat herhaald aanmelden tijdens
-      voorbereiden/tests de rolcodes niet tijdelijk blokkeert.
-    - Voor een bestaande database waarop de schermkleurvelden nog ontbreken:
-      `supabase/migration-v18.sql`.
-    V17 voegt rolcodes, rollen, tafelnummers, `mode`, `zuipbeker` en de nieuwe RPC's toe.
-    Kreeg je na deze migraties toch bij het aanzetten van de zuipbeker
-    `permission denied for table quiz_events`? Voer dan ook
-    `supabase/migration-v17-grants-fix.sql` één keer uit: dat geeft de host
-    opnieuw schrijfrecht op de kolommen `mode`, `zuipbeker` en `screen_override`.
+   - Daarna `supabase/migration-v17-codes-fix.sql`. Dit zorgt er ook voor dat quizzen die
+     later worden aangemaakt meteen alle rolcodes krijgen. Het bestand is veilig opnieuw
+     uit te voeren; maak altijd eerst een databaseback-up.
+   - Daarna `supabase/migration-v17-login-fix.sql`, zodat herhaald aanmelden tijdens
+     voorbereiden/tests de rolcodes niet tijdelijk blokkeert.
+   - Voor een bestaande database waarop de schermkleurvelden nog ontbreken:
+     `supabase/migration-v18.sql`.
+   - Daarna `supabase/migration-security-hardening.sql` en
+     `supabase/migration-round-order-transaction.sql` (zie de bestanden zelf).
+   V17 voegt rolcodes, rollen, tafelnummers, `mode`, `zuipbeker` en de nieuwe RPC's toe.
+   Kreeg je na deze migraties toch bij het aanzetten van de zuipbeker
+   `permission denied for table quiz_events`? Voer dan ook
+   `supabase/migration-v17-grants-fix.sql` één keer uit: dat geeft de host
+   opnieuw schrijfrecht op de kolommen `mode`, `zuipbeker` en `screen_override`.
 2. **Omgevingsvariabelen** instellen (lokaal in `../.env.local`, dus één map boven de projectmap; op de host in de deploy-instellingen):
    ```
    VITE_SUPABASE_URL=...
@@ -49,6 +51,21 @@ De rol bepaalt automatisch welk scherm je krijgt. Er is maar **één codeveld**:
 
 De codes staan op het dashboard van de host en kunnen daar gekopieerd worden.
 
+## Draaiboek: soorten stappen
+
+Een quiz is een draaiboek van stappen. De bediening gaat met **Volgende** / **Vorige** door de stappen (en door de pagina's van een PDF).
+
+- **PDF-stappen** (`Vraag`, `Antwoord`, `Dia`, `Pauze`, `Indienmoment`): pagina's uit een geüploade PDF.
+- **Pauze / Indienmoment (scherm)**: een tekstscherm op de beamer zonder PDF-dia.
+- **Tussenstand**: de rangschikking op de beamer (zonder punten, top 3, verborgen of volledig).
+- **Prijsuitreiking rondes**: per klik één plaats, met eigen prijzen en animaties.
+- **Prijsuitreiking schiftingsvraag**: één scherm met wie het dichtst gokte en het juiste antwoord.
+- **Prijsuitreiking zuipbeker**: titel → derde → (winnaar, tweede) of (tweede, winnaar).
+- **Sponsorscherm**: pagina's uit een sponsor-PDF die automatisch wisselen.
+- **Zwart scherm**: effen zwart op de beamer.
+
+Er is geen muziek- of audiofunctie meer: enkel PDF's en de bovenstaande schermen worden gebruikt.
+
 ## Quizavond in het kort
 
 1. Host: zet teams klaar en bevestig de aanwezigheid.
@@ -58,11 +75,19 @@ De codes staan op het dashboard van de host en kunnen daar gekopieerd worden.
    PDF-cachewaarschuwing staat, herstel de verbinding en controleer de bestanden vóór je start.
 4. Host start de quiz; daarna doet de bediening alles met **Volgende**.
 5. Prijsuitreiking: per klik één plaats. Met **Opnieuw / Alles tonen / Overslaan** kan je vrij inhaken.
-   De schiftingsvraag staat standaard vóór de prijzen; dat is per draaiboek aan te passen (vóór, na of niet tonen).
-6. Bij verbindingsverlies blijft een al geladen beamerbeeld staan. De quizbediening
-   op een andere computer kan de beamer pas weer bereiken zodra beide computers
-   internet hebben. Zorg daarom voor een hotspot/router als reserve en een lokale
-   PDF/PowerPoint als laatste redmiddel.
+   De schiftingsvraag en de zuipbeker zijn eigen stappen: sleep ze in het draaiboek waar je ze wil.
+6. **Snelbediening** (zwart scherm, pauze, indienmoment, tussenstand, sponsors): de knop van het scherm dat
+   tijdelijk op de beamer staat, licht geel op. Nogmaals op die knop (of op **B** voor zwart scherm) gaan =
+   terug naar de quiz op dezelfde stap. Een gewone stap uit het draaiboek (bv. een pause- of zwart-schermstap)
+   licht de snelknoppen niet op.
+
+## Schiftingsvraag
+
+- Voeg de schiftingsvraag toe bij **Rondes** (met het juiste antwoord). Ze telt als aparte ronde en geeft nooit punten.
+- De gok van elk team vul je in bij **Punten** (of via de rol *punten*), in de ronde “Schiftingsvraag”.
+- De voortgang **Scores ingevuld** telt de schiftingsvraag mee: pas wanneer alle teams een gok hebben, staat die op 100%.
+- Bij een gelijke stand in de quiz wint het team wiens gok het dichtst bij het juiste antwoord ligt.
+- De prijs en animatie van de schiftingsvraag stel je in bij **Prijzen → Schiftingsvraag**.
 
 ## Zuipbeker
 
@@ -71,8 +96,10 @@ De codes staan op het dashboard van de host en kunnen daar gekopieerd worden.
 3. Vink aan welke producten meetellen. Standaard staan alle dranken aan; eten telt nooit mee.
 4. **Verversen** haalt de nieuwste bestellingen op en bewaart een snapshot in de quizdatabase.
    Daardoor blijft de stand op de beamer werken zonder verbinding.
-5. Winnaar = hoogste besteed bedrag. Gelijke stand? De **grootste enkele bestelling** wint.
-   Geannuleerde bestellingen tellen nooit mee.
+5. Kies waarop gerangschikt wordt:
+   - **Meeste geld**: hoogste besteed bedrag. Gelijke stand? De **grootste enkele bestelling** wint.
+   - **Aantal consumpties**: meeste gedronken items. Gelijke stand? Op teamnaam.
+6. Geannuleerde bestellingen tellen nooit mee. Enkel aanwezige teams (na bevestiging van de aanwezigheid) komen op de beamer.
 
 De quiz schrijft **nooit** iets naar het bestelsysteem; alleen lezen.
 

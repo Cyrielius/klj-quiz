@@ -2,12 +2,12 @@ import { Eraser, Pencil, Presentation, RotateCcw, Undo2, AlertTriangle, CheckCir
 import type { Bundle, PresentationMode, TimelineStep } from '../types';
 import type { Frame, PlanProblem } from '../lib/timeline';
 import { STEP_LABEL, isPauseStep, isSubmissionStep, noteFor, noteKey, stepLabel, stepPageRange } from '../lib/timeline';
-import { parseDirectOverlay } from '../lib/direct';
+import { isQuickMessage, parseDirectOverlay } from '../lib/direct';
 import { encodeZuipbeker, formatConsumptions, formatEuro, parseZuipbeker, zuipbekerHasRevealedPlace, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
 import { useEffect, useState } from 'react';
 import { ceremonyConfigOf, ceremonyEvents, ceremonyRevealCountForPreview, shouldShowPrivateTopTwoPreview, encodeCeremony, encodeTiebreakAnnouncement, encodeTiebreakCard, hasRevealedPlace, parseCeremony, placeWord, prizeFor } from '../lib/ceremony';
 import { isTiebreakRound, tiebreakAnswer, tiebreakWinner } from '../lib/tiebreak';
-import { fmtPoints, isPdfAsset, standings as computeStandings } from '../lib/helpers';
+import { fmtPoints, isPdfAsset, participatingTeams, standings as computeStandings } from '../lib/helpers';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { encodeSponsors, encodeStandings, parseSponsors, preStartSponsorConfig } from '../lib/sponsors';
 import type { StandingsMode } from '../lib/sponsors';
@@ -88,12 +88,18 @@ export function LiveView(p: LiveProps) {
   const directLabel = directOverlay ? (directStep?.title ?? (directOverlay.kind === 'pause' ? 'Pauzescherm' : 'Indienmoment')) : '';
   const showingPause = !finished && started && !p.overlayActive && Boolean(step && isPauseStep(step));
   const showingSubmission = !finished && started && !p.overlayActive && Boolean(step && isSubmissionStep(step));
-  const directPauseOn = !finished && directOverlay?.kind === 'pause';
-  const directSubmissionOn = !finished && directOverlay?.kind === 'submission';
   const genericPauseOn = !finished && started && p.overlayActive && p.mode === 'waiting' && !directOverlay;
   const genericSubmissionOn = !finished && started && p.overlayActive && p.mode === 'message' && !directOverlay;
-  const pauseActive = showingPause || directPauseOn || genericPauseOn;
-  const submissionActive = showingSubmission || directSubmissionOn || genericSubmissionOn;
+  // A quick screen is active only when the host pressed a quick button (or B / .): the
+  // temporary screen carries the quick marker (or is a direct pause/hand-in overlay).
+  // A normal draaiboek step that happens to be black/pause/standings never lights a quick button.
+  const quickOverlay = directOverlay !== null || isQuickMessage(event.presentation_message);
+  const quickBlack = quickOverlay && p.mode === 'black';
+  const quickStandings = quickOverlay && p.mode === 'standings' && !p.sponsorsOnScreen && !directOverlay;
+  const quickSponsors = quickOverlay && p.sponsorsOnScreen;
+  const quickPause = quickOverlay && (directOverlay?.kind === 'pause' || (p.mode === 'waiting' && !directOverlay));
+  const quickSubmission = quickOverlay && (directOverlay?.kind === 'submission' || (p.mode === 'message' && !directOverlay));
+  const quickBtn = (active: boolean) => `btn btn-small quick-btn ${active ? 'btn-quick-active' : 'btn-secondary'}`;
   const onScreenLabel = p.sponsorsOnScreen ? 'sponsors' : p.mode === 'black' && p.overlayActive ? 'zwart scherm' : directOverlay ? directLabel : (showingPause || showingSubmission) && step ? step.title : MODE_TEXT[p.mode];
 
   // What does the big button do?
@@ -154,12 +160,12 @@ export function LiveView(p: LiveProps) {
     {/* Snelbediening staat in een eigen balk in de normale flow: ze schuift nooit over de dia's. */}
     <div className="live-quickbar">
       <span className="live-quickbar-label">Snel:</span>
-      <button className={`btn btn-small ${p.mode === 'black' && p.overlayActive ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy} onClick={() => p.onOverlay('black')}><LockKeyhole size={14} /> Zwart scherm</button>
-      <button className={`btn btn-small ${pauseActive ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy || finished} onClick={() => setSlidePicker('pause')} title={finished ? 'De quiz is afgerond' : 'Kies een pauze: een website-scherm of een pauze-dia uit je PDF (wordt direct getoond, het draaiboek blijft staan)'}><Pause size={14} /> Pauze <ChevronDown size={13} /></button>
-      <button className={`btn btn-small ${submissionActive ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy || finished} onClick={() => setSlidePicker('submission')} title={finished ? 'De quiz is afgerond' : 'Kies een indienmoment: een website-scherm of een indienmoment-dia uit je PDF (wordt direct getoond, het draaiboek blijft staan)'}><FileText size={14} /> Indienmoment <ChevronDown size={13} /></button>
-      <button className={`btn btn-small ${p.mode === 'standings' && p.overlayActive ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy} onClick={() => p.onOverlay('standings')}><Trophy size={14} /> Tussenstand</button>
-      {p.hasSponsors && <button className={`btn btn-small ${p.sponsorsOnScreen ? 'btn-primary' : 'btn-secondary'}`} disabled={p.busy} onClick={() => p.onOverlay('sponsors')}><Presentation size={14} /> Sponsors</button>}
-      <span className="live-quickbar-state">Nu op de beamer: <b>{onScreenLabel}</b></span>
+      <button className={quickBtn(quickBlack)} aria-pressed={quickBlack} disabled={p.busy} onClick={() => (quickBlack ? p.onBackToQuiz() : p.onOverlay('black'))} title={quickBlack ? 'Terug naar de quiz' : 'Toon een zwart scherm op de beamer (sneltoets B)'}><LockKeyhole size={14} /> Zwart scherm</button>
+      <button className={quickBtn(quickPause)} aria-pressed={quickPause} disabled={p.busy || finished} onClick={() => (quickPause ? p.onBackToQuiz() : setSlidePicker('pause'))} title={finished ? 'De quiz is afgerond' : quickPause ? 'Terug naar de quiz' : 'Kies een pauze: een website-scherm of een pauze-dia uit je PDF (wordt direct getoond, het draaiboek blijft staan)'}><Pause size={14} /> Pauze <ChevronDown size={13} /></button>
+      <button className={quickBtn(quickSubmission)} aria-pressed={quickSubmission} disabled={p.busy || finished} onClick={() => (quickSubmission ? p.onBackToQuiz() : setSlidePicker('submission'))} title={finished ? 'De quiz is afgerond' : quickSubmission ? 'Terug naar de quiz' : 'Kies een indienmoment: een website-scherm of een indienmoment-dia uit je PDF (wordt direct getoond, het draaiboek blijft staan)'}><FileText size={14} /> Indienmoment <ChevronDown size={13} /></button>
+      <button className={quickBtn(quickStandings)} aria-pressed={quickStandings} disabled={p.busy} onClick={() => (quickStandings ? p.onBackToQuiz() : p.onOverlay('standings'))} title={quickStandings ? 'Terug naar de quiz' : 'Toon de tussenstand op de beamer'}><Trophy size={14} /> Tussenstand</button>
+      {p.hasSponsors && <button className={quickBtn(quickSponsors)} aria-pressed={quickSponsors} disabled={p.busy} onClick={() => (quickSponsors ? p.onBackToQuiz() : p.onOverlay('sponsors'))} title={quickSponsors ? 'Terug naar de quiz' : 'Toon het sponsorscherm op de beamer'}><Presentation size={14} /> Sponsors</button>}
+      <span className="live-quickbar-state">Nu op de beamer: <b>{onScreenLabel}</b>{quickOverlay && <em className="live-quickbar-back"> · nogmaals op de knop = terug naar de quiz</em>}</span>
     </div>
 
     <div className="live-grid">
@@ -382,7 +388,7 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
   // Use the exact ordered rows already sent to the projector. Recomputing here
   // can produce different finalists (for example when attendance filtering differs).
   const zuipbekerRows = currentStep?.kind === 'standings' && currentStep.zuipbeker
-    ? (parsedZuipbeker?.rows ?? zuipbekerRanking(bundle.teams, event.zuipbeker))
+    ? (parsedZuipbeker?.rows ?? zuipbekerRanking(participatingTeams(bundle), event.zuipbeker))
     : [];
   const zuipbekerReveal = currentStep?.kind === 'standings' && currentStep.zuipbeker && event.status !== 'finished'
     ? (overlayActive ? currentFrameReveal : parsedZuipbeker?.reveal ?? currentFrameReveal)
@@ -428,7 +434,7 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
       presentation_mode = 'standings';
       if (step.zuipbeker) {
         const data = event.zuipbeker;
-        const zuipRows = zuipbekerRanking(bundle.teams.filter((team) => event.attendance_confirmed !== true || team.is_present === true), data);
+        const zuipRows = zuipbekerRanking(participatingTeams(bundle), data);
         presentation_message = encodeZuipbeker({
           title: data?.orderSessionName ? 'Zuipbeker · ' + data.orderSessionName : 'Zuipbeker',
           rows: zuipRows,
@@ -457,12 +463,12 @@ function NextPreview({ bundle, timeline, frame, currentFrame, overlayActive, sta
         end: step.endPage ?? step.page ?? 1,
       });
       nextPage = step.page ?? 1;
-    } else if (step.kind === 'pdf' || step.kind === 'music') {
+    } else if (step.kind === 'pdf') {
       presentation_mode = 'slides';
       nextPage = frame.page ?? 1;
     }
 
-    const assetId = step.assetId ?? (step.kind === 'music' ? event.current_asset_id : undefined);
+    const assetId = step.assetId;
     nextAsset = assetId ? bundle.assets.find((a) => a.id === assetId && /\.(pdf|pptx?)$/i.test(a.original_name)) ?? null : null;
     nextEvent = {
       ...event,

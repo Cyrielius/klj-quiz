@@ -1,17 +1,17 @@
 import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, GripVertical, ListChecks, Music, Pause, Plus, Send, Sparkles, Trash2, Trophy, LockKeyhole, FileText, AlertTriangle } from 'lucide-react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Eye, GripVertical, ListChecks, Pause, Plus, Send, Sparkles, Trash2, Trophy, LockKeyhole, FileText, AlertTriangle } from 'lucide-react';
 import type { Asset, Bundle, PdfKind, Round, TimelineKind, TimelineStep } from '../types';
 import { STEP_LABEL, applyCollectedNotes, collectNotes, buildTimelineFromSegments, clampPage, cursorAfterRemoval, inheritCeremonyState, isZuipbekerStep, newStepId, pdfKindLabel, segmentsFromTimeline, stepLabel, stepPageRange, stepShowsPdf } from '../lib/timeline';
 import type { PlanProblem, Segment, SegmentType } from '../lib/timeline';
 import type { ParsedRoundSpec } from '../lib/importExport';
-import { isAudioAsset, isPdfAsset } from '../lib/helpers';
+import { isPdfAsset } from '../lib/helpers';
 import PdfViewer from '../components/PdfViewer';
 import { JsonTools } from '../components/JsonTools';
 import { useConfirm } from '../components/ConfirmDialog';
 import { STANDINGS_MODES } from '../lib/sponsors';
 import type { StandingsMode } from '../lib/sponsors';
 
-const KIND_ICON: Record<TimelineKind, typeof FileText> = { pdf: FileText, submission: Send, black: LockKeyhole, pause: Pause, standings: Trophy, music: Music, ceremony: Trophy, tiebreakCeremony: Trophy, sponsors: FileText };
+const KIND_ICON: Record<TimelineKind, typeof FileText> = { pdf: FileText, submission: Send, black: LockKeyhole, pause: Pause, standings: Trophy, ceremony: Trophy, tiebreakCeremony: Trophy, sponsors: FileText };
 
 interface Props {
   bundle: Bundle;
@@ -28,7 +28,6 @@ export function PlanView(props: Props) {
   const confirm = useConfirm();
   const { bundle, timeline } = props;
   const pdfs = bundle.assets.filter(isPdfAsset);
-  const audios = bundle.assets.filter(isAudioAsset);
   const rounds = [...bundle.rounds].sort((a, b) => a.round_order - b.round_order);
   const [wizardOpen, setWizardOpen] = useState(timeline.filter((x) => x.kind !== 'sponsors').length === 0);
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -115,7 +114,6 @@ export function PlanView(props: Props) {
     }
     if (kind === 'pause') Object.assign(base, { title: pauseTitle, message: 'PAUZE' });
     if (kind === 'submission') Object.assign(base, { title: submissionTitle, message: 'NU INDIENEN AUB' });
-    if (kind === 'music') Object.assign(base, { title: 'Muziekfragment', audioAssetId: audios[0]?.id, autoPlayMusic: true });
     if (kind === 'ceremony') Object.assign(base, { title: 'Prijsuitreiking rondes', ceremonyStart: 0, ceremonyOrder: 'winnerFirst', ceremonyPrizes: [] });
     if (kind === 'tiebreakCeremony') Object.assign(base, { title: 'Prijsuitreiking schiftingsvraag', ceremonyPrizes: [] });
     if (kind === 'standings') Object.assign(base, { standingsMode: 'order' });
@@ -160,21 +158,17 @@ export function PlanView(props: Props) {
             </div>
             <div className="plan-step-fields">
               {step.kind === 'pdf' && <label>Soort<select className="input select-input" value={step.pdfKind ?? 'slide'} onChange={(e) => update(i, { pdfKind: e.target.value as PdfKind })}>{(['question', 'answer', 'slide', 'pause', 'submission'] as PdfKind[]).map((k) => <option key={k} value={k}>{pdfKindLabel(k)}</option>)}</select></label>}
-              {(step.kind === 'pdf' || step.kind === 'music') && <>
-                <label>PDF<select className="input select-input" value={step.assetId ?? ''} onChange={(e) => update(i, { assetId: e.target.value || undefined, page: 1, endPage: count(e.target.value) ?? 1 })}>{step.kind === 'music' && <option value="">Geen dia tonen</option>}{step.kind === 'pdf' && !step.assetId && <option value="">Kies een PDF…</option>}{pdfs.map((a) => <option key={a.id} value={a.id}>{a.original_name}</option>)}</select></label>
+              {step.kind === 'pdf' && <>
+                <label>PDF<select className="input select-input" value={step.assetId ?? ''} onChange={(e) => update(i, { assetId: e.target.value || undefined, page: 1, endPage: count(e.target.value) ?? 1 })}>{!step.assetId && <option value="">Kies een PDF…</option>}{pdfs.map((a) => <option key={a.id} value={a.id}>{a.original_name}</option>)}</select></label>
                 {step.assetId && <><label>Van pagina<NumberField value={step.page ?? 1} min={1} max={count(step.assetId)} onCommit={(v) => update(i, { page: v, endPage: Math.max(v, step.endPage ?? v) })} /></label>
                 <label>Tot en met<NumberField value={step.endPage ?? step.page ?? 1} min={step.page ?? 1} max={count(step.assetId)} onCommit={(v) => update(i, { endPage: Math.max(step.page ?? 1, v) })} /></label>
                 <small className="plan-hint">{count(step.assetId) ? `PDF heeft ${count(step.assetId)} pagina’s` : 'Pagina’s tellen…'}</small></>}
-              </>}
-              {step.kind === 'music' && <>
-                <label>Muziekfragment<select className="input select-input" value={step.audioAssetId ?? ''} onChange={(e) => update(i, { audioAssetId: e.target.value || undefined })}><option value="">Kies een muziekbestand…</option>{audios.map((a) => <option key={a.id} value={a.id}>{a.original_name}</option>)}</select></label>
-                <label className="plan-check"><input type="checkbox" checked={step.autoPlayMusic !== false} onChange={(e) => update(i, { autoPlayMusic: e.target.checked })} /> Start automatisch</label>
               </>}
               {isZuipbekerStep(step) && <small className="plan-hint plan-wide">Deze stap toont de prijsuitreiking van de zuipbeker (top 3: titel → derde → tweede → winnaar). Sleep ze in deze lijst waar je ze wil (bv. voor of na de prijsuitreiking).</small>}
               {step.kind === 'standings' && !step.zuipbeker && <label className="plan-wide">Wat toont de beamer?<select className="input select-input" value={step.standingsMode ?? 'full'} onChange={(e) => update(i, { standingsMode: e.target.value as StandingsMode })}>{STANDINGS_MODES.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select></label>}
               {(step.kind === 'pause' || step.kind === 'submission') && <label className="plan-wide">Tekst op de beamer<TextField value={step.message ?? (step.kind === 'pause' ? 'PAUZE' : 'NU INDIENEN AUB')} onCommit={(v) => update(i, { message: v.trim() || (step.kind === 'pause' ? 'PAUZE' : 'NU INDIENEN AUB') })} /></label>}
               {step.kind === 'tiebreakCeremony' && <small className="plan-hint plan-wide">Eén scherm: wie het dichtst gokte (naam + gok) met daaronder het juiste antwoord. Prijs en animatie stel je in bij Prijzen → Schiftingsvraag.</small>}
-              {rounds.length > 0 && (step.kind === 'pdf' || step.kind === 'music' || (step.kind === 'standings' && !step.zuipbeker) || step.kind === 'submission') && <label>Hoort bij ronde (optioneel)<select className="input select-input" value={step.roundId ?? ''} onChange={(e) => update(i, { roundId: e.target.value || undefined })}><option value="">— geen —</option>{rounds.map((r) => <option key={r.id} value={r.id}>{r.round_order}. {r.name}</option>)}</select></label>}
+              {rounds.length > 0 && (step.kind === 'pdf' || (step.kind === 'standings' && !step.zuipbeker) || step.kind === 'submission') && <label>Hoort bij ronde (optioneel)<select className="input select-input" value={step.roundId ?? ''} onChange={(e) => update(i, { roundId: e.target.value || undefined })}><option value="">— geen —</option>{rounds.map((r) => <option key={r.id} value={r.id}>{r.round_order}. {r.name}</option>)}</select></label>}
             </div>
             {errs.map((e, k) => <div className="plan-step-error" key={k}><AlertTriangle size={13} /> {e}</div>)}
             {shared.length > 0 && <div className="plan-step-error"><AlertTriangle size={13} /> Pagina {shared.join(', ')} staat ook bij een andere stap. Elke pauze en elk indienmoment hoort een eigen dia te hebben.</div>}
@@ -190,7 +184,6 @@ export function PlanView(props: Props) {
         <button className="btn btn-secondary btn-small" onClick={() => add('pause')} title="Pauze als website-scherm (zonder PDF-dia, met eigen tekst op de beamer)"><Plus size={13} /> Pauze (scherm)</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('pdf', 'submission')} disabled={!pdfs.length} title={pdfs.length ? 'Indienmoment-dia in de PDF (elk indienmoment krijgt een eigen pagina)' : 'Upload eerst een PDF'}><Plus size={13} /> Indienmoment (PDF)</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('submission')} title="Indienmoment als website-scherm (zonder PDF-dia)"><Plus size={13} /> Indienmoment (scherm)</button>
-        <button className="btn btn-secondary btn-small" onClick={() => add('music')} disabled={!audios.length} title={audios.length ? '' : 'Upload eerst muziek'}><Plus size={13} /> Muziek</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('standings')}><Plus size={13} /> Tussenstand</button>
         <button className="btn btn-secondary btn-small" onClick={addZuipbeker} disabled={timeline.some(isZuipbekerStep)} title={timeline.some(isZuipbekerStep) ? 'Er staat al een zuipbeker-stap in het draaiboek' : 'Prijsuitreiking zuipbeker (top 3)'}><Plus size={13} /> Zuipbeker</button>
         <button className="btn btn-secondary btn-small" onClick={() => add('ceremony')} disabled={timeline.some((s) => s.kind === 'ceremony')} title={timeline.some((s) => s.kind === 'ceremony') ? 'Er staat al een prijsuitreiking in het draaiboek' : 'Prijsuitreiking van de rondes (plaatsen 1, 2, 3, …)'}><Plus size={13} /> Prijsuitreiking rondes</button>
@@ -320,7 +313,7 @@ function LayoutBuilder(p: BuilderProps) {
     <div className="panel-heading"><div><h2><Sparkles size={19} /> Indeling van je PDF</h2></div><button className="btn btn-secondary btn-small" onClick={() => p.setOpen(!p.open)}>{p.open ? 'Inklappen' : 'Openen'}</button></div>
     {p.open && <>
       {!p.pdfs.length ? <div className="form-info">Upload eerst een PDF bij Bestanden.</div> : <>
-        <p className="subtle-label" style={{ marginBottom: 10 }}>Deel hier enkel de vaste structuur van je PDF in (vragen, antwoorden, gewone dia’s, pauze-dia’s en indienmoment-dia’s). Elke pauze en elk indienmoment dat je hier toevoegt is een eigen dia met een eigen pagina. Dynamische stappen zoals tussenstanden, muziek en prijsuitreikingen voeg je daarna toe in het draaiboek hieronder.</p>
+        <p className="subtle-label" style={{ marginBottom: 10 }}>Deel hier enkel de vaste structuur van je PDF in (vragen, antwoorden, gewone dia’s, pauze-dia’s en indienmoment-dia’s). Elke pauze en elk indienmoment dat je hier toevoegt is een eigen dia met een eigen pagina. Dynamische stappen zoals tussenstanden en prijsuitreikingen voeg je daarna toe in het draaiboek hieronder.</p>
         <div className="layout-rows">
           {rows.map((r, i) => <div className={`layout-row layout-${r.type} ${dragRow === i ? 'plan-step-dragging' : ''}`} key={r.id}
             onDragOver={(e) => { if (dragRow !== null && dragRow !== i) { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; } }}

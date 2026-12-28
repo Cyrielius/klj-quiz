@@ -429,7 +429,6 @@ export function exportPages(timeline: TimelineStep[], pdfs: PdfRef[], rounds: Ro
   const rows: Record<string, unknown>[] = [];
   const pdfKindOf = (s: TimelineStep): 'vraag' | 'antwoord' | 'dia' | 'pauze' | 'indienmoment' => {
     if (s.kind === 'pdf') return s.pdfKind === 'question' ? 'vraag' : s.pdfKind === 'answer' ? 'antwoord' : s.pdfKind === 'pause' ? 'pauze' : s.pdfKind === 'submission' ? 'indienmoment' : 'dia';
-    if (s.kind === 'music' && s.segment === 'question') return 'vraag';
     return 'dia';
   };
   for (const s of timeline) {

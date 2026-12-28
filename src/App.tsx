@@ -6,7 +6,7 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { isValidPointsInput, isValidPointsValue, parsePointsInput } from './lib/pointsInput';
 import { buildFrames, checkTimeline, withNote, cursorAfterRemoval, findFrameIndex, newStepId, nextFrame, previousFrame, remapTimeline, stepPageRange, isZuipbekerStep, isPauseStep, isSubmissionStep } from './lib/timeline';
 import type { Frame } from './lib/timeline';
-import { encodeDirectOverlay, parseDirectOverlay } from './lib/direct';
+import { encodeDirectOverlay, encodeQuickMessage, isQuickMessage, parseDirectOverlay } from './lib/direct';
 import { getPdfPageCount, forgetPdf } from './lib/pdf';
 import type { ParsedRoundSpec } from './lib/importExport';
 import { frameKey } from './lib/drawing';
@@ -18,8 +18,8 @@ import { keepAwake, onAwakeChange } from './lib/keepAwake';
 import { ceremonyConfigForRevealAll, ceremonyConfigOf, ceremonyEvents, encodeCeremony, encodeTiebreakAnnouncement, encodeTiebreakCard } from './lib/ceremony';
 import { useBeamerLive } from './lib/useBeamerLive';
 import {
-  ACTIVE_EVENT_KEY, STORAGE_KEY, audioMimeType, blankBundle, cleanFileName, fmtPoints, isAudioAsset, isPdfAsset, keyScore,
-  loadBundle, makeDemoBundle, makeSessionCode, normalizeQuizEvent, readDemoBundle, roundName, scoreFor, signedUrlCache, standings,
+  ACTIVE_EVENT_KEY, STORAGE_KEY, blankBundle, cleanFileName, fmtPoints, isPdfAsset, keyScore,
+  loadBundle, makeDemoBundle, makeSessionCode, normalizeQuizEvent, participatingTeams, readDemoBundle, roundName, scoreFor, signedUrlCache, standings,
 } from './lib/helpers';
 import type { Asset, Bundle, EventStatus, MemberRole, PresentationMode, QuizEvent, Round, Score, Tab, Team, TimelineStep } from './types';
 import { AnonymousAuthScreen, LoadingScreen } from './components/common';
@@ -30,7 +30,7 @@ import { NightScoresView } from './views/NightScoresView';
 import { NightAttendanceView } from './views/NightAttendanceView';
 import { ZuipbekerView } from './views/ZuipbekerView';
 import { encodeZuipbeker, parseZuipbeker, zuipbekerRankBy, zuipbekerRanking } from './lib/zuipbeker';
-import { enqueue as enqueueOffline, flushOutbox, isNetworkError, outboxCount, outboxErrorCount } from './lib/outbox';
+import { discardOutbox, enqueue as enqueueOffline, flushOutbox, isNetworkError, outboxCount, outboxErrorCount } from './lib/outbox';
 import type { ZuipbekerRow } from './lib/zuipbeker';
 import type { ZuipbekerData } from './types';
 import { SetupView } from './views/SetupView';
@@ -130,8 +130,6 @@ export default function App() {
   const [pageCounts, setPageCounts] = useState<Record<string, number>>({});
   const [pendingNav, setPendingNav] = useState(0);
   const pdfInputRef = useRef<HTMLInputElement>(null);
-  const audioInputRef = useRef<HTMLInputElement>(null);
-  const audioPlayerRef = useRef<HTMLAudioElement | null>(null);
   const bundleRef = useRef<Bundle>(bundle);
   bundleRef.current = bundle;
   const pageCountsRef = useRef<Record<string, number>>({});
@@ -147,16 +145,6 @@ export default function App() {
   const localMutationRef = useRef(0);
   const queuedReloadRef = useRef<{ preferredEventId?: string; silent: boolean } | null>(null);
   const reloadWaitersRef = useRef<Array<(loaded: boolean) => void>>([]);
-
-  useEffect(() => () => {
-    const player = audioPlayerRef.current;
-    if (player) {
-      player.pause();
-      player.removeAttribute('src');
-      player.load();
-      audioPlayerRef.current = null;
-    }
-  }, []);
 
   const noticeFn = useCallback((text: string, kind: 'success' | 'error' | 'info' = 'success') => {
     setNotice({ text, kind });
@@ -1028,7 +1016,7 @@ export default function App() {
   const participantCount = bundle.teams.filter((t) => bundle.event?.attendance_confirmed !== true || t.is_present === true).length;
   participantCountRef.current = participantCount;
   const zuipbekerRevealMode = bundle.event?.zuipbeker?.revealMode ?? 'top3';
-  const frames = useMemo(() => buildFrames(timeline, pageCountOf, participantCount, bundle.teams.length, zuipbekerRevealMode), [timeline, pageCountOf, participantCount, bundle.teams.length, zuipbekerRevealMode]);
+  const frames = useMemo(() => buildFrames(timeline, pageCountOf, participantCount, participatingTeams(bundle).length, zuipbekerRevealMode), [timeline, pageCountOf, participantCount, bundle, zuipbekerRevealMode]);
   const directOverlay = parseDirectOverlay(bundle.event?.presentation_message);
   const cursorPage = directOverlay ? directOverlay.prevPage : Math.max(1, Number(bundle.event?.current_slide_index ?? 1));
   const frameIndex = findFrameIndex(frames, currentStepIndex, cursorPage);
@@ -1055,30 +1043,33 @@ export default function App() {
   const preStartManualScreen = frameIndex < 0 && bundle.event?.status === 'setup' && (
     presentationMode !== 'waiting' || Boolean(bundle.event?.presentation_message)
   );
-  const overlayActive = directOverlay !== null || preStartManualScreen || (frameIndex >= 0 && (presentationMode !== expectedMode(timeline[frames[frameIndex]?.stepIndex]) || explicitSponsorsOnScreen));
+  // A quick screen (black, pause, hand-in, standings, sponsors chosen on the control panel)
+  // is temporary and does not move the draaiboek cursor. The quick marker makes it
+  // distinguishable from a normal draaiboek step with the same look.
+  const quickOverlay = directOverlay !== null || isQuickMessage(bundle.event?.presentation_message);
+  const overlayActive = quickOverlay || preStartManualScreen || (frameIndex >= 0 && (presentationMode !== expectedMode(timeline[frames[frameIndex]?.stepIndex]) || explicitSponsorsOnScreen));
   // The "Tussenstand" button under "Direct op de beamer" follows the choice made in the plan (default: order only, no points).
   const directStandingsMode: StandingsMode = timeline.find((st) => st.kind === 'standings' && st.roundId)?.standingsMode ?? 'order';
 
   const drawingKey = bundle.event && presentationMode === 'slides' && !sponsorsOnScreen && !directOverlay && bundle.event.status !== 'finished' && frameIndex >= 0 ? frameKey(bundle.event.current_asset_id, bundle.event.current_slide_index) : '';
   const drawing = useBeamerLive(bundle.event?.id, drawingKey);
 
-  const assetProblem = useCallback((assetId: string, needPdf: boolean): string | null => {
+  const assetProblem = useCallback((assetId: string): string | null => {
     const a = bundleRef.current.assets.find((x) => x.id === assetId);
     if (!a) return 'het bestand bestaat niet meer (verwijderd?).';
-    if (needPdf && !isPdfAsset(a)) return `“${a.original_name}” is geen PDF.`;
-    if (!needPdf && !isAudioAsset(a)) return `“${a.original_name}” is geen muziekbestand.`;
+    if (!isPdfAsset(a)) return `“${a.original_name}” is geen PDF.`;
     if (a.load_error) return `“${a.original_name}” kan niet geladen worden (${a.load_error}).`;
     if (isSupabaseConfigured && !a.signed_url) return `“${a.original_name}” heeft nog geen leeslink. Herlaad de pagina.`;
-    if (needPdf && pageCountsRef.current[a.id] === 0) return `“${a.original_name}” kan niet gelezen worden als PDF.`;
+    if (pageCountsRef.current[a.id] === 0) return `“${a.original_name}” kan niet gelezen worden als PDF.`;
     return null;
   }, []);
   const problems = useMemo(
-    () => checkTimeline(timeline, (id, needPdf) => assetProblem(id, needPdf), pageCountOf),
+    () => checkTimeline(timeline, (id) => assetProblem(id), pageCountOf),
     // bundle.assets/pageCounts change when files load
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [timeline, bundle.assets, pageCounts, assetProblem, pageCountOf],
   );
-  const usedAssetIds = useMemo(() => new Set(timeline.flatMap((s) => [s.assetId, s.audioAssetId].filter((x): x is string => Boolean(x)))), [timeline]);
+  const usedAssetIds = useMemo(() => new Set(timeline.flatMap((s) => (s.assetId ? [s.assetId] : []))), [timeline]);
 
   // Count uploaded PDFs so the file list can show each document’s page count.
   useEffect(() => {
@@ -1094,7 +1085,6 @@ export default function App() {
 
   // ───────────────────────── Files ─────────────────────────
   function resetQuizScopedUi() {
-    stopMusic();
     for (const asset of bundleRef.current.assets) if (asset.signed_url?.startsWith('blob:')) URL.revokeObjectURL(asset.signed_url);
     setPageCounts({});
     setScoreDrafts({});
@@ -1103,23 +1093,17 @@ export default function App() {
     setBulkTeamsText(''); setBulkTeamsOpen(false);
   }
 
-  async function uploadFile(file: File, kind: 'pdf' | 'audio'): Promise<Asset | null> {
+  async function uploadFile(file: File): Promise<Asset | null> {
     const event = bundleRef.current.event;
     if (!event) return null;
-    let mime = '';
-    if (kind === 'pdf') {
-      if (!/\.pdf$/i.test(file.name)) { noticeFn('Upload een PDF-bestand. Een PowerPoint exporteer je eerst naar PDF (Bestand → Exporteren → PDF).', 'error'); return null; }
-      mime = 'application/pdf';
-    } else {
-      mime = audioMimeType(file);
-      if (!mime) { noticeFn('Dit audioformaat wordt niet ondersteund. Gebruik MP3, WAV, OGG, M4A/MP4, AAC, FLAC, OPUS of WebM.', 'error'); return null; }
-    }
+    if (!/\.pdf$/i.test(file.name)) { noticeFn('Upload een PDF-bestand. Een PowerPoint exporteer je eerst naar PDF (Bestand → Exporteren → PDF).', 'error'); return null; }
+    const mime = 'application/pdf';
     if (file.size > 50 * 1024 * 1024) { noticeFn('Het bestand mag maximaal 50 MB zijn.', 'error'); return null; }
     setUploading(true);
     try {
       let asset: Asset;
       if (supabase && authSession) {
-        const path = `${event.id}/${kind === 'audio' ? 'audio-' : ''}${Date.now()}-${cleanFileName(file.name)}`;
+        const path = `${event.id}/${Date.now()}-${cleanFileName(file.name)}`;
         const { error: uploadError } = await supabase.storage.from('quiz-presentations').upload(path, file, { contentType: mime, upsert: false });
         if (uploadError) throw uploadError;
         const { data, error } = await supabase.from('quiz_assets').insert({ event_id: event.id, round_id: null, original_name: file.name, storage_path: path, mime_type: mime }).select('*').single();
@@ -1133,7 +1117,7 @@ export default function App() {
         signedUrlCache.set(path, { url: signed.signedUrl, createdAt: Date.now() });
         asset = { ...(data as Asset), signed_url: signed.signedUrl };
       } else {
-        asset = { id: `local-${kind}-${Date.now()}`, event_id: event.id, round_id: null, original_name: file.name, storage_path: '', mime_type: mime, signed_url: URL.createObjectURL(file) };
+        asset = { id: `local-${Date.now()}`, event_id: event.id, round_id: null, original_name: file.name, storage_path: '', mime_type: mime, signed_url: URL.createObjectURL(file) };
       }
       setLocalBundle((old) => ({ ...old, assets: [asset, ...old.assets] }));
       noticeFn(`“${asset.original_name}” is geüpload. De beamer is niet gewijzigd.`);
@@ -1142,13 +1126,12 @@ export default function App() {
     finally {
       setUploading(false);
       if (pdfInputRef.current) pdfInputRef.current.value = '';
-      if (audioInputRef.current) audioInputRef.current.value = '';
     }
   }
 
   async function deleteAsset(asset: Asset) {
     const ev = bundleRef.current.event;
-    const usedBy = (ev?.quiz_timeline ?? []).find((s) => s.assetId === asset.id || s.audioAssetId === asset.id);
+    const usedBy = (ev?.quiz_timeline ?? []).find((s) => s.assetId === asset.id);
     if (usedBy) { noticeFn(`“${asset.original_name}” wordt gebruikt in de stap “${usedBy.title}”. Pas of verwijder eerst die stap in het draaiboek.`, 'error'); return; }
     if (ev?.current_asset_id === asset.id && ev.presentation_mode === 'slides' && ev.status === 'live') { noticeFn('Dit bestand staat nu op de beamer. Zet eerst iets anders op het scherm.', 'error'); return; }
     if (!await confirm({ title: 'Bestand verwijderen?', body: `“${asset.original_name}” wordt definitief verwijderd.`, confirmLabel: 'Verwijderen', danger: true })) return;
@@ -1176,8 +1159,8 @@ export default function App() {
     const removedLive = cursor >= 0 && ev.current_timeline_step === cursor && next[safe]?.id !== ev.quiz_timeline?.[cursor]?.id && ev.status === 'live';
     await updateEvent({ quiz_timeline: next, current_timeline_step: safe });
     if (removedLive && safe >= 0) {
-      const f = buildFrames(next, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length, bundleRef.current.event?.zuipbeker?.revealMode ?? 'top3').find((x) => x.stepIndex === safe);
-      if (f) await showFrame(f, 'jump');
+      const f = buildFrames(next, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, participatingTeams(bundleRef.current).length, bundleRef.current.event?.zuipbeker?.revealMode ?? 'top3').find((x) => x.stepIndex === safe);
+      if (f) await showFrame(f);
     }
   }
 
@@ -1191,7 +1174,7 @@ export default function App() {
     void savePlan(tl.map((x, k) => (k === i ? { ...x, ...patch } : x)), cursor);
   }
   async function uploadSponsorPdf(file: File) {
-    const asset = await uploadFile(file, 'pdf');
+    const asset = await uploadFile(file);
     if (asset) changeSponsors({ assetId: asset.id, page: 1, endPage: undefined });
   }
   // Changes run one after the other and read the newest saved plan, so two quick edits (e.g. a prize text and then an animation) never overwrite each other.
@@ -1232,37 +1215,22 @@ export default function App() {
     void savePlan(tl.filter((_, k) => k !== i), cursorAfterRemoval(Number(bundleRef.current.event?.current_timeline_step ?? -1), i, tl.length - 1));
   }
 
-  // ───────────────────────── Music ─────────────────────────
-  function bindAudioPlayer(url: string) {
-    const player = new Audio(url);
-    player.volume = 0.7;
-    audioPlayerRef.current = player;
-    return player;
-  }
-  function stopMusic() {
-    const player = audioPlayerRef.current;
-    if (player) { player.pause(); try { player.currentTime = 0; } catch { /* stream not loaded yet */ } }
-  }
-
   // ───────────────────────── Live navigation ─────────────────────────
-  type How = 'forward' | 'back' | 'jump' | 'restore';
 
   /** Put one frame (= one step, or one PDF page of a step) on the beamer. */
-  async function showFrame(target: Frame, how: How, ceremonyConfigOverride?: ReturnType<typeof ceremonyConfigOf>): Promise<boolean> {
+  async function showFrame(target: Frame, ceremonyConfigOverride?: ReturnType<typeof ceremonyConfigOf>): Promise<boolean> {
     const ev = bundleRef.current.event;
     if (!ev) return false;
     const tl = ev.quiz_timeline ?? [];
     const step = tl[target.stepIndex];
     if (!step) return false;
-    const enteringStep = target.stepIndex !== Number(ev.current_timeline_step ?? -1);
     const patch: Partial<QuizEvent> = { current_timeline_step: target.stepIndex, status: 'live', screen_override: null };
     if (step.roundId) patch.current_round_id = step.roundId;
-    let audioToPlay: Asset | undefined;
     const fail = (text: string) => { noticeFn(`${text} Pas het draaiboek aan.`, 'error'); return false; };
 
-    if (step.kind === 'pdf' || (step.kind === 'music' && step.assetId)) {
+    if (step.kind === 'pdf') {
       if (!step.assetId) return fail(`Stap “${step.title}” heeft geen PDF.`);
-      const err = assetProblem(step.assetId, true);
+      const err = assetProblem(step.assetId);
       if (err) return fail(`Stap “${step.title}”: ${err}`);
       patch.current_asset_id = step.assetId;
       patch.current_slide_index = target.page ?? 1;
@@ -1278,7 +1246,7 @@ export default function App() {
       patch.presentation_mode = 'standings';
       if (step.zuipbeker) {
         const data = bundleRef.current.event?.zuipbeker;
-        const rows = zuipbekerRanking(bundleRef.current.teams, data);
+        const rows = zuipbekerRanking(participatingTeams(bundleRef.current), data);
         const reveal = Math.max(0, target.reveal ?? 0);
         patch.presentation_message = encodeZuipbeker({
           title: data?.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker',
@@ -1307,34 +1275,17 @@ export default function App() {
       patch.presentation_message = reveal === 0 ? encodeTiebreakAnnouncement() : encodeTiebreakCard();
       patch.current_slide_index = reveal + 1;
     }
-    else if (step.kind === 'music') {
-      if (!step.audioAssetId) return fail(`Stap “${step.title}” heeft geen muziekbestand.`);
-      const err = assetProblem(step.audioAssetId, false);
-      if (err) return fail(`Stap “${step.title}”: ${err}`);
-      if (!step.assetId) { patch.presentation_mode = 'slides'; patch.presentation_message = ''; if (!ev.current_asset_id) patch.presentation_mode = 'waiting'; }
-      if (enteringStep && (how === 'forward' || how === 'jump') && step.autoPlayMusic !== false) audioToPlay = bundleRef.current.assets.find((a) => a.id === step.audioAssetId);
-    }
-
-    // Start audio right away (inside the user's click/key press) so the browser allows it.
-    if (how !== 'restore' && enteringStep) stopMusic();
-    let autoplay: Promise<boolean> | undefined;
-    if (audioToPlay?.signed_url) {
-      autoplay = bindAudioPlayer(audioToPlay.signed_url).play().then(() => true).catch(() => false);
-    }
-    const saved = await updateEvent(patch);
-    if (!saved) { if (autoplay) stopMusic(); return false; }
-    if (autoplay && !(await autoplay)) { stopMusic(); noticeFn('De stap staat live, maar de browser blokkeerde het automatisch afspelen van de muziek.', 'error'); }
-    return true;
+    return updateEvent(patch);
   }
 
   function currentNav() {
     const ev = bundleRef.current.event!;
     const tl = ev.quiz_timeline ?? [];
-    const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length, bundleRef.current.event?.zuipbeker?.revealMode ?? 'top3');
+    const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, participatingTeams(bundleRef.current).length, bundleRef.current.event?.zuipbeker?.revealMode ?? 'top3');
     const direct = parseDirectOverlay(ev.presentation_message);
     const idx = findFrameIndex(fr, Number(ev.current_timeline_step ?? -1), direct ? direct.prevPage : Math.max(1, Number(ev.current_slide_index ?? 1)));
     const step = idx >= 0 ? tl[fr[idx].stepIndex] : undefined;
-    const overlay = direct !== null || (idx >= 0 && ((ev.presentation_mode ?? 'waiting') !== expectedMode(step) || parseSponsors(ev.presentation_message) !== null));
+    const overlay = direct !== null || isQuickMessage(ev.presentation_message) || (idx >= 0 && ((ev.presentation_mode ?? 'waiting') !== expectedMode(step) || parseSponsors(ev.presentation_message) !== null));
     return { ev, tl, fr, idx, step, overlay };
   }
   /** Run navigation actions one after the other, so fast clicker presses are never lost or mixed up. */
@@ -1351,24 +1302,24 @@ export default function App() {
       if (idx < 0) {
         if (!isHostRole(roleRef.current)) { noticeFn('Wacht tot de host de quiz start.', 'info'); return; }
         if (problems.length && !await confirm({ title: 'Toch starten?', body: `Er zijn nog ${problems.length} problemen in het draaiboek (bv. “${problems[0].text}”).`, confirmLabel: 'Starten' })) return;
-        await showFrame(fr[0], 'jump');
+        await showFrame(fr[0]);
         return;
       }
-      if (overlay) { await showFrame(fr[idx], 'restore'); return; }
+      if (overlay) { await showFrame(fr[idx]); return; }
       const nf = nextFrame(fr, idx);
       if (!nf) { noticeFn('Dit was het laatste scherm. Klik op “Quiz afronden” om de eindstand te tonen.', 'info'); return; }
       void tl;
-      await showFrame(nf, 'forward');
+      await showFrame(nf);
     });
   }
   function goPrev() {
     enqueue(async () => {
       const { ev, fr, idx, overlay } = currentNav();
       if (ev.status === 'finished' || idx < 0) return;
-      if (overlay) { await showFrame(fr[idx], 'restore'); return; }
+      if (overlay) { await showFrame(fr[idx]); return; }
       const pf = previousFrame(fr, idx);
       if (!pf) { noticeFn('Je zit al op het eerste scherm.', 'info'); return; }
-      await showFrame(pf, 'back');
+      await showFrame(pf);
     });
   }
   function jumpTo(stepIndex: number) {
@@ -1376,7 +1327,7 @@ export default function App() {
       const { fr, ev } = currentNav();
       if (ev.status === 'finished') return;
       const f = fr.find((x) => x.stepIndex === stepIndex);
-      if (f) await showFrame(f, 'jump');
+      if (f) await showFrame(f);
     });
   }
   /**
@@ -1400,7 +1351,6 @@ export default function App() {
         // Already showing this exact screen as the normal frame: nothing to change.
         if (idx >= 0 && !overlay && fr[idx].stepIndex === stepIndex) return;
         const text = step.message?.trim() || (step.kind === 'pause' ? 'PAUZE' : 'NU INDIENEN AUB');
-        stopMusic();
         await updateEvent({
           presentation_mode: step.kind === 'pause' ? 'waiting' : 'message',
           presentation_message: encodeDirectOverlay({ prevPage, kind, stepId: step.id, text }),
@@ -1408,11 +1358,10 @@ export default function App() {
         return;
       }
       if (!step.assetId) { noticeFn(`Stap “${step.title}” heeft geen PDF.`, 'error'); return; }
-      const err = assetProblem(step.assetId, true);
+      const err = assetProblem(step.assetId);
       if (err) { noticeFn(`Stap “${step.title}”: ${err}`, 'error'); return; }
       const page = stepPageRange(step, (id) => (id ? pageCountsRef.current[id] || undefined : undefined))?.start ?? 1;
       if (idx >= 0 && !overlay && fr[idx].stepIndex === stepIndex && ev.presentation_mode === 'slides' && ev.current_asset_id === step.assetId && Math.max(1, Number(ev.current_slide_index ?? 1)) === page) return;
-      stopMusic();
       await updateEvent({
         current_asset_id: step.assetId,
         current_slide_index: page,
@@ -1431,7 +1380,7 @@ export default function App() {
       const step = tl[stepIndex];
       if (action === 'skip') {
         const after = fr.find((f, i) => i > idx && f.stepIndex > stepIndex);
-        if (after) { await showFrame(after, 'jump'); return; }
+        if (after) { await showFrame(after); return; }
         void finishQuiz();
         return;
       }
@@ -1440,7 +1389,7 @@ export default function App() {
       const revealConfig = action === 'all' ? ceremonyConfigForRevealAll(config) : config;
       const events = ceremonyEvents(participantCountRef.current, revealConfig);
       const reveal = action === 'all' ? events.length : 0;
-      await showFrame({ stepIndex, page: null, reveal }, 'jump', revealConfig);
+      await showFrame({ stepIndex, page: null, reveal }, revealConfig);
     });
   }
   function startQuiz() {
@@ -1451,7 +1400,7 @@ export default function App() {
     enqueue(async () => {
       const { ev, fr, idx } = currentNav();
       if (ev.status === 'finished') { await updateEvent({ presentation_mode: 'standings', presentation_message: '', screen_override: null }); return; }
-      if (idx >= 0) await showFrame(fr[idx], 'restore');
+      if (idx >= 0) await showFrame(fr[idx]);
       else await updateEvent({ presentation_mode: 'waiting', presentation_message: '', screen_override: null });
     });
   }
@@ -1463,7 +1412,7 @@ export default function App() {
       const sameOverlay = mode === 'sponsors' ? sponsorsNow : !sponsorsNow && ev.presentation_mode === mode && !directNow;
       if (sameOverlay && (overlay || idx < 0)) {
         if (ev.status === 'finished') { await updateEvent({ presentation_mode: 'standings', presentation_message: '', screen_override: null }); return; }
-        if (idx >= 0) await showFrame(fr[idx], 'restore');
+        if (idx >= 0) await showFrame(fr[idx]);
         // Before the start: toggling a manual screen off returns to the default pre-start state
         // (automatic sponsors, or "Klaar" when none are configured). "Wachtscherm" keeps its choice.
         else await updateEvent({ presentation_mode: 'waiting', presentation_message: '', screen_override: mode === 'waiting' ? 'waiting' : null });
@@ -1472,21 +1421,29 @@ export default function App() {
       if (mode === 'sponsors') {
         const sp = tl.find((st) => st.kind === 'sponsors' && st.assetId);
         if (!sp?.assetId) { noticeFn('Er is nog geen sponsor-PDF ingesteld. Doe dat bij “Sponsors” in de voorbereiding.', 'info'); return; }
-        const err = assetProblem(sp.assetId, true);
+        const err = assetProblem(sp.assetId);
         if (err) { noticeFn(`Sponsorscherm: ${err}`, 'error'); return; }
         const range = stepPageRange(sp, (id) => (id ? pageCountsRef.current[id] || undefined : undefined));
-        stopMusic();
-        await updateEvent({ presentation_mode: 'slides', current_asset_id: sp.assetId, current_slide_index: range?.start ?? 1, presentation_message: encodeSponsors({ seconds: sp.intervalSeconds ?? 8, start: range?.start ?? 1, end: range?.end ?? 1 }), screen_override: null });
+        await updateEvent({ presentation_mode: 'slides', current_asset_id: sp.assetId, current_slide_index: range?.start ?? 1, presentation_message: encodeQuickMessage(encodeSponsors({ seconds: sp.intervalSeconds ?? 8, start: range?.start ?? 1, end: range?.end ?? 1 })), screen_override: null });
         return;
       }
-      if (mode !== 'standings') stopMusic();
       const directMode = tl.find((st) => st.kind === 'standings' && st.roundId)?.standingsMode ?? 'order';
+      const startedNow = idx >= 0;
+      // Mark the screen as a quick screen so the control panel can highlight the active
+      // button and a second press returns to the current draaiboek frame.
+      const quickMessage = mode === 'waiting'
+        ? (startedNow ? encodeQuickMessage('PAUZE') : '')
+        : mode === 'message'
+          ? encodeQuickMessage('NU INDIENEN AUB')
+          : mode === 'standings'
+            ? encodeQuickMessage(encodeStandings(directMode))
+            : encodeQuickMessage('');
       await updateEvent({
         presentation_mode: mode,
-        presentation_message: mode === 'waiting' ? (idx < 0 ? '' : 'PAUZE') : mode === 'message' ? 'NU INDIENEN AUB' : mode === 'standings' ? encodeStandings(directMode) : '',
+        presentation_message: quickMessage,
         // An explicit "Wachtscherm" before the start must survive a reload instead of
         // being replaced by the automatic sponsor screen.
-        screen_override: mode === 'waiting' && idx < 0 ? 'waiting' : null,
+        screen_override: !startedNow && mode === 'waiting' ? 'waiting' : null,
         ...(directNow ? { current_slide_index: directNow.prevPage } : {}),
       });
     });
@@ -1498,14 +1455,25 @@ export default function App() {
     if (!await confirm({ title: 'Opnieuw beginnen?', body: 'De quiz gaat terug naar het begin: nog niet gestart, het beamerscherm wacht weer, afgevinkte antwoordbladen worden gewist. Je draaiboek, teams en aanwezigheid blijven bestaan.', confirmLabel: 'Opnieuw beginnen' })) return;
     const wipePoints = await confirm({ title: 'Punten wissen?', body: 'Wil je ook alle ingegeven punten wissen? Handig na een test.', confirmLabel: 'Ja, punten wissen', cancelLabel: 'Nee, punten bewaren', danger: true });
     await navQueueRef.current;
-    stopMusic();
     const cleared = (ev.quiz_timeline ?? []).map((st) => { const { receivedTeamIds: _r, completed: _c, ...rest } = st; void _r; void _c; return rest as TimelineStep; });
     try {
       if (wipePoints) {
-        if (supabase && authSession) { const { error } = await supabase.from('quiz_scores').delete().eq('event_id', ev.id); if (error) throw error; }
+        if (supabase && authSession) {
+          const { error } = await supabase.from('quiz_scores').delete().eq('event_id', ev.id).select('id');
+          if (error) throw error;
+          // Controleer dat de punten echt weg zijn: een door RLS geweigerde delete geeft anders stil 0 rijen terug.
+          const { data: left, error: leftError } = await supabase.from('quiz_scores').select('id').eq('event_id', ev.id).limit(1);
+          if (leftError) throw leftError;
+          if (left?.length) throw new Error('De punten konden niet gewist worden. Controleer of je als host aangemeld bent en probeer opnieuw.');
+        }
+        // Oude, nog niet verstuurde puntwijzigingen mogen de gewiste punten niet terugzetten.
+        discardOutbox((entry) => entry.eventId === ev.id && entry.kind === 'score');
+        refreshOutboxStatus();
         setLocalBundle((old) => ({ ...old, scores: [] }));
-        setScoreDrafts({});
       }
+      // Onafgewerkte invoervelden van een test altijd leegmaken, ook als de punten bewaard blijven.
+      setScoreDrafts({});
+      setRoundEditDrafts({});
       const ok = await updateEvent({ status: 'setup', current_timeline_step: -1, current_slide_index: 1, current_round_id: null, current_asset_id: null, presentation_mode: 'waiting', presentation_message: '', screen_override: null, quiz_timeline: cleared });
       if (ok) noticeFn(wipePoints ? 'Opnieuw begonnen. De punten zijn gewist.' : 'Opnieuw begonnen. De punten zijn bewaard.', 'success');
     } catch (e) { noticeFn(`Opnieuw beginnen mislukt: ${errorText(e, 'onbekende fout')}`, 'error'); }
@@ -1558,7 +1526,7 @@ export default function App() {
       // typed during the reveal shows up without showing the screen again.
       const onScreen = parseZuipbeker(bundleRef.current.event?.presentation_message);
       if (onScreen) {
-        const rows = zuipbekerRanking(bundleRef.current.teams, data);
+        const rows = zuipbekerRanking(participatingTeams(bundleRef.current), data);
         const reveal = onScreen.reveal ?? rows.length;
         await updateEvent({
           presentation_message: encodeZuipbeker({
@@ -1600,12 +1568,11 @@ export default function App() {
         noticeFn('Zuipbeker-stap toegevoegd aan het draaiboek.', 'info');
       }
       if (stepIndex >= 0) {
-        const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, bundleRef.current.teams.length, bundleRef.current.event?.zuipbeker?.revealMode ?? 'top3');
+        const fr = buildFrames(tl, (id) => (id ? pageCountsRef.current[id] || undefined : undefined), participantCountRef.current, participatingTeams(bundleRef.current).length, bundleRef.current.event?.zuipbeker?.revealMode ?? 'top3');
         const first = fr.findIndex((f) => f.stepIndex === stepIndex);
-        if (first >= 0) { await showFrame(fr[first], 'jump'); return; }
+        if (first >= 0) { await showFrame(fr[first]); return; }
       }
       // Last resort: never dump all places, start on the title screen.
-      stopMusic();
       const prize = bundleRef.current.event?.zuipbeker?.winnerPrize?.trim();
       const rankBy = zuipbekerRankBy(bundleRef.current.event?.zuipbeker);
       const ok = await updateEvent({ presentation_mode: 'standings', presentation_message: encodeZuipbeker({ title, rows, reveal: 0, rankBy, revealMode: bundleRef.current.event?.zuipbeker?.revealMode ?? 'top3', revealOrder: bundleRef.current.event?.zuipbeker?.revealOrder ?? 'winnerFirst', ...(prize ? { winnerPrize: prize } : {}) }), current_slide_index: 1 });
@@ -1629,7 +1596,6 @@ export default function App() {
     if (!await confirm({ title: 'Quiz afronden?', body: 'De eindstand komt op de beamer. Je kan de quiz daarna nog heropenen.', confirmLabel: 'Afronden' })) return;
     const directNow = parseDirectOverlay(ev.presentation_message);
     if (await updateEvent({ status: 'finished', current_round_id: null, presentation_mode: 'standings', presentation_message: '', screen_override: null, ...(directNow ? { current_slide_index: directNow.prevPage } : {}) })) {
-      stopMusic();
       noticeFn('Quiz afgerond. De eindstand staat op de beamer.');
     }
   }
@@ -1637,7 +1603,7 @@ export default function App() {
     enqueue(async () => {
       if (!await updateEvent({ status: 'live' })) return;
       const { fr, idx } = currentNav();
-      if (idx >= 0) await showFrame(fr[idx], 'restore'); else await updateEvent({ presentation_mode: 'waiting', presentation_message: '', screen_override: null });
+      if (idx >= 0) await showFrame(fr[idx]); else await updateEvent({ presentation_mode: 'waiting', presentation_message: '', screen_override: null });
     });
   }
 
@@ -1682,8 +1648,13 @@ export default function App() {
   }
 
   // Keyboard / presentation clicker (only on the live screen, never while typing).
-  const navKeysRef = useRef({ goNext, goPrev, showOverlay, finishQuiz });
-  navKeysRef.current = { goNext, goPrev, showOverlay, finishQuiz };
+  const toggleQuickBlack = () => {
+    const ev = bundleRef.current.event;
+    if (ev?.presentation_mode === 'black' && isQuickMessage(ev.presentation_message)) { backToQuiz(); return; }
+    showOverlay('black');
+  };
+  const navKeysRef = useRef({ goNext, goPrev, showOverlay, finishQuiz, toggleQuickBlack });
+  navKeysRef.current = { goNext, goPrev, showOverlay, finishQuiz, toggleQuickBlack };
   useEffect(() => {
     if (tab !== 'live') return;
     const onKey = (e: KeyboardEvent) => {
@@ -1696,7 +1667,7 @@ export default function App() {
       const k = navKeysRef.current;
       if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); k.goNext(); }
       else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); k.goPrev(); }
-      else if (e.key === 'b' || e.key === 'B' || e.key === '.') { e.preventDefault(); k.showOverlay('black'); }
+      else if (e.key === 'b' || e.key === 'B' || e.key === '.') { e.preventDefault(); k.toggleQuickBlack(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -1962,16 +1933,19 @@ export default function App() {
           <div><strong>KLJ QUIZ</strong></div>
           <button className="icon-button mobile-close" onClick={() => setMobileNav(false)} aria-label="Menu sluiten"><X size={18} /></button>
         </div>
-        <div className="event-mini-card">
-          <div className="event-mini-top"><span className={`status-dot ${event.status === 'live' ? 'is-live' : ''}`} /><span className={`mini-state ${event.status === 'live' ? 'mini-state-live' : ''}`}>{event.status === 'live' ? 'LIVE' : event.status === 'finished' ? 'AFGEROND' : 'OPBOUW'}</span></div>
-          {event.name && event.name !== 'KLJ Quiz' && <strong>{event.name}</strong>}
+        <div className={`event-mini-card is-${event.status}`}>
+          <span className={`mini-state ${event.status === 'live' ? 'mini-state-live' : event.status === 'finished' ? 'mini-state-finished' : ''}`}>
+            <span className={`status-dot ${event.status === 'live' ? 'is-live' : ''}`} aria-hidden="true" />
+            {event.status === 'live' ? 'Live bezig' : event.status === 'finished' ? 'Afgerond' : 'In opbouw'}
+          </span>
+          <strong className="event-mini-name">{event.name || 'KLJ Quiz'}</strong>
         </div>
         <nav className="side-nav" aria-label="Hoofdnavigatie">
           {navGroups.map((group, gi) => <div key={group.label} style={{ display: 'contents' }}>
             {group.label && <span className={`nav-section-label ${gi > 0 ? 'nav-section-spaced' : ''}`}>{group.label}</span>}
             {group.items.map((item) => {
               const active = (item.id === 'prizes' ? tab === 'prizes' || tab === 'zuipbeker' || tab === 'tiebreak' : tab === item.id) && (item.mode === 'attendance' ? teamMode === 'attendance' : tab !== 'teams' || teamMode !== 'attendance');
-              return <button key={`${item.id}-${item.mode ?? 'default'}`} className={`nav-item ${active ? 'nav-item-active' : ''}`} onClick={() => (item.mode === 'attendance' ? goToTeams('attendance') : setTabAndClose(item.id))}><item.icon size={18} strokeWidth={2.2} /><span>{item.label}</span>{item.chip && <span className="nav-chip">{item.chip}</span>}</button>;
+              return <button key={`${item.id}-${item.mode ?? 'default'}`} className={`nav-item ${active ? 'nav-item-active' : ''}`} onClick={() => (item.mode === 'attendance' ? (goToTeams('attendance'), setMobileNav(false)) : setTabAndClose(item.id))}><item.icon size={18} strokeWidth={2.2} /><span>{item.label}</span>{item.chip && <span className="nav-chip">{item.chip}</span>}</button>;
             })}
           </div>)}
           {isHostRole(role) && <>
@@ -2006,9 +1980,9 @@ export default function App() {
           {dataLoading && <div className="sync-strip"><RefreshCw size={14} className="spin" /> Gegevens vernieuwen…</div>}
 
           {tab === 'dashboard' && <SetupView bundle={bundle} problems={problems} onGo={(t) => (t === 'teams' ? goToTeams('roster') : setTab(t))} onCopyCode={copyCode} onCopyPresenterLink={copyPresenterLink} onOpenPresenter={openPresenterSite} codes={roleCodes} codesStatus={codesStatus} onCopyText={copyText} />}
-          {tab === 'teams' && <TeamsView bundle={bundle} mode={teamMode} setMode={setTeamMode} teamName={teamName} setTeamName={setTeamName} teamContact={teamContact} setTeamContact={setTeamContact} addTeam={addTeam} bulkTeamsOpen={bulkTeamsOpen} setBulkTeamsOpen={setBulkTeamsOpen} bulkTeamsText={bulkTeamsText} setBulkTeamsText={setBulkTeamsText} addBulkTeams={addBulkTeams} teamEditId={teamEditId} setTeamEditId={setTeamEditId} teamEditName={teamEditName} setTeamEditName={setTeamEditName} renameTeam={renameTeam} deleteTeam={deleteTeam} toggleAttendance={toggleTeamAttendance} setTable={(team, table) => void saveAttendance(team, team.is_present === true, table)} markAllPresent={markAllTeamsPresent} confirmAttendance={confirmAttendance} reopenAttendance={() => void reopenAttendance()} standing={sortedStanding} rounds={bundle.rounds} />}
+          {tab === 'teams' && <TeamsView bundle={bundle} mode={teamMode} setMode={setTeamMode} teamName={teamName} setTeamName={setTeamName} teamContact={teamContact} setTeamContact={setTeamContact} addTeam={addTeam} bulkTeamsOpen={bulkTeamsOpen} setBulkTeamsOpen={setBulkTeamsOpen} bulkTeamsText={bulkTeamsText} setBulkTeamsText={setBulkTeamsText} addBulkTeams={addBulkTeams} teamEditId={teamEditId} setTeamEditId={setTeamEditId} teamEditName={teamEditName} setTeamEditName={setTeamEditName} renameTeam={renameTeam} deleteTeam={deleteTeam} toggleAttendance={toggleTeamAttendance} setTable={async (team, table) => { const error = await saveAttendance(team, team.is_present === true, table); if (error) noticeFn(`Tafel voor ${team.name} opslaan mislukt: ${error}`, 'error'); return error; }} markAllPresent={markAllTeamsPresent} confirmAttendance={confirmAttendance} reopenAttendance={() => void reopenAttendance()} standing={sortedStanding} rounds={bundle.rounds} />}
           {tab === 'rounds' && <RoundsView bundle={bundle} selectedRoundId={selectedRoundId} setSelectedRoundId={setSelectedRoundId} addRound={addRound} roundNameInput={roundNameInput} setRoundNameInput={setRoundNameInput} roundDescriptionInput={roundDescriptionInput} setRoundDescriptionInput={setRoundDescriptionInput} roundMaxInput={roundMaxInput} setRoundMaxInput={setRoundMaxInput} roundEditDrafts={roundEditDrafts} setRoundEditDrafts={setRoundEditDrafts} saveRoundPatch={saveRoundPatch} moveRound={moveRound} deleteRound={deleteRound} onGoScores={() => setTab('files')} addTiebreak={(ans) => void addTiebreakRound(ans)} saveTiebreakAnswer={(r, ans) => void saveTiebreakAnswer(r, ans)} />}
-          {tab === 'files' && <FilesView bundle={bundle} pageCounts={pageCounts} uploading={uploading} pdfInputRef={pdfInputRef} audioInputRef={audioInputRef} onUploadPdf={(f) => void uploadFile(f, 'pdf')} onUploadAudio={(f) => void uploadFile(f, 'audio')} onDelete={(a) => void deleteAsset(a)} usedAssetIds={usedAssetIds} />}
+          {tab === 'files' && <FilesView bundle={bundle} pageCounts={pageCounts} uploading={uploading} pdfInputRef={pdfInputRef} onUploadPdf={(f) => void uploadFile(f)} onDelete={(a) => void deleteAsset(a)} usedAssetIds={usedAssetIds} />}
           {tab === 'plan' && <PlanView bundle={bundle} pageCounts={pageCounts} timeline={timeline} currentStepIndex={currentStepIndex} problems={problems} busy={busy} onChange={(t, c) => void savePlan(t, c)} onEnsureRounds={ensureRoundsFromImport} />}
           {tab === 'sponsors' && <SponsorsView bundle={bundle} step={sponsorStepAny} pageCounts={pageCounts} uploading={uploading} onUploadPdf={(f) => void uploadSponsorPdf(f)} onChange={changeSponsors} onShowNow={() => { setTab('live'); showOverlay('sponsors'); }} />}
           {(tab === 'prizes' || tab === 'zuipbeker' || tab === 'tiebreak') && <div className="score-filter-tabs prizes-tabs">

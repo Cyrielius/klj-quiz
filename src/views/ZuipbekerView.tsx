@@ -4,6 +4,7 @@ import type { Bundle, Team, ZuipbekerData, ZuipbekerRankBy } from '../types';
 import { isOrderConfigured, findOrderSession, fetchOrderProducts, fetchOrderRows } from '../lib/orderClient';
 import type { OrderProductInfo, OrderSessionInfo } from '../lib/orderClient';
 import { buildZuipbekerData, computeZuipbekerTables, formatEuro, zuipbekerRankBy, zuipbekerRanking } from '../lib/zuipbeker';
+import { participatingTeams } from '../lib/helpers';
 import type { ZuipbekerRow } from '../lib/zuipbeker';
 
 interface Props {
@@ -36,7 +37,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
   const [savingRevealMode, setSavingRevealMode] = useState(false);
 
   const rankBy = zuipbekerRankBy(data);
-  const rows = useMemo(() => zuipbekerRanking(bundle.teams, data), [bundle.teams, data]);
+  const rows = useMemo(() => zuipbekerRanking(participatingTeams(bundle), data), [bundle, data]);
   const linked = Boolean(session?.id);
   const [tableDrafts, setTableDrafts] = useState<Record<string, string>>({});
   const [tableBusy, setTableBusy] = useState<Record<string, boolean>>({});
@@ -286,7 +287,7 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
           <span><b>Aantal consumpties</b><small>Het aantal drankjes dat elk team samen bestelde.</small></span>
         </label>
       </div>
-      <p className="zuipbeker-metric-hint">De keuze past de rangschikking, de tabel en de beamer meteen aan. Bij een gelijke stand wint het hoogste besteedde bedrag.{countsPending ? ' Nog niet alle consumptieaantallen zijn opgehaald: druk op “Verversen” bij de bestelsessie.' : ''}</p>
+      <p className="zuipbeker-metric-hint">De keuze past de rangschikking, de tabel en de beamer meteen aan. Bij “Meeste geld” wint bij een gelijke stand de grootste enkele bestelling; bij “Aantal consumpties” staan gelijke aantallen op teamnaam.{countsPending ? ' Nog niet alle consumptieaantallen zijn opgehaald: druk op “Verversen” bij de bestelsessie.' : ''}</p>
     </section>
     <section className="panel zuipbeker-prize">
       <div className="panel-heading"><div><h2><Trophy size={19} /> Prijs voor de winnaar</h2></div></div>
@@ -396,18 +397,36 @@ export function ZuipbekerView({ bundle, busy, onSave, onSaveTable, onShow, onSet
 
     <section className="panel zuipbeker-ranking">
       <div className="panel-heading"><div><h2><Trophy size={19} /> {data.orderSessionName ? `Zuipbeker · ${data.orderSessionName}` : 'Zuipbeker'}</h2></div><button className="btn btn-primary btn-small" disabled={!rows.length || savingRankBy} onClick={show}><MonitorPlay size={14} /> Toon op beamer</button></div>
-      {rows.length ? <div className="table-wrap"><table className={`data-table zuipbeker-table is-${rankBy}`}>
-        <thead><tr><th>POS.</th><th>TEAM</th><th>TAFEL</th><th>CONSUMPTIES</th><th>BESTEDEN</th><th>GROOTSTE BESTELLING</th><th>BESTELLINGEN</th></tr></thead>
-        <tbody>{rows.map((row, i) => <tr key={`${row.table}-${row.name}`}>
-          <td><span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span></td>
-          <td><strong>{row.name}</strong></td>
-          <td>{row.table ? `Tafel ${row.table}` : <span className="zuipbeker-no-table">Geen tafel</span>}</td>
-          <td className={rankBy === 'drinks' ? 'zuipbeker-rank-cell' : ''}><strong>{row.drinks}</strong></td>
-          <td className={rankBy === 'money' ? 'zuipbeker-rank-cell' : ''}><strong>{formatEuro(row.total)}</strong></td>
-          <td>{formatEuro(row.largestOrder)}</td>
-          <td>{row.orders}</td>
-        </tr>)}</tbody>
-      </table></div> : <div className="subtle-label zuipbeker-empty">Geen teams met een tafelnummer.</div>}
+      {rows.length ? <>
+        <div className="table-wrap zuipbeker-table-wrap"><table className={`data-table zuipbeker-table is-${rankBy}`}>
+          <thead><tr><th>POS.</th><th>TEAM</th><th>TAFEL</th><th>CONSUMPTIES</th><th>BESTEDEN</th><th>GROOTSTE BESTELLING</th><th>BESTELLINGEN</th></tr></thead>
+          <tbody>{rows.map((row, i) => <tr key={`${row.table}-${row.name}`}>
+            <td><span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span></td>
+            <td><strong>{row.name}</strong></td>
+            <td>{row.table ? <span className="zuipbeker-table-nowrap">Tafel {row.table}</span> : <span className="zuipbeker-no-table">Geen tafel</span>}</td>
+            <td className={rankBy === 'drinks' ? 'zuipbeker-rank-cell' : ''}><strong>{row.drinks ?? '—'}</strong></td>
+            <td className={rankBy === 'money' ? 'zuipbeker-rank-cell' : ''}><strong>{formatEuro(row.total)}</strong></td>
+            <td>{formatEuro(row.largestOrder)}</td>
+            <td>{row.orders}</td>
+          </tr>)}</tbody>
+        </table></div>
+        <ul className="zuipbeker-cards" aria-label="Zuipbeker-ranglijst">
+          {rows.map((row, i) => <li key={`card-${row.table}-${row.name}`} className="zuipbeker-card">
+            <div className="zuipbeker-card-top">
+              <span className={`rank-badge ${i === 0 ? 'rank-1' : ''}`}>{i + 1}</span>
+              <div className="zuipbeker-card-team"><strong>{row.name}</strong><small>{row.table ? `Tafel ${row.table}` : 'Geen tafel'}</small></div>
+              <div className="zuipbeker-card-main"><small>{rankBy === 'drinks' ? 'Consumpties' : 'Besteed'}</small><strong>{rankBy === 'drinks' ? (row.drinks != null ? row.drinks.toLocaleString('nl-BE') : '—') : formatEuro(row.total)}</strong></div>
+            </div>
+            <dl className="zuipbeker-card-meta">
+              {rankBy === 'drinks'
+                ? <div><dt>Besteed</dt><dd>{formatEuro(row.total)}</dd></div>
+                : <div><dt>Consumpties</dt><dd>{row.drinks ?? '—'}</dd></div>}
+              <div><dt>Grootste bestelling</dt><dd>{formatEuro(row.largestOrder)}</dd></div>
+              <div><dt>Bestellingen</dt><dd>{row.orders}</dd></div>
+            </dl>
+          </li>)}
+        </ul>
+      </> : <div className="subtle-label zuipbeker-empty">Geen teams met een tafelnummer.</div>}
     </section>
 
     <button className="sr-only" disabled={busy || loading} onClick={() => void applySelection()}>Toepassen</button>

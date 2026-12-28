@@ -7,20 +7,21 @@ import { isSupabaseConfigured } from '../lib/supabase';
 import { EmptyState } from '../components/common';
 
 /** Vast tafelnummer per team (voor de zuipbeker); pas opslaan bij blur/Enter. */
-function TableNumberInput({ team, onCommit }: { team: Team; onCommit: (table: number | null) => void }) {
+function TableNumberInput({ team, onCommit }: { team: Team; onCommit: (table: number | null) => Promise<string | null> }) {
   const display = team.table_number ? String(team.table_number) : '';
   const [draft, setDraft] = useState(display);
   useEffect(() => setDraft(display), [display]);
-  const commit = () => {
+  const commit = async () => {
     const text = draft.trim();
     if (text !== '' && !/^\d{1,4}$/.test(text)) { setDraft(display); return; }
     const value = text === '' ? null : Number(text);
-    if (value !== (team.table_number ?? null)) onCommit(value);
-    else setDraft(display);
+    if (value === (team.table_number ?? null)) { setDraft(display); return; }
+    const error = await onCommit(value);
+    if (error) setDraft(display);
   };
   return <label className="team-table-input" title="Vast tafelnummer voor de zuipbeker">
     <small>TAFEL</small>
-    <input className="input" inputMode="numeric" placeholder="—" value={draft} onChange={(e) => setDraft(e.target.value.replace(/\D/g, '').slice(0, 4))} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
+    <input className="input" inputMode="numeric" placeholder="—" value={draft} onChange={(e) => setDraft(e.target.value.replace(/\D/g, '').slice(0, 4))} onBlur={() => void commit()} onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }} />
   </label>;
 }
 
@@ -45,7 +46,7 @@ export function TeamsView(props: {
   renameTeam: (team: Team) => void;
   deleteTeam: (team: Team) => void;
   toggleAttendance: (team: Team) => void;
-  setTable: (team: Team, table: number | null) => void;
+  setTable: (team: Team, table: number | null) => Promise<string | null>;
   markAllPresent: () => void;
   confirmAttendance: () => void;
   reopenAttendance: () => void;

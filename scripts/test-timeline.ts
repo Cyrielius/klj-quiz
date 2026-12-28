@@ -8,7 +8,7 @@ import type { DrawState } from '../src/lib/drawing';
 import { isValidPointsInput, isValidPointsValue } from '../src/lib/pointsInput';
 import { rankTeams, tiebreakAnswer, tiebreakWinner, isTiebreakRound, tiebreakDescription } from '../src/lib/tiebreak';
 import { encodeSponsors, parseSponsors, sponsorPage, parseStandings, encodeStandings } from '../src/lib/sponsors';
-import { encodeDirectOverlay, parseDirectOverlay, presentationMessageText } from '../src/lib/direct';
+import { encodeDirectOverlay, encodeQuickMessage, isQuickMessage, parseDirectOverlay, presentationMessageText } from '../src/lib/direct';
 import { normalizeTimeline } from '../src/lib/normalizeTimeline';
 import { resolvePresentationScreenState } from '../src/presenter/presentationState';
 import { computeZuipbekerTables, encodeZuipbeker, parseZuipbeker, zuipbekerHasRevealedPlace, zuipbekerRanking, zuipbekerRevealSequence } from '../src/lib/zuipbeker';
@@ -38,6 +38,21 @@ const plan: TimelineStep[] = [
   { id: '5', kind: 'pdf', title: 'Hele B', assetId: 'B', page: 1 }, // no endPage -> whole PDF (4 pages)
 ];
 
+test('quick screens: marker stripped for parsing and audience text', () => {
+  const quickStandings = encodeQuickMessage(encodeStandings('top3'));
+  assert.equal(isQuickMessage(quickStandings), true);
+  assert.equal(isQuickMessage(encodeStandings('top3')), false);
+  assert.equal(parseStandings(quickStandings), 'top3');
+  assert.equal(parseStandings(encodeStandings('order')), 'order');
+  const quickSponsors = encodeQuickMessage(encodeSponsors({ seconds: 8, start: 2, end: 5 }));
+  assert.equal(isQuickMessage(quickSponsors), true);
+  assert.deepEqual(parseSponsors(quickSponsors), { seconds: 8, start: 2, end: 5 });
+  assert.equal(parseSponsors(quickSponsors) !== null, true);
+  assert.equal(presentationMessageText(encodeQuickMessage('PAUZE'), 'PAUZE'), 'PAUZE');
+  assert.equal(presentationMessageText(encodeQuickMessage(''), 'NU INDIENEN AUB'), 'NU INDIENEN AUB');
+  assert.equal(presentationMessageText(encodeQuickMessage('Eigen tekst'), 'PAUZE'), 'Eigen tekst');
+  assert.equal(parseCeremony(encodeQuickMessage(encodeCeremony(0, { start: 0, order: 'winnerFirst' }))), null);
+});
 test('direct pause payload is decoded for the audience and metadata never leaks', () => {
   const reported = '__klj-direct-v1__:89:pause:step-mxwmbqqy-7i-h5i3:PAUZE%20%C2%B7%20TIEN%20MINUTEN';
   assert.deepEqual(parseDirectOverlay(reported), {
@@ -114,10 +129,6 @@ test('live page outside the step range snaps to the nearest page', () => {
   assert.equal(f[findFrameIndex(f, 1, 9)].page, 5);
   assert.equal(f[findFrameIndex(f, 1, 1)].page, 3);
 });
-test('music step with a PDF shows pages; without PDF it is one frame', () => {
-  const t: TimelineStep[] = [{ id: 'm', kind: 'music', title: 'm', assetId: 'A', page: 2, endPage: 3, audioAssetId: 'au' }, { id: 'n', kind: 'music', title: 'n', audioAssetId: 'au' }];
-  assert.equal(buildFrames(t, pc).length, 3);
-});
 test('cursor after removal', () => {
   assert.equal(cursorAfterRemoval(2, 2, 4), 2);
   assert.equal(cursorAfterRemoval(3, 1, 4), 2);
@@ -160,30 +171,27 @@ test('pauze en indienmoment: zowel PDF-dia als website-scherm', () => {
   ], pc);
   assert.deepEqual(frames.map((f) => `${f.stepIndex}:${f.page}`), ['0:null', '1:null', '2:2', '3:3']);
 });
-test('layout: rounds, slides, music and the ceremony become a full plan', () => {
+test('layout: rounds, slides and the ceremony become a full plan', () => {
   const opts = { submissionText: 'NU INDIENEN AUB', ending: 'ceremony' as const };
   const t = buildTimelineFromSegments([
     { id: 'a', type: 'slide', title: 'Welkom', assetId: 'A', startPage: 1, endPage: 2 },
     { id: 'b', type: 'question', title: 'Ronde 1', roundId: 'r1', assetId: 'A', startPage: 3, endPage: 5, submission: true, standings: false },
     { id: 'c', type: 'slide', title: 'Sponsor', assetId: 'A', startPage: 6, endPage: 6 },
-    { id: 'd', type: 'question', title: 'Muziek', roundId: 'r2', assetId: 'A', startPage: 7, endPage: 9, submission: true, standings: true, audioAssetId: 'au' },
+    { id: 'd', type: 'question', title: 'Muziek', roundId: 'r2', assetId: 'A', startPage: 7, endPage: 9, submission: true, standings: true },
   ], opts);
-  assert.deepEqual(t.map((s) => s.kind), ['pdf', 'pdf', 'submission', 'pdf', 'music', 'pdf', 'submission', 'standings', 'ceremony']);
+  assert.deepEqual(t.map((s) => s.kind), ['pdf', 'pdf', 'submission', 'pdf', 'pdf', 'submission', 'standings', 'ceremony']);
   assert.equal(t[0].pdfKind, 'slide');
   assert.equal(t[1].pdfKind, 'question');
   assert.equal(t[3].segment, 'slide');
   assert.equal(t[3].title, 'Sponsor');
   assert.equal(t[4].page, 7);
-  assert.equal(t[4].endPage, 7);
-  assert.equal(t[4].autoPlayMusic, true);
-  assert.equal(t[5].page, 8);
-  assert.equal(t[5].endPage, 9);
-  assert.equal(t[5].pdfKind, 'question');
+  assert.equal(t[4].endPage, 9);
+  assert.equal(t[4].pdfKind, 'question');
+  assert.equal(t[4].roundId, 'r2');
   assert.equal(t[5].roundId, 'r2');
   assert.equal(t[6].roundId, 'r2');
-  assert.equal(t[7].roundId, 'r2');
-  assert.equal(t[7].standingsMode, 'order');
-  assert.equal(t[8].title, 'Prijsuitreiking rondes');
+  assert.equal(t[6].standingsMode, 'order');
+  assert.equal(t[7].title, 'Prijsuitreiking rondes');
   assert.equal(new Set(t.map((s) => s.id)).size, t.length);
 });
 test('layout: rows without a PDF are skipped, bad end page is fixed, other endings work', () => {
@@ -208,7 +216,7 @@ test('layout round-trips: plan -> segments -> plan', () => {
   const opts = { submissionText: 'KLAAR!', ending: 'ceremony' as const };
   const segs = [
     { id: 'a', type: 'slide' as const, title: 'Bar Jef', assetId: 'A', startPage: 1, endPage: 1 },
-    { id: 'b', type: 'question' as const, title: 'Muziek', roundId: 'r2', assetId: 'A', startPage: 2, endPage: 4, submission: true, standings: true, standingsMode: 'top3' as const, audioAssetId: 'au' },
+    { id: 'b', type: 'question' as const, title: 'Muziek', roundId: 'r2', assetId: 'A', startPage: 2, endPage: 4, submission: true, standings: true, standingsMode: 'top3' as const },
   ];
   const built = buildTimelineFromSegments(segs, opts);
   const back = segmentsFromTimeline(built, new Map([['r2', 'Ronde 2']]));
@@ -217,7 +225,6 @@ test('layout round-trips: plan -> segments -> plan', () => {
   assert.equal(back.segments[1].type, 'question');
   assert.equal(back.segments[1].startPage, 2);
   assert.equal(back.segments[1].endPage, 4);
-  assert.equal(back.segments[1].audioAssetId, 'au');
   assert.equal(back.segments[1].roundId, 'r2');
   assert.equal(back.segments[1].submission, true);
   assert.equal(back.segments[1].standings, true);
@@ -226,7 +233,7 @@ test('layout round-trips: plan -> segments -> plan', () => {
   assert.equal(back.ending, 'ceremony');
   assert.equal(back.submissionText, 'KLAAR!');
   const again = buildTimelineFromSegments(back.segments, { submissionText: back.submissionText, ending: back.ending });
-  const sig = (st: TimelineStep[]) => st.map((s) => `${s.kind}|${s.title}|${s.page ?? ''}-${s.endPage ?? ''}|${s.audioAssetId ?? ''}|${s.standingsMode ?? ''}`).join('\n');
+  const sig = (st: TimelineStep[]) => st.map((s) => `${s.kind}|${s.title}|${s.page ?? ''}-${s.endPage ?? ''}|${s.standingsMode ?? ''}`).join('\n');
   assert.equal(sig(again), sig(built));
 });
 test('zuipbeker reveal order supports winner-first and classic podium order', () => {
@@ -283,19 +290,20 @@ test('ceremony config (older plans) and message encoding', () => {
   assert.equal(parseCeremony(encodeTiebreakCard()), null);
 });
 test('copying a quiz remaps files/rounds and drops live state', () => {
-  const src: TimelineStep[] = [{ id: 's1', kind: 'pdf', title: 'R1', assetId: 'oldA', roundId: 'oldR', page: 1, endPage: 3 }, { id: 's2', kind: 'submission', title: 'In', roundId: 'oldR', receivedTeamIds: ['t1'] }, { id: 's3', kind: 'music', title: 'M', audioAssetId: 'gone' }];
+  const src: TimelineStep[] = [{ id: 's1', kind: 'pdf', title: 'R1', assetId: 'oldA', roundId: 'oldR', page: 1, endPage: 3 }, { id: 's2', kind: 'submission', title: 'In', roundId: 'oldR', receivedTeamIds: ['t1'] }, { id: 's3', kind: 'standings', title: 'S', roundId: 'oldR' }];
   const out = remapTimeline(src, new Map([['oldA', 'newA']]), new Map([['oldR', 'newR']]));
   assert.equal(out[0].assetId, 'newA'); assert.equal(out[0].roundId, 'newR');
-  assert.equal(out[1].receivedTeamIds, undefined); assert.equal(out[2].audioAssetId, undefined); assert.ok(!('audioAssetId' in out[2]));
+  assert.equal(out[1].receivedTeamIds, undefined); assert.equal(out[2].roundId, 'newR');
+  const missing = remapTimeline([{ id: 'x', kind: 'pdf', title: 'Weg', assetId: 'gone', roundId: 'gone', page: 1 }], new Map(), new Map());
+  assert.ok(!('assetId' in missing[0])); assert.ok(!('roundId' in missing[0]));
 });
 test('checkTimeline finds missing files and pages that do not exist', () => {
   const problems = checkTimeline([
     { id: '1', kind: 'pdf', title: 'A', page: 1 },
     { id: '2', kind: 'pdf', title: 'B', assetId: 'B', page: 9 },
-    { id: '3', kind: 'music', title: 'C' },
     { id: '4', kind: 'pdf', title: 'D', assetId: 'A', page: 1 },
   ], (id) => (id === 'A' ? null : id === 'B' ? null : 'bestand ontbreekt'), pc);
-  assert.equal(problems.length, 3);
+  assert.deepEqual(problems.map((p) => p.stepIndex), [0, 1]);
 });
 test('drawing: points append to a stroke, new page resets, undo/clear work', () => {
   let st: DrawState = { key: '', strokes: [] };
@@ -351,16 +359,15 @@ test('direct gekozen pauze/indienmoment: tijdelijke weergave bewaart de draaiboe
   assert.equal(parseDirectOverlay(generic)?.stepId, undefined);
   assert.equal(presentationMessageText(generic, 'NU INDIENEN AUB'), 'NU INDIENEN AUB');
 });
-test('checkTimeline: end page beyond the PDF is reported (pdf, sponsors, music)', () => {
+test('checkTimeline: end page beyond the PDF is reported (pdf, sponsors)', () => {
   const ok = () => null;
   const count = (id: string) => (id === 'A' ? 5 : undefined);
   const problems = checkTimeline([
     { id: '1', kind: 'pdf', title: 'P', assetId: 'A', page: 2, endPage: 9 },
     { id: '2', kind: 'sponsors', title: 'S', assetId: 'A', page: 1, endPage: 6 },
-    { id: '3', kind: 'music', title: 'M', audioAssetId: 'Z', assetId: 'A', page: 4, endPage: 8 },
     { id: '4', kind: 'pdf', title: 'ok', assetId: 'A', page: 1, endPage: 5 },
   ], ok, count);
-  assert.deepEqual(problems.map((p) => p.stepIndex), [0, 1, 2]);
+  assert.deepEqual(problems.map((p) => p.stepIndex), [0, 1]);
 });
 test('points input: 0..999999,99 with at most two decimals', () => {
   for (const v of ['0', '10', '7,5', '7.25', '999999.99']) assert.equal(isValidPointsInput(v), true, v);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { clearOutbox, enqueue, flushOutbox, loadOutbox } from '../src/lib/outbox';
+import { clearOutbox, discardOutbox, enqueue, flushOutbox, loadOutbox } from '../src/lib/outbox';
 
 class MemoryStorage {
   private values = new Map<string, string>();
@@ -43,8 +43,16 @@ async function main() {
   assert.equal(concurrentResult.pending, 1, 'an edit queued during a flush is not overwritten');
   assert.equal(loadOutbox()[0].kind === 'score' ? loadOutbox()[0].points : null, 9);
 
+  // Na "opnieuw beginnen" mogen oude, nog niet verstuurde puntwijzigingen de gewiste punten niet terugzetten.
   clearOutbox();
-  console.log('3 outbox tests geslaagd');
+  enqueue({ kind: 'score', eventId: 'event-1', roundId: 'round-1', teamId: 'team-1', points: 4 });
+  enqueue({ kind: 'attendance', eventId: 'event-1', teamId: 'team-1', present: true, tableNumber: 3 });
+  assert.equal(discardOutbox((entry) => entry.eventId === 'event-1' && entry.kind === 'score'), 1);
+  assert.equal(loadOutbox().length, 1, 'only the queued score is discarded');
+  assert.equal(loadOutbox()[0].kind, 'attendance');
+
+  clearOutbox();
+  console.log('4 outbox tests geslaagd');
 }
 
 void main().catch((error: unknown) => {

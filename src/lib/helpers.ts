@@ -72,27 +72,6 @@ export const isPptx = (name: string) => /\.pptx?$/i.test(name);
 export const isPdfName = (name: string) => /\.pdf$/i.test(name);
 export const isPdfAsset = (asset: Asset | undefined | null): boolean => Boolean(asset && isPdfName(asset.original_name));
 export const cleanFileName = (name: string) => name.normalize('NFKD').replace(/[^a-zA-Z0-9._-]+/g, '-').replace(/-+/g, '-').slice(-120);
-export const SUPPORTED_AUDIO_MIME_TYPES = new Set([
-  'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/ogg',
-  'audio/mp4', 'audio/m4a', 'audio/x-m4a', 'audio/aac', 'audio/aacp',
-  'audio/flac', 'audio/x-flac', 'audio/webm', 'audio/opus',
-]);
-export function isAudioAsset(asset: Asset | undefined | null): boolean {
-  return Boolean(asset && (/^audio\//i.test(asset.mime_type) || /\.(mp3|wav|ogg|m4a|mp4|aac|flac|webm|opus)$/i.test(asset.original_name)));
-}
-export function audioMimeType(file: File) {
-  const name = file.name.toLowerCase();
-  if (name.endsWith('.mp3')) return 'audio/mpeg';
-  if (name.endsWith('.wav')) return 'audio/wav';
-  if (name.endsWith('.ogg')) return 'audio/ogg';
-  if (name.endsWith('.m4a') || name.endsWith('.mp4')) return 'audio/mp4';
-  if (name.endsWith('.aac')) return 'audio/aac';
-  if (name.endsWith('.flac')) return 'audio/flac';
-  if (name.endsWith('.webm')) return 'audio/webm';
-  if (name.endsWith('.opus')) return 'audio/opus';
-  const type = file.type.toLowerCase();
-  return SUPPORTED_AUDIO_MIME_TYPES.has(type) ? type : '';
-}
 export const fmtPoints = (points: number) => { const value = Number(points); if (!Number.isFinite(value)) return '0'; return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/\.?0+$/, '').replace('.', ','); };
 
 export async function loadBundle(event: QuizEvent): Promise<Bundle> {
@@ -118,7 +97,10 @@ export async function loadBundle(event: QuizEvent): Promise<Bundle> {
 export function scoreFor(scores: Score[], teamId: string, roundId: string) {
   return scores.find((s) => s.team_id === teamId && s.round_id === roundId);
 }
+/** Teams that count on the beamer: once attendance is confirmed, absent teams are left out. */
+export const participatingTeams = (bundle: Bundle): Team[] =>
+  bundle.event?.attendance_confirmed === true ? bundle.teams.filter((team) => team.is_present === true) : bundle.teams;
+
 export function standings(bundle: Bundle) {
-  const teams = bundle.teams.filter((team) => bundle.event?.attendance_confirmed !== true || team.is_present === true);
-  return rankTeams(teams, bundle.scores, bundle.rounds);
+  return rankTeams(participatingTeams(bundle), bundle.scores, bundle.rounds);
 }

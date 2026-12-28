@@ -222,8 +222,6 @@
 .timeline-control-panel { margin-top: 22px; }
 .timeline-add-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px; padding:16px; margin:16px 0; background:var(--surface-soft, #f7f8fb); border:1px solid var(--border, #e7e9ef); border-radius:14px; }
 .timeline-wide { grid-column:1 / -1; }
-.timeline-audio-row { display:flex; align-items:end; gap:12px; flex-wrap:wrap; }
-.timeline-audio-row .stack-label { flex:1; min-width:220px; }
 .timeline-add-button { justify-self:start; }
 .timeline-list { display:grid; gap:8px; }
 .timeline-row { display:flex; align-items:center; gap:12px; padding:12px; border:1px solid var(--border, #e7e9ef); border-radius:12px; min-width:0; }
@@ -270,7 +268,7 @@
 .file-list{display:flex;flex-direction:column}
 .file-row{display:flex;align-items:center;gap:12px;padding:12px 16px;border-top:1px solid var(--wash)}
 .file-row-active{background:#f3f6ee}.file-row-warn{background:var(--surface)6e6}
-.file-icon{width:36px;height:36px;display:grid;place-items:center;background:var(--ink);color:var(--yellow);flex:none}.file-icon-audio{background:var(--pink);color:var(--accent-ink)}
+.file-icon{width:36px;height:36px;display:grid;place-items:center;background:var(--ink);color:var(--yellow);flex:none}
 .file-main{flex:1;min-width:0}.file-main strong{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.file-main small{color:var(--mute);font-size:12px}.file-error{color:#b00020;font-weight:700}
 .file-preview-stage,.plan-preview-stage{height:min(56vh,520px);background:#1a1b17;border:var(--border);margin:0 16px}
 .file-preview-controls{display:flex;align-items:center;gap:12px;padding:12px 16px;flex-wrap:wrap}
@@ -288,7 +286,7 @@
 .plan-step-head{display:flex;align-items:center;gap:10px;padding:10px 12px}
 .plan-step-num{font-weight:900;font-size:12px;color:var(--mute)}
 .plan-step-icon{width:30px;height:30px;display:grid;place-items:center;background:var(--ink);color:var(--accent-ink);flex:none}
-.plan-kind-submission{background:var(--orange)}.plan-kind-music{background:var(--pink)}.plan-kind-standings{background:var(--blue)}.plan-kind-pause,.plan-kind-black{background:#555}
+.plan-kind-submission{background:var(--orange)}.plan-kind-standings{background:var(--blue)}.plan-kind-pause,.plan-kind-black{background:#555}
 .plan-step-title{flex:1;min-width:0}.plan-step-title small{display:block;color:var(--mute);font-size:12px;margin-top:2px}
 .plan-step-actions{display:flex;gap:4px}
 .plan-step-fields{display:flex;flex-wrap:wrap;gap:10px 14px;padding:0 12px 12px;align-items:flex-end}
@@ -877,3 +875,126 @@ html,body,#root{background:var(--paper);color:var(--ink)}
 .screen-color-actions{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
 .screen-color-actions .field-hint{margin:0}
 @media(max-width:520px){.screen-color-grid{grid-template-columns:1fr}}
+
+/* --------- Schiftingsvraag-tab (Prijzen → Schiftingsvraag) --------- */
+.tiebreak-panel .panel-heading,.tiebreak-prize-panel .panel-heading{flex-wrap:wrap;gap:10px}
+.tiebreak-empty{padding:2px 16px 8px;color:var(--mute);font-size:13px;line-height:1.6}
+.tiebreak-empty p{margin:0 0 12px}
+.tiebreak-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding:2px 16px 4px}
+.tiebreak-facts>div{display:flex;flex-direction:column;gap:5px;min-width:0;padding:12px 14px;border:1.5px solid var(--line);background:var(--wash)}
+.tiebreak-facts span{font-size:11px;font-weight:900;letter-spacing:.09em;text-transform:uppercase;color:var(--mute);line-height:1.3}
+.tiebreak-facts strong{font-size:20px;font-weight:900;letter-spacing:-.03em;line-height:1.15;overflow-wrap:anywhere}
+.tiebreak-panel .tiebreak-note,.tiebreak-prize-panel .tiebreak-note{font-size:13px;line-height:1.6;color:var(--mute)}
+.tiebreak-panel .tiebreak-note.is-pending,.tiebreak-prize-panel .tiebreak-note.is-pending{color:#8a6a1f;font-weight:700}
+.tiebreak-prize-panel .sponsor-actions{padding:4px 16px 14px}
+.tiebreak-prize-toggle{display:flex;align-items:flex-start;gap:11px;margin:0 16px 12px;padding:13px 14px;border:1.5px solid var(--line);background:var(--surface);cursor:pointer}
+.tiebreak-prize-toggle input{margin-top:3px;width:18px;height:18px;flex:none;accent-color:var(--accent);cursor:pointer}
+.tiebreak-prize-toggle>span{display:flex;flex-direction:column;gap:4px;min-width:0}
+.tiebreak-prize-toggle b{font-size:13px;line-height:1.35}
+.tiebreak-prize-toggle small{font-size:12px;line-height:1.5;color:var(--mute)}
+.tiebreak-prize-toggle:has(input:checked){border-color:var(--ink);background:var(--surface)}
+.prize-tiebreak-row{display:grid;grid-template-columns:minmax(0,1fr) 200px;gap:8px;margin:0 16px 4px}
+.prize-tiebreak-row .input{min-width:0;width:100%}
+@media(max-width:640px){
+  .tiebreak-facts{grid-template-columns:1fr;gap:8px}
+  .tiebreak-facts>div{flex-direction:row;align-items:baseline;justify-content:space-between;gap:14px;padding:10px 12px}
+  .tiebreak-facts strong{font-size:17px;text-align:right}
+  .prize-tiebreak-row{grid-template-columns:1fr}
+}
+
+/* --------- Prijzen: prijsrijen passen op een gsm --------- */
+.prize-add{display:flex;flex-wrap:wrap;gap:8px}
+@media(max-width:700px){
+  .prize-head{display:none}
+  .prize-rows{gap:8px}
+  .prize-row{grid-template-columns:minmax(0,1fr) auto!important;grid-template-areas:"place remove" "prize prize" "anim anim";gap:8px;padding:10px;border:1.5px solid var(--line);background:var(--surface)}
+  .prize-row>:nth-child(1){grid-area:place}
+  .prize-row>:nth-child(2){grid-area:prize}
+  .prize-row>:nth-child(3){grid-area:anim}
+  .prize-row>:nth-child(4){grid-area:remove;align-self:stretch;width:38px;height:auto}
+}
+
+/* --------- Bediening op een gsm: de grote Volgende-knop past altijd --------- */
+@media(max-width:640px){
+  .live-nav{gap:8px}
+  .live-prev{min-width:0;min-height:60px;padding:10px 14px;flex:none}
+  .live-next{flex:1 1 0;min-width:0;min-height:60px;font-size:15px;padding:10px 12px;gap:8px;justify-content:flex-start}
+  .live-next>span{flex:1;min-width:0}
+  .live-next strong{font-size:14px;line-height:1.25;white-space:normal}
+  .live-next small{display:none}
+}
+
+/* --------- Zuipbeker-ranglijst: kaarten op een gsm --------- */
+.zuipbeker-cards{display:none}
+@media(max-width:700px){
+  .zuipbeker-table-wrap{display:none}
+  .zuipbeker-cards{display:flex;flex-direction:column;gap:8px;margin:0;padding:0 12px 12px;list-style:none}
+  .zuipbeker-card{border:1.5px solid var(--line);background:var(--surface);padding:10px 12px;display:flex;flex-direction:column;gap:8px}
+  .zuipbeker-card:first-child{border-color:var(--ink)}
+  .zuipbeker-card-top{display:flex;align-items:center;gap:10px;min-width:0}
+  .zuipbeker-card-team{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+  .zuipbeker-card-team strong{font-size:14px;line-height:1.25;overflow-wrap:anywhere}
+  .zuipbeker-card-team small{font-size:12px;color:var(--mute)}
+  .zuipbeker-card-main{display:flex;flex-direction:column;align-items:flex-end;gap:2px;text-align:right;flex:none}
+  .zuipbeker-card-main small{font-size:10px;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+  .zuipbeker-card-main strong{font-size:17px;font-weight:900;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+  .zuipbeker-card-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0;padding-top:8px;border-top:1px solid var(--line-soft)}
+  .zuipbeker-card-meta div{min-width:0}
+  .zuipbeker-card-meta dt{font-size:10px;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:var(--mute);line-height:1.3}
+  .zuipbeker-card-meta dd{margin:2px 0 0;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums}
+}
+
+/* --------- Punten invoeren op een gsm: geen afgekapte opslaan-kolom --------- */
+@media(max-width:560px){
+  .score-entry-table th:nth-child(2),.score-entry-table td:nth-child(2),
+  .score-entry-table th:nth-child(3),.score-entry-table td:nth-child(3){display:none}
+  .score-entry-table th:nth-child(1),.score-entry-table td:nth-child(1){padding-left:10px;min-width:0}
+  .score-entry-table .team-cell>strong{max-width:118px}
+  .score-input{width:60px}
+  .score-input-wrap{gap:4px;flex-wrap:wrap}
+  .score-input-wrap>span{font-size:10px}
+  .save-score-button{min-width:34px;width:34px;padding:5px;font-size:0;gap:0}
+  .save-score-button svg{width:15px;height:15px}
+  .night-round-tabs{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));overflow:visible}
+  .night-round-tabs>button{min-width:0}
+}
+
+/* --------- Leesbare labels op een gsm (geen 7-8px tekst meer) --------- */
+@media(max-width:520px){
+  .data-table thead th{font-size:10px;letter-spacing:.06em}
+  .stat-top,.stat-foot,.panel-heading-note{font-size:10px}
+  .team-table-input small,.round-max-edit span,.round-score-count small,.active-round-kicker,.team-row-score small{font-size:10px}
+  .score-filter-tabs button{font-size:11px;padding:6px 7px}
+  .round-description-edit{font-size:11px}
+  .round-select-button{font-size:10px}
+  .team-mode-tab small,.presence-status-chip,.checklist-row small,.setup-step-state,.night-round-tabs>button small,.night-round-tabs>button em,.night-table-field label{font-size:10px}
+  .round-live-tag{font-size:10px}
+}.zuipbeker-table-nowrap{white-space:nowrap}
+
+/* --------- Zuipbeker: prijs- en onthullingspaneel netjes binnen de rand --------- */
+.zuipbeker-prize>.plan-wide,.zuipbeker-prize-order>.plan-wide{display:flex;flex-direction:column;gap:6px;margin:0 18px 14px;font-size:12px;font-weight:900;color:#52574f}
+.zuipbeker-prize>.plan-wide .input,.zuipbeker-prize-order>.plan-wide .input{font-weight:500}
+.zuipbeker-prize>.plan-wide .subtle-label,.zuipbeker-prize-order>.plan-wide .subtle-label{font-weight:500;line-height:1.5;margin-top:2px}
+@media(max-width:700px){.zuipbeker-prize>.plan-wide,.zuipbeker-prize-order>.plan-wide{margin:0 12px 12px}}
+
+/* --------- Statuskaart in de zijbalk: duidelijke statuspil + evenementnaam --------- */
+.event-mini-card{display:flex;flex-direction:column;align-items:flex-start;gap:8px;border:1px solid #383b34;background:#1a1b17;padding:12px;margin:0 0 20px}
+.event-mini-card .mini-state{display:inline-flex;align-items:center;gap:7px;margin:0;padding:4px 8px;font-size:10px;line-height:1;font-weight:900;letter-spacing:.12em;text-transform:uppercase;color:#d4d8cc;background:#2b2e28;border:1px solid #565a4f}
+.event-mini-card .mini-state .status-dot{width:7px;height:7px;border-radius:50%;background:currentColor;box-shadow:none;border:0}
+.event-mini-card .mini-state.mini-state-live{background:var(--yellow);border-color:var(--yellow);color:#1b1b18}
+.event-mini-card .mini-state.mini-state-finished{background:#3a3e35;border-color:#6f7568;color:#e9e6dc}
+.event-mini-card .event-mini-name{display:block;margin:0;font-size:16px;line-height:1.25;font-weight:900;letter-spacing:-.02em;color:#f4f3ec;overflow-wrap:anywhere}
+.sidebar .event-mini-card{margin-bottom:18px;background:#2b2e28;border-color:var(--sidebar-line)}
+.sidebar .event-mini-card .event-mini-name{color:var(--sidebar-ink)}
+
+/* --------- Snelbediening: actieve knop duidelijk gemarkeerd --------- */
+.live-quickbar .quick-btn{display:inline-flex;align-items:center;gap:7px}
+.live-quickbar .quick-btn.btn-quick-active{background:var(--yellow);border-color:var(--ink);color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);font-weight:900}
+.live-quickbar .quick-btn.btn-quick-active:hover{background:#ffe066}
+.live-quickbar-back{font-style:normal;color:#8a6a1f;font-weight:700}
+
+/* --------- Punten: voortgang per ronde en voor de hele quiz --------- */
+.scoring-progress-group{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px 18px}
+.quiz-progress-mini{width:215px}
+.quiz-progress-mini strong small{font-size:11px;font-weight:600;color:var(--mute);letter-spacing:0}
+@media(max-width:800px){.scoring-progress-group{width:100%;justify-content:flex-start}.scoring-progress-group .round-progress-mini{flex:1 1 150px;width:auto}}

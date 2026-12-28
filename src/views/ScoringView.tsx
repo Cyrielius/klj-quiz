@@ -22,6 +22,16 @@ export function ScoringView(props: {
   const selectedRound = orderedRounds.find((round) => round.id === props.selectedRoundId) ?? orderedRounds[0] ?? null;
   const [listFilter, setListFilter] = useState<'all' | 'scored' | 'missing'>('all');
   const presentTeams = props.bundle.event?.attendance_confirmed === true ? props.bundle.teams.filter((team) => team.is_present === true) : props.bundle.teams;
+  const teamCount = presentTeams.length;
+  // Hoeveel % is per ronde (en over de hele quiz) ingevuld? De schiftingsvraag telt mee:
+  // pas wanneer elk team een gok heeft, staat de hele quiz op 100%.
+  const roundProgress = orderedRounds.map((round) => {
+    const scored = teamCount ? presentTeams.filter((team) => Boolean(scoreFor(props.bundle.scores, team.id, round.id))).length : 0;
+    return { round, scored, pct: teamCount ? Math.round(scored / teamCount * 100) : 0 };
+  });
+  const totalCells = teamCount * orderedRounds.length;
+  const filledCells = roundProgress.reduce((sum, item) => sum + item.scored, 0);
+  const overallPct = totalCells ? Math.round(filledCells / totalCells * 100) : 0;
   const scoredCount = selectedRound ? presentTeams.filter((team) => !!scoreFor(props.bundle.scores, team.id, selectedRound.id)).length : 0;
   const filteredTeams = presentTeams.filter((team) => listFilter === 'all' || (listFilter === 'missing' ? !scoreFor(props.bundle.scores, team.id, selectedRound?.id ?? '') : !!scoreFor(props.bundle.scores, team.id, selectedRound?.id ?? '')));
   const isTb = isTiebreakRound(selectedRound);
@@ -44,9 +54,12 @@ export function ScoringView(props: {
       </div>
       <div className="scoring-toolbar">
         <label className="select-label">Ronde<select className="input select-input" value={selectedRound?.id ?? ''} onChange={(e) => props.setSelectedRoundId(e.target.value)}>
-          {orderedRounds.map((round) => <option key={round.id} value={round.id}>{round.round_order}. {round.name}</option>)}
+          {orderedRounds.map((round) => { const progress = roundProgress.find((item) => item.round.id === round.id); return <option key={round.id} value={round.id}>{round.round_order}. {round.name} — {progress?.pct ?? 0}% ingevuld</option>; })}
         </select></label>
-        <div className="round-progress-mini"><span>Scores ingevoerd</span><strong>{scoredCount} / {presentTeams.length}</strong><div className="progress-track"><span style={{ width: `${presentTeams.length ? scoredCount / presentTeams.length * 100 : 0}%` }} /></div></div>
+        <div className="scoring-progress-group">
+          <div className="round-progress-mini"><span>Scores ingevoerd</span><strong>{scoredCount} / {teamCount}</strong><div className="progress-track"><span style={{ width: `${teamCount ? scoredCount / teamCount * 100 : 0}%` }} /></div></div>
+          <div className="round-progress-mini quiz-progress-mini"><span>Hele quiz</span><strong>{overallPct}% <small>({filledCells}/{totalCells})</small></strong><div className="progress-track"><span style={{ width: `${overallPct}%` }} /></div></div>
+        </div>
       </div>
       {selectedRound && <div className="active-round-info"><div><span className="active-round-kicker">RONDE {String(selectedRound.round_order).padStart(2, '0')} VAN {orderedRounds.length}</span><strong>{selectedRound.name}</strong><span>{selectedRound.description || 'Geen beschrijving toegevoegd.'}</span></div><div className="max-points-pill">Maximum <b>{fmtPoints(Number(selectedRound.max_points))}</b> pt</div></div>}
       <div className="score-table-toolbar"><div className="score-filter-tabs"><button className={listFilter === 'all' ? 'selected' : ''} onClick={() => setListFilter('all')}>Alle aanwezigen <span>{presentTeams.length}</span></button><button className={listFilter === 'scored' ? 'selected' : ''} onClick={() => setListFilter('scored')}>Ingevuld</button><button className={listFilter === 'missing' ? 'selected' : ''} onClick={() => setListFilter('missing')}>Nog leeg</button></div><span className="subtle-label">Enter of Tab = volgende</span></div>

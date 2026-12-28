@@ -1,8 +1,9 @@
 /** Sponsor screen: pages of a PDF that rotate by themselves on the beamer. Encoded in the live message (no database change). */
+import { stripQuickMessage } from './direct';
 export interface SponsorConfig { seconds: number; start: number; end: number }
 export const encodeSponsors = (c: SponsorConfig) => `sponsors:${Math.max(2, Math.round(c.seconds))}:${Math.max(1, Math.round(c.start))}:${Math.max(c.start, Math.round(c.end))}`;
 export function parseSponsors(message: string | undefined | null): SponsorConfig | null {
-  const m = /^sponsors:(\d+):(\d+):(\d+)$/.exec(message ?? '');
+  const m = /^sponsors:(\d+):(\d+):(\d+)$/.exec(stripQuickMessage(message) ?? '');
   return m ? { seconds: Math.max(2, Number(m[1])), start: Math.max(1, Number(m[2])), end: Math.max(Number(m[2]), Number(m[3])) } : null;
 }
 /** Which page is visible after `tick` rotations. */
@@ -64,6 +65,6 @@ export const STANDINGS_MODES: { id: StandingsMode; label: string; hint: string }
 ];
 export const encodeStandings = (m: StandingsMode) => `standings:${m}`;
 export function parseStandings(message: string | undefined | null): StandingsMode {
-  const m = /^standings:(full|order|top3|hidden)$/.exec(message ?? '');
+  const m = /^standings:(full|order|top3|hidden)$/.exec(stripQuickMessage(message) ?? '');
   return (m?.[1] as StandingsMode) ?? 'full';
 }
